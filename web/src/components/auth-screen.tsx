@@ -100,6 +100,8 @@ export function AuthScreen({ status, onAuthenticated }: AuthScreenProps) {
           setError(t("Please enter the 6-digit two-factor authentication code."))
         } else if (err instanceof ApiError && err.code === "invalid_captcha") {
           setError(t("Invalid or expired verification code."))
+        } else if (err instanceof ApiError && err.status === 429) {
+          setError(t("Too many attempts. Wait a few minutes before signing in again."))
         } else {
           setError(err instanceof Error ? err.message : t("Sign-in failed"))
         }
@@ -147,6 +149,8 @@ export function AuthScreen({ status, onAuthenticated }: AuthScreenProps) {
         setError(t("Please enter the 6-digit two-factor authentication code."))
       } else if (err instanceof ApiError && err.code === "invalid_captcha") {
         setError(t("Invalid or expired verification code."))
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError(t("Too many attempts. Wait a few minutes before signing in again."))
       } else {
         setError(err instanceof Error ? err.message : t("Sign-in failed"))
       }

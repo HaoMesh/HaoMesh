@@ -1853,6 +1853,8 @@ export const zh: Record<string, string> = {
   "Passwords do not match": "两次输入的密码不一致",
   "Password must be at least 10 characters": "密码至少需要 10 个字符",
   "Sign-in failed": "登录失败",
+  "Too many attempts. Wait a few minutes before signing in again.":
+    "尝试次数过多，请等待几分钟后再登录。",
   "Please wait…": "请稍候…",
   "Create account": "创建账号",
   "Sign in": "登录",

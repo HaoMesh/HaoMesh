@@ -33,11 +33,25 @@ type Limiter struct {
 
 // NewLimiter builds a limiter with the package defaults.
 func NewLimiter() *Limiter {
+	return NewLimiterWith(LimiterMaxFailures, LimiterWindow)
+}
+
+// NewLimiterWith builds a limiter with a custom failure budget and window.
+// Callers that throttle a cheap-to-retry action (like a CAPTCHA image) use a
+// larger budget than the credential limiter so that a wrong verification code
+// does not consume password attempts.
+func NewLimiterWith(maxFailures int, window time.Duration) *Limiter {
+	if maxFailures < 1 {
+		maxFailures = 1
+	}
+	if window <= 0 {
+		window = LimiterWindow
+	}
 	return &Limiter{
 		entries: make(map[string]*failureEntry),
 		now:     time.Now,
-		max:     LimiterMaxFailures,
-		window:  LimiterWindow,
+		max:     maxFailures,
+		window:  window,
 	}
 }
 

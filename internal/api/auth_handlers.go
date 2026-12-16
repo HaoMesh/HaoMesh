@@ -171,14 +171,23 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	key := clientIP(r) + "|" + email
-	if ok, retry := s.loginLimiter.Allow(key); !ok {
+	// The CAPTCHA is a separate, cheaper throttle: a mistyped image code must
+	// not consume the credential budget, otherwise a couple of typos lock the
+	// account out even when the password is correct.
+	captchaKey := "captcha|" + clientIP(r)
+	if ok, retry := s.captchaLimiter.Allow(captchaKey); !ok {
 		w.Header().Set("Retry-After", retryAfterSeconds(retry))
-		writeAPIError(w, r, http.StatusTooManyRequests, "too_many_attempts", "too many failed sign-in attempts; try again later")
+		writeAPIError(w, r, http.StatusTooManyRequests, "too_many_attempts", "too many verification code attempts; try again later")
 		return
 	}
 	if s.captcha == nil || !s.captcha.Verify(req.CaptchaID, req.CaptchaCode) {
-		s.loginLimiter.Fail(key)
+		s.captchaLimiter.Fail(captchaKey)
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_captcha", "invalid or expired verification code")
+		return
+	}
+	if ok, retry := s.loginLimiter.Allow(key); !ok {
+		w.Header().Set("Retry-After", retryAfterSeconds(retry))
+		writeAPIError(w, r, http.StatusTooManyRequests, "too_many_attempts", "too many failed sign-in attempts; try again later")
 		return
 	}
 	if email == "" || req.Password == "" {
@@ -243,14 +252,20 @@ func (s *Server) handleAuthLoginKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := "login-key|" + clientIP(r)
-	if ok, retry := s.loginLimiter.Allow(key); !ok {
+	captchaKey := "captcha|" + clientIP(r)
+	if ok, retry := s.captchaLimiter.Allow(captchaKey); !ok {
 		w.Header().Set("Retry-After", retryAfterSeconds(retry))
-		writeAPIError(w, r, http.StatusTooManyRequests, "too_many_attempts", "too many failed sign-in attempts; try again later")
+		writeAPIError(w, r, http.StatusTooManyRequests, "too_many_attempts", "too many verification code attempts; try again later")
 		return
 	}
 	if s.captcha == nil || !s.captcha.Verify(req.CaptchaID, req.CaptchaCode) {
-		s.loginLimiter.Fail(key)
+		s.captchaLimiter.Fail(captchaKey)
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_captcha", "invalid or expired verification code")
+		return
+	}
+	if ok, retry := s.loginLimiter.Allow(key); !ok {
+		w.Header().Set("Retry-After", retryAfterSeconds(retry))
+		writeAPIError(w, r, http.StatusTooManyRequests, "too_many_attempts", "too many failed sign-in attempts; try again later")
 		return
 	}
 	rawSecret := strings.TrimSpace(req.SecretKey)

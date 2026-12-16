@@ -81,6 +81,7 @@ type Server struct {
 	apiTokens      *store.APITokenRepository
 	systemSettings *store.SystemSettingsRepository
 	loginLimiter   *auth.Limiter
+	captchaLimiter *auth.Limiter
 	captcha        *auth.CaptchaService
 }
 
@@ -171,6 +172,7 @@ func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server 
 		apiTokens:      store.NewAPITokenRepository(st),
 		systemSettings: store.NewSystemSettingsRepository(st),
 		loginLimiter:   auth.NewLimiter(),
+		captchaLimiter: auth.NewLimiterWith(20, auth.LimiterWindow),
 		captcha:        auth.NewCaptchaService(),
 	}
 }
