@@ -911,12 +911,18 @@ export function InspectionCenter({
   const loadActiveJobs = useCallback(async () => {
     const seq = ++activeJobsSeqRef.current
     try {
-      const [queued, running] = await Promise.all([
-        listInspectionJobs({ status: "queued", limit: ACTIVE_JOBS_LIMIT }),
-        listInspectionJobs({ status: "running", limit: ACTIVE_JOBS_LIMIT }),
-      ])
+      const result = await listInspectionJobs({
+        status: "queued,running",
+        limit: ACTIVE_JOBS_LIMIT * 2,
+      })
       if (seq !== activeJobsSeqRef.current) return
-      setActiveJobs(mergeActiveJobs(queued.jobs, running.jobs))
+      const active = result.jobs ?? []
+      setActiveJobs(
+        mergeActiveJobs(
+          active.filter((job) => job.status === "queued"),
+          active.filter((job) => job.status === "running"),
+        ),
+      )
     } catch {
       // Keep the last snapshot. A failed active-list request must not make the
       // strip claim there is nothing running; the next poll retries.
