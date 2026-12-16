@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -41,5 +42,18 @@ func TestLimiterResetClearsStreak(t *testing.T) {
 	limiter.Reset(key)
 	if ok, _ := limiter.Allow(key); !ok {
 		t.Fatal("expected Reset to clear the streak")
+	}
+}
+
+func TestLimiterBoundsEntryMap(t *testing.T) {
+	limiter := NewLimiter()
+	for i := range limiterMaxEntries + 50 {
+		limiter.Fail(fmt.Sprintf("key-%d", i))
+	}
+	limiter.mu.Lock()
+	n := len(limiter.entries)
+	limiter.mu.Unlock()
+	if n > limiterMaxEntries {
+		t.Fatalf("entries = %d, want <= %d", n, limiterMaxEntries)
 	}
 }

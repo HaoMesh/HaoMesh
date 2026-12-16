@@ -88,31 +88,22 @@ func (l *Limiter) Fail(key string) {
 	entry, ok := l.entries[key]
 	if !ok || now.Sub(entry.firstAt) >= l.window {
 		l.entries[key] = &failureEntry{count: 1, firstAt: now, lastAt: now}
-		l.boundLocked(now)
+		l.boundLocked()
 		return
 	}
 	entry.count++
 	entry.lastAt = now
 }
 
-func (l *Limiter) boundLocked(now time.Time) {
+func (l *Limiter) boundLocked() {
 	if len(l.entries) < limiterMaxEntries {
 		return
 	}
-	var oldestKey string
-	var oldest time.Time
-	for key, entry := range l.entries {
-		if now.Sub(entry.firstAt) >= l.window {
-			delete(l.entries, key)
-			continue
-		}
-		if oldestKey == "" || entry.firstAt.Before(oldest) {
-			oldestKey = key
-			oldest = entry.firstAt
-		}
-	}
-	if len(l.entries) >= limiterMaxEntries && oldestKey != "" {
-		delete(l.entries, oldestKey)
+	// Evict one arbitrary streak in O(1). Scanning for the oldest entry on
+	// every new key would let a key spray turn eviction into O(n^2) work.
+	for key := range l.entries {
+		delete(l.entries, key)
+		break
 	}
 }
 
