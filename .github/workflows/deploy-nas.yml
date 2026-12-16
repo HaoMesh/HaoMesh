@@ -53,7 +53,6 @@ jobs:
       HAOMESH_ENV_FILE: ${{ vars.HAOMESH_ENV_FILE || '.env' }}
       HAOMESH_SERVICE: ${{ vars.HAOMESH_SERVICE || 'haomesh' }}
       HAOMESH_IMAGE_INPUT: ${{ github.event.inputs.image || vars.HAOMESH_IMAGE || '' }}
-      HAOMESH_DIAG_OUT: ${{ runner.temp }}/haomesh-nas-diagnostics
     steps:
       - name: Checkout deployment scripts
         uses: actions/checkout@v7.0.1
@@ -77,6 +76,8 @@ jobs:
 
       - name: Run NAS agent
         shell: bash
+        env:
+          HAOMESH_DIAG_OUT: ${{ runner.temp }}/haomesh-nas-diagnostics
         run: |
           if [ -n "${HAOMESH_IMAGE_INPUT:-}" ]; then
             export HAOMESH_IMAGE="$HAOMESH_IMAGE_INPUT"
