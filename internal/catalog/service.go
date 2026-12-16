@@ -134,7 +134,24 @@ func (s *Service) ApplyManualTagsBulk(ctx context.Context, scope tenancy.Scope, 
 	return err
 }
 func (s *Service) SearchNodes(ctx context.Context, scope tenancy.Scope, in model.NodeSearchInput) (model.NodeSearchResult, error) {
-	return s.repo.SearchNodes(ctx, scope, in)
+	if !in.WithTotal {
+		return s.repo.SearchNodes(ctx, scope, in)
+	}
+	// The list's total is exactly NodeStats.Total for the same q. Reuse the
+	// cached summary instead of running a second count scan; the nodes page
+	// requests /nodes/stats immediately after the list anyway.
+	stats, err := s.NodeStats(ctx, scope, in.Query)
+	if err != nil {
+		return model.NodeSearchResult{}, err
+	}
+	in.WithTotal = false
+	result, err := s.repo.SearchNodes(ctx, scope, in)
+	if err != nil {
+		return model.NodeSearchResult{}, err
+	}
+	total := stats.Total
+	result.Total = &total
+	return result, nil
 }
 
 // NodeStats caches the tenant/q summary for a short TTL. The nodes page calls
