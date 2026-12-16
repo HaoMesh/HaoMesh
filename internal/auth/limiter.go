@@ -6,6 +6,11 @@ import (
 )
 
 const (
+	// limiterMaxEntries bounds the in-memory key set when an attacker sprays
+	// distinct emails/IP pairs. Expired entries are swept first; if the map is
+	// still full, the oldest streak is evicted.
+	limiterMaxEntries = 10000
+
 	// LimiterMaxFailures is the number of failed attempts allowed per key
 	// inside one window before further attempts are rejected.
 	LimiterMaxFailures = 5
@@ -83,10 +88,32 @@ func (l *Limiter) Fail(key string) {
 	entry, ok := l.entries[key]
 	if !ok || now.Sub(entry.firstAt) >= l.window {
 		l.entries[key] = &failureEntry{count: 1, firstAt: now, lastAt: now}
+		l.boundLocked(now)
 		return
 	}
 	entry.count++
 	entry.lastAt = now
+}
+
+func (l *Limiter) boundLocked(now time.Time) {
+	if len(l.entries) < limiterMaxEntries {
+		return
+	}
+	var oldestKey string
+	var oldest time.Time
+	for key, entry := range l.entries {
+		if now.Sub(entry.firstAt) >= l.window {
+			delete(l.entries, key)
+			continue
+		}
+		if oldestKey == "" || entry.firstAt.Before(oldest) {
+			oldestKey = key
+			oldest = entry.firstAt
+		}
+	}
+	if len(l.entries) >= limiterMaxEntries && oldestKey != "" {
+		delete(l.entries, oldestKey)
+	}
 }
 
 // Reset clears the streak for key; call it after a successful login.
