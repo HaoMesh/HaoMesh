@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="hm-bg" cx="64" cy="40" r="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#151E32" />
+      <stop offset="55%" stop-color="#0B0F1A" />
+      <stop offset="100%" stop-color="#05070B" />
+    </radialGradient>
+    <radialGradient id="hm-aura" cx="64" cy="64" r="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
+      <stop offset="60%" stop-color="#6366F1" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hm-rim" x1="20" y1="4" x2="108" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#38BDF8" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06" />
+    </linearGradient>
+    <linearGradient id="hm-metal" x1="30" y1="28" x2="46" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="65%" stop-color="#CBD5E1" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+    <linearGradient id="hm-cyber" x1="56" y1="28" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="52%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#22D3EE" />
+    </linearGradient>
+    <linearGradient id="hm-bridge" x1="38" y1="64" x2="92" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E2E8F0" />
+      <stop offset="48%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#818CF8" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="30" fill="url(#hm-bg)" stroke="url(#hm-rim)" stroke-width="1.5" />
+  <circle cx="64" cy="64" r="52" fill="url(#hm-aura)" />
+  <circle cx="64" cy="64" r="47" stroke="#38BDF8" stroke-opacity="0.2" stroke-width="1" stroke-dasharray="3 6" />
+  <path d="M18 28V20H26M110 28V20H102M18 100V108H26M110 100V108H102" stroke="#64748B" stroke-opacity="0.38" stroke-width="1.2" stroke-linecap="round" />
+  <path d="M37 33L64 64L91 95M91 33L64 64L37 95" stroke="#38BDF8" stroke-opacity="0.22" stroke-width="1.5" stroke-linecap="round" />
+  <path d="M30 37L37 30H43V98H30V37Z" fill="url(#hm-metal)" />
+  <path d="M85 30H98V91L91 98H85V30Z" fill="url(#hm-cyber)" />
+  <path d="M40 59.5H56L60 64L56 68.5H40V59.5Z" fill="url(#hm-metal)" opacity="0.95" />
+  <path d="M72 59.5H88V68.5H72L68 64L72 59.5Z" fill="url(#hm-bridge)" />
+  <path d="M64 51L77 64L64 77L51 64L64 51Z" fill="#090D16" stroke="#38BDF8" stroke-width="2.2" />
+  <path d="M64 57.5L70.5 64L64 70.5L57.5 64L64 57.5Z" fill="#22D3EE" />
+  <circle cx="36.5" cy="36.5" r="2.6" fill="#0B0F1A" stroke="#F8FAFC" stroke-width="1.6" />
+  <circle cx="91.5" cy="91.5" r="2.6" fill="#0B0F1A" stroke="#22D3EE" stroke-width="1.6" />
+  <circle cx="91.5" cy="36.5" r="2.6" fill="#0B0F1A" stroke="#818CF8" stroke-width="1.6" />
+</svg>

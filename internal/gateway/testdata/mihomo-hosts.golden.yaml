@@ -1,0 +1,33 @@
+mixed-port: 17891
+bind-address: 127.0.0.1
+allow-lan: false
+mode: rule
+log-level: warning
+authentication:
+    - golden-user:golden-password
+hosts:
+    api.example.com: 192.0.2.10
+    cdn.example.com: 2001:db8::10
+proxies:
+    - cipher: aes-256-gcm
+      name: ss-entry.example.com-8388-edfe20d9
+      password: entry-pass
+      port: 8388
+      server: entry.example.com
+      type: ss
+    - name: trojan-exit.example.com-443-9c673325
+      network: tcp
+      password: exit-pass
+      port: 443
+      server: exit.example.com
+      sni: exit.example.com
+      tls: true
+      type: trojan
+proxy-groups:
+    - name: Golden Hosts
+      type: select
+      proxies:
+        - ss-entry.example.com-8388-edfe20d9
+        - trojan-exit.example.com-443-9c673325
+rules:
+    - MATCH,Golden Hosts

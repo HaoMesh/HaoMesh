@@ -1,0 +1,13 @@
+.git
+.gitignore
+.claude/
+.playwright-cli/
+.env
+.env.*
+bin/
+data/
+tmp/
+web/node_modules/
+web/dist/
+*.exe
+*.log

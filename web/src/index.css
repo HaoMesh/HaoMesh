@@ -1,0 +1,635 @@
+@import "tailwindcss";
+
+/* Radix 12-step 色阶原语：light 先、dark 后，.dark 在同特异性下覆盖 :root */
+@import "@radix-ui/colors/gray.css";
+@import "@radix-ui/colors/gray-dark.css";
+@import "@radix-ui/colors/blue.css";
+@import "@radix-ui/colors/blue-dark.css";
+@import "@radix-ui/colors/green.css";
+@import "@radix-ui/colors/green-dark.css";
+@import "@radix-ui/colors/amber.css";
+@import "@radix-ui/colors/amber-dark.css";
+@import "@radix-ui/colors/red.css";
+@import "@radix-ui/colors/red-dark.css";
+
+/* 由 <html class="dark"> 驱动 dark: 变体 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------- 字体度量对齐：Geist 缺失时回退无位移 ---------- */
+@font-face {
+  font-family: "Geist Fallback";
+  src:
+    local("Arial"),
+    local("Helvetica Neue"),
+    local("Helvetica"),
+    local("Liberation Sans");
+  ascent-override: 100.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  size-adjust: 100%;
+}
+
+/* =========================================================
+   :root —— 默认底色 × Calm UI 语义令牌（基于 Radix 12-step）
+   ========================================================= */
+:root {
+  color-scheme: light;
+
+  /* 字体族 */
+  --font-geist:
+    "Geist Variable", "Geist", "Geist Fallback", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei UI", system-ui,
+    sans-serif;
+  --font-geist-mono:
+    "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo,
+    Consolas, monospace;
+
+  /* ---- 背景层级 ---- */
+  --bg-app: var(--gray-1);
+  --bg-sunken: var(--gray-2);
+  --bg-surface: var(--gray-1);
+  --bg-elevated: var(--gray-2);
+  --bg-inset: var(--gray-3);
+  --bg-hover: var(--gray-3);
+  --bg-active: var(--gray-4);
+
+  /* ---- 前景 ---- */
+  --fg-primary: var(--gray-12);
+  --fg-secondary: var(--gray-11);
+  --fg-tertiary: var(--gray-10);
+  --fg-disabled: var(--gray-8);
+  --fg-inverse: var(--gray-1);
+
+  /* ---- 发丝线（gray-12 在 dark 下自动翻转为白） ---- */
+  --border-hairline: color-mix(in oklab, var(--gray-12) 8%, transparent);
+  --border-subtle: color-mix(in oklab, var(--gray-12) 12%, transparent);
+  --border-default: color-mix(in oklab, var(--gray-12) 16%, transparent);
+  --border-strong: color-mix(in oklab, var(--gray-12) 26%, transparent);
+  --border-focus: var(--blue-8);
+
+  /* ---- Vercel 单色主强调 + Blue 焦点/链接 ---- */
+  --accent-solid: var(--gray-12);
+  --accent-hover: var(--gray-11);
+  --accent-fg: var(--gray-1);
+  --accent-link: var(--blue-11);
+  --accent-soft: var(--blue-3);
+  --accent-border: var(--blue-7);
+
+  /* ---- 状态四色：Radix 3 / 7 / 9 / 11 ---- */
+  --green-bg: var(--green-3);
+  --green-border: var(--green-7);
+  --green-solid: var(--green-9);
+  --green-fg: var(--green-11);
+
+  --amber-bg: var(--amber-3);
+  --amber-border: var(--amber-7);
+  --amber-solid: var(--amber-9);
+  --amber-fg: var(--amber-11);
+
+  --red-bg: var(--red-3);
+  --red-border: var(--red-7);
+  --red-solid: var(--red-9);
+  --red-fg: var(--red-11);
+
+  --blue-bg: var(--blue-3);
+  --blue-border: var(--blue-7);
+  --blue-solid: var(--blue-9);
+  --blue-fg: var(--blue-11);
+
+  /* ---- 兼容：NodeHub 既有 token ---- */
+  --bg-sheet: var(--bg-surface);
+  --bg-raised: var(--bg-elevated);
+  --line: var(--border-subtle);
+  --line-strong: var(--border-strong);
+
+  --ink: var(--fg-primary);
+  --ink-2: var(--fg-secondary);
+  --ink-3: var(--fg-tertiary);
+
+  --on-accent: var(--accent-fg);
+  --accent-press: var(--gray-10);
+  --accent-line: var(--blue-8);
+  --on-danger: var(--gray-1);
+  --tone-muted: var(--gray-11);
+  --muted-soft: var(--gray-3);
+
+  --ok: var(--green-fg);
+  --ok-bg: var(--green-bg);
+  --ok-soft: var(--green-bg);
+  --ok-border: var(--green-border);
+  --ok-solid: var(--green-solid);
+
+  --warn: var(--amber-fg);
+  --warn-bg: var(--amber-bg);
+  --warn-soft: var(--amber-bg);
+  --warn-border: var(--amber-border);
+  --warn-solid: var(--amber-solid);
+
+  --danger: var(--red-fg);
+  --danger-bg: var(--red-bg);
+  --danger-soft: var(--red-bg);
+  --danger-border: var(--red-border);
+  --danger-solid: var(--red-solid);
+
+  --status-online: var(--green-solid);
+  --status-offline: var(--gray-8);
+  --status-success: var(--green-solid);
+  --status-success-fg: var(--green-fg);
+  --status-good: var(--green-solid);
+  --status-good-fg: var(--green-fg);
+  --status-warning: var(--amber-solid);
+  --status-warning-fg: var(--amber-fg);
+  --status-danger: var(--red-solid);
+  --status-danger-fg: var(--red-fg);
+  --status-error: var(--red-solid);
+  --status-info: var(--blue-solid);
+  --status-info-fg: var(--blue-fg);
+  --status-accent: var(--accent-link);
+  --status-accent-fg: var(--accent-link);
+
+  /* ---- 兼容：shadcn 变量名 ---- */
+  --background: var(--bg-app);
+  --foreground: var(--fg-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--fg-primary);
+  --popover: var(--bg-elevated);
+  --popover-foreground: var(--fg-primary);
+  --primary: var(--accent-solid);
+  --primary-foreground: var(--accent-fg);
+  --secondary: var(--bg-inset);
+  --secondary-foreground: var(--fg-primary);
+  --muted: var(--bg-inset);
+  --muted-foreground: var(--fg-secondary);
+  --accent-ui: var(--bg-hover);
+  --accent-ui-foreground: var(--fg-primary);
+  --accent: var(--accent-ui);
+  --accent-foreground: var(--accent-ui-foreground);
+  --destructive: var(--red-solid);
+  --destructive-foreground: var(--gray-1);
+  --border: var(--border-subtle);
+  --input: var(--border-default);
+  --ring: var(--border-focus);
+
+  /* 图表系列：中性灰 + 单色蓝 */
+  --chart-1: var(--blue-9);
+  --chart-2: var(--gray-10);
+  --chart-3: var(--gray-8);
+  --chart-4: var(--blue-7);
+  --chart-5: var(--gray-6);
+
+  /* ---- 兼容：sidebar ---- */
+  --sidebar: var(--bg-sunken);
+  --sidebar-foreground: var(--fg-secondary);
+  --sidebar-primary: var(--accent-solid);
+  --sidebar-primary-foreground: var(--accent-fg);
+  --sidebar-accent: var(--bg-hover);
+  --sidebar-accent-foreground: var(--fg-primary);
+  --sidebar-border: var(--border-hairline);
+  --sidebar-ring: var(--border-focus);
+  --sidebar-muted-foreground: var(--fg-tertiary);
+  --eyebrow: var(--fg-tertiary);
+
+  /* ---- 圆角尺度 ---- */
+  --radius: 8px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* ---- Calm 阴影：卡片无影，仅浮层有影 ---- */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-card: none;
+  --shadow-overlay:
+    0 10px 28px -8px rgb(0 0 0 / 0.16),
+    0 2px 6px -2px rgb(0 0 0 / 0.08);
+
+  /* ---- Apple Liquid Glass ---- */
+  --glass-blur: 32px;
+  --glass-saturate: 190%;
+  --glass-bg: color-mix(in oklab, var(--gray-1) 64%, transparent);
+  --glass-inner: color-mix(in oklab, var(--gray-1) 74%, transparent);
+  --glass-hi: color-mix(in oklab, #ffffff 55%, transparent);
+  --glass-shadow:
+    0 1px 0 0 color-mix(in oklab, #ffffff 42%, transparent) inset,
+    0 8px 32px -12px rgb(0 0 0 / 0.14),
+    0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+/* =========================================================
+   .dark —— 暗色层级重新拉开与加重投影
+   ========================================================= */
+.dark {
+  color-scheme: dark;
+
+  --bg-app: var(--gray-1);
+  --bg-sunken: #0a0a0a;
+  --bg-surface: var(--gray-2);
+  --bg-elevated: var(--gray-3);
+  --bg-inset: #0a0a0a;
+  --bg-hover: var(--gray-4);
+  --bg-active: var(--gray-5);
+
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+  --shadow-card: none;
+  --shadow-overlay:
+    0 16px 40px -12px rgb(0 0 0 / 0.72),
+    0 2px 8px -2px rgb(0 0 0 / 0.42);
+
+  --glass-bg: color-mix(in oklab, var(--gray-2) 56%, transparent);
+  --glass-inner: color-mix(in oklab, var(--gray-3) 60%, transparent);
+  --glass-hi: color-mix(in oklab, #ffffff 14%, transparent);
+  --glass-shadow:
+    0 1px 0 0 color-mix(in oklab, #ffffff 10%, transparent) inset,
+    0 12px 40px -16px rgb(0 0 0 / 0.78),
+    0 1px 2px 0 rgb(0 0 0 / 0.45);
+}
+
+/* =========================================================
+   @theme inline —— 映射到 Tailwind 命名空间
+   ========================================================= */
+@theme inline {
+  --color-app: var(--bg-app);
+  --color-sunken: var(--bg-sunken);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-inset: var(--bg-inset);
+  --color-hover: var(--bg-hover);
+  --color-active: var(--bg-active);
+
+  --color-fg: var(--fg-primary);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-tertiary: var(--fg-tertiary);
+  --color-fg-disabled: var(--fg-disabled);
+  --color-fg-inverse: var(--fg-inverse);
+
+  --color-hairline: var(--border-hairline);
+  --color-subtle: var(--border-subtle);
+  --color-line: var(--border-default);
+  --color-line-strong: var(--border-strong);
+  --color-focus: var(--border-focus);
+
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-link: var(--accent-link);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+
+  /* shadcn 兼容 */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent-ui);
+  --color-accent-foreground: var(--accent-ui-foreground);
+  --color-accent-ui: var(--accent-ui);
+  --color-accent-ui-foreground: var(--accent-ui-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* 图表与状态别名 */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-eyebrow: var(--eyebrow);
+
+  --color-ok: var(--status-success);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-border: var(--ok-border);
+  --color-warn: var(--status-warning);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-border: var(--warn-border);
+  --color-danger: var(--status-danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-muted-tone: var(--tone-muted);
+  --color-muted-soft: var(--muted-soft);
+
+  --color-status-online: var(--status-online);
+  --color-status-offline: var(--status-offline);
+  --color-status-success: var(--status-success);
+  --color-status-good: var(--status-good);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
+  --color-status-error: var(--status-error);
+  --color-status-info: var(--status-info);
+  --color-status-accent: var(--status-accent);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+
+  /* 圆角与阴影 */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --shadow-card: var(--shadow-card);
+  --shadow-overlay: var(--shadow-overlay);
+
+  /* 字体 */
+  --font-sans: var(--font-geist);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* =========================================================
+   Base —— Linear 13px/16px 排版基线 + 全局重置
+   ========================================================= */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border-subtle);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-default) transparent;
+  }
+
+  html {
+    background-color: var(--bg-app);
+    -webkit-text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100%;
+    background-color: var(--bg-app);
+    color: var(--fg-primary);
+    font-family: var(--font-geist);
+    font-size: 13px;
+    line-height: 20px;
+    letter-spacing: -0.003em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1 {
+    font-size: 16px;
+    line-height: 24px;
+    letter-spacing: -0.011em;
+    font-weight: 600;
+  }
+
+  h2 {
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: -0.006em;
+    font-weight: 600;
+  }
+
+  h3,
+  h4 {
+    font-size: 13px;
+    line-height: 20px;
+    letter-spacing: -0.003em;
+    font-weight: 600;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp,
+  .font-mono {
+    font-family: var(--font-geist-mono);
+    font-size: 12px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  select option,
+  select optgroup {
+    background-color: var(--bg-elevated);
+    color: var(--fg-primary);
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--blue-9) 28%, transparent);
+    color: var(--fg-primary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Radix scroll-lock 保护：禁止 body 注入内边距/外边距导致页面横向抖动 */
+html body[data-scroll-locked] {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  padding-top: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  margin-top: 0 !important;
+  overflow: visible !important;
+  position: static !important;
+}
+
+/* =========================================================
+   Components —— Apple Liquid Glass & 语义状态徽标
+   ========================================================= */
+@layer components {
+  .surface-overlay {
+    background-color: var(--gray-1);
+    border: 1px solid var(--border-default);
+    box-shadow:
+      0 18px 48px -12px rgb(0 0 0 / 0.14),
+      0 4px 12px -4px rgb(0 0 0 / 0.06);
+  }
+
+  .dark .surface-overlay {
+    background-color: #161618;
+    border: 1px solid color-mix(in oklab, #ffffff 11%, transparent);
+    box-shadow:
+      0 1px 0 0 color-mix(in oklab, #ffffff 7%, transparent) inset,
+      0 24px 64px -12px rgb(0 0 0 / 0.78),
+      0 4px 16px -4px rgb(0 0 0 / 0.45);
+  }
+
+  .glass {
+    position: relative;
+    background-color: var(--glass-bg);
+    border: 1px solid var(--border-hairline);
+    border-radius: 12px;
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(10px) saturate(var(--glass-saturate));
+    backdrop-filter: blur(10px) saturate(var(--glass-saturate));
+  }
+
+  @supports (corner-shape: squircle) {
+    .glass {
+      corner-shape: squircle;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .glass {
+      background-color: var(--bg-elevated);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: var(--shadow-overlay);
+    }
+  }
+
+  /* 语义状态徽标：Radix 3 / 7 / 11 */
+  .badge-success,
+  .badge-good,
+  .badge-warning,
+  .badge-danger,
+  .badge-info,
+  .badge-accent {
+    border-width: 1px;
+    border-style: solid;
+  }
+
+  .badge-success,
+  .badge-good {
+    border-color: var(--green-border) !important;
+    background-color: var(--green-bg) !important;
+    color: var(--green-fg) !important;
+  }
+
+  .badge-warning {
+    border-color: var(--amber-border) !important;
+    background-color: var(--amber-bg) !important;
+    color: var(--amber-fg) !important;
+  }
+
+  .badge-danger {
+    border-color: var(--red-border) !important;
+    background-color: var(--red-bg) !important;
+    color: var(--red-fg) !important;
+  }
+
+  .badge-info,
+  .badge-accent {
+    border-color: var(--blue-border) !important;
+    background-color: var(--blue-bg) !important;
+    color: var(--blue-fg) !important;
+  }
+
+  .text-status-success {
+    color: var(--green-fg);
+  }
+  .text-status-good {
+    color: var(--green-fg);
+  }
+  .text-status-warning {
+    color: var(--amber-fg);
+  }
+  .text-status-danger {
+    color: var(--red-fg);
+  }
+  .text-status-info {
+    color: var(--blue-fg);
+  }
+  .text-status-accent {
+    color: var(--blue-fg);
+  }
+
+  .bg-status-success,
+  .bg-status-good {
+    background-color: var(--green-solid);
+  }
+  .bg-status-warning {
+    background-color: var(--amber-solid);
+  }
+  .bg-status-danger {
+    background-color: var(--red-solid);
+  }
+  .bg-status-info {
+    background-color: var(--blue-solid);
+  }
+
+  /* 静态虚线连接样式（移除无限循环动画） */
+  .nh-flow-path {
+    stroke-dasharray: 6 6;
+  }
+
+  .nh-flow-path-fast {
+    stroke-dasharray: 4 4;
+  }
+
+  /* 统一列表/表格表头：柔和底色 + 底部分隔线 + 辅助字号 */
+  .nh-table-head {
+    @apply bg-sunken/75 border-b border-hairline text-[11px] font-medium text-fg-secondary;
+  }
+
+  /* 统一列表/表格行：温和隔行错位斑马纹 + hover 高亮 */
+  .nh-table-row {
+    background-color: transparent;
+  }
+
+  .nh-table-row:nth-child(even) {
+    background-color: color-mix(in srgb, var(--bg-sunken) 55%, transparent);
+  }
+
+  .nh-table-row:hover {
+    background-color: var(--bg-hover);
+  }
+}
+
+/* =========================================================
+   Utilities —— Calm 过渡（无位移、无弹簧）
+   ========================================================= */
+@utility t-color {
+  transition-property:
+    color, background-color, border-color, outline-color, fill, stroke,
+    box-shadow, opacity;
+  transition-duration: 120ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@utility t-fade {
+  transition-property: opacity;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}

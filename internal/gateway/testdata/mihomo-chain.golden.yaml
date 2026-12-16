@@ -1,0 +1,26 @@
+allow-lan: false
+mode: rule
+log-level: warning
+proxies:
+    - cipher: aes-256-gcm
+      name: chain-11111111-hop-1
+      password: entry-pass
+      port: 8388
+      server: entry.example.com
+      type: ss
+    - dialer-proxy: chain-11111111-hop-1
+      name: chain-11111111-hop-2
+      network: tcp
+      password: exit-pass
+      port: 443
+      server: exit.example.com
+      sni: exit.example.com
+      tls: true
+      type: trojan
+proxy-groups:
+    - name: chain-11111111
+      type: select
+      proxies:
+        - chain-11111111-hop-2
+rules:
+    - MATCH,chain-11111111
