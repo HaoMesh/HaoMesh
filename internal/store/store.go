@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"haomesh/internal/model"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -20,6 +21,9 @@ var ErrNotFound = model.ErrNotFound
 type Store struct {
 	pool      *pgxpool.Pool
 	secretBox atomic.Pointer[secret.Box]
+
+	targetsMu    sync.RWMutex
+	targetsCache map[string]detectionTargetCacheEntry
 }
 
 func Open(ctx context.Context, databaseURL string) (*Store, error) {

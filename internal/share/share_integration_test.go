@@ -91,6 +91,9 @@ func (a testShareStore) ResolveToken(ctx context.Context, tokenHash string) (*st
 func (a testShareStore) CountDistinctDevices(ctx context.Context, scope store.TenantScope, shareID string, window time.Duration, candidate ...string) (int, error) {
 	return store.NewShareRepository(a.st).CountDistinctDevices(ctx, scope, shareID, window, candidate...)
 }
+func (a testShareStore) CountDistinctDevicesByShare(ctx context.Context, scope store.TenantScope, shareIDs []string, window time.Duration) (map[string]int, error) {
+	return store.NewShareRepository(a.st).CountDistinctDevicesByShare(ctx, scope, shareIDs, window)
+}
 func (a testShareStore) ListAccesses(ctx context.Context, scope store.TenantScope, shareID string, limit int) ([]store.ShareAccess, error) {
 	return store.NewShareRepository(a.st).ListAccesses(ctx, scope, shareID, limit)
 }

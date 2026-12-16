@@ -85,6 +85,7 @@ type ShareStore interface {
 	GetChain(ctx context.Context, scope tenancy.Scope, id string) (*model.Chain, error)
 	ResolveToken(ctx context.Context, tokenHash string) (*model.Share, error)
 	CountDistinctDevices(ctx context.Context, scope tenancy.Scope, shareID string, window time.Duration, candidate ...string) (int, error)
+	CountDistinctDevicesByShare(ctx context.Context, scope tenancy.Scope, shareIDs []string, window time.Duration) (map[string]int, error)
 	ListAccesses(ctx context.Context, scope tenancy.Scope, shareID string, limit int) ([]model.ShareAccess, error)
 	RecordAccess(ctx context.Context, scope tenancy.Scope, shareID string, access model.ShareAccess) error
 }
@@ -187,6 +188,9 @@ func (s *Service) ResolveToken(ctx context.Context, tokenHash string) (*model.Sh
 }
 func (s *Service) CountDistinctDevices(ctx context.Context, scope tenancy.Scope, shareID string, window time.Duration, candidate ...string) (int, error) {
 	return s.shares.CountDistinctDevices(ctx, scope, shareID, window, candidate...)
+}
+func (s *Service) CountDistinctDevicesByShare(ctx context.Context, scope tenancy.Scope, shareIDs []string, window time.Duration) (map[string]int, error) {
+	return s.shares.CountDistinctDevicesByShare(ctx, scope, shareIDs, window)
 }
 func (s *Service) ListAccesses(ctx context.Context, scope tenancy.Scope, shareID string, limit int) ([]model.ShareAccess, error) {
 	return s.shares.ListAccesses(ctx, scope, shareID, limit)

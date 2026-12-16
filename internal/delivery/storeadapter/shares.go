@@ -60,6 +60,9 @@ func (a *ShareAdapter) ResolveToken(ctx context.Context, tokenHash string) (*sto
 func (a *ShareAdapter) CountDistinctDevices(ctx context.Context, scope tenancy.Scope, shareID string, window time.Duration, candidate ...string) (int, error) {
 	return store.NewShareRepository(a.st).CountDistinctDevices(ctx, scope, shareID, window, candidate...)
 }
+func (a *ShareAdapter) CountDistinctDevicesByShare(ctx context.Context, scope tenancy.Scope, shareIDs []string, window time.Duration) (map[string]int, error) {
+	return store.NewShareRepository(a.st).CountDistinctDevicesByShare(ctx, scope, shareIDs, window)
+}
 func (a *ShareAdapter) ListAccesses(ctx context.Context, scope tenancy.Scope, shareID string, limit int) ([]store.ShareAccess, error) {
 	return store.NewShareRepository(a.st).ListAccesses(ctx, scope, shareID, limit)
 }

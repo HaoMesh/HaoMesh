@@ -409,8 +409,16 @@ func (r *InspectionJobRepository) ListInspectionJobs(ctx context.Context, scope 
 	if err := scope.Validate(); err != nil {
 		return nil, err
 	}
-	if status != "" && !validInspectionJobStatus(status) {
-		return nil, fmt.Errorf("%w: unknown status %q", ErrInvalidJob, status)
+	statuses := make([]string, 0, 2)
+	for _, raw := range strings.Split(status, ",") {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if !validInspectionJobStatus(raw) {
+			return nil, fmt.Errorf("%w: unknown status %q", ErrInvalidJob, raw)
+		}
+		statuses = append(statuses, raw)
 	}
 	if limit <= 0 {
 		limit = DefaultInspectionJobPageLimit
@@ -424,10 +432,10 @@ func (r *InspectionJobRepository) ListInspectionJobs(ctx context.Context, scope 
 	rows, err := r.store.pool.Query(ctx,
 		`SELECT `+inspectionJobAggregateColumns+`
 		 FROM inspection_jobs j `+inspectionJobCountsLateral+`
-		 WHERE j.tenant_id=$1 AND ($2='' OR j.status=$2)
+		 WHERE j.tenant_id=$1 AND (cardinality($2::text[])=0 OR j.status = ANY($2))
 		 ORDER BY j.created_at DESC, j.id DESC
 		 LIMIT $3 OFFSET $4`,
-		scope.TenantID, status, limit, offset)
+		scope.TenantID, statuses, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list inspection jobs: %w", err)
 	}

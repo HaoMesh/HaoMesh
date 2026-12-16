@@ -892,6 +892,52 @@ func (r *ShareRepository) CountDistinctDevices(ctx context.Context, scope Tenant
 	return count, nil
 }
 
+// CountDistinctDevicesByShare computes the same 24h distinct-device count as
+// CountDistinctDevices for many shares in one query. The share list uses it to
+// avoid one access-log scan per row.
+func (r *ShareRepository) CountDistinctDevicesByShare(ctx context.Context, scope TenantScope, shareIDs []string, window time.Duration) (map[string]int, error) {
+	out := make(map[string]int, len(shareIDs))
+	if err := scope.Validate(); err != nil {
+		return out, err
+	}
+	if len(shareIDs) == 0 {
+		return out, nil
+	}
+	if window <= 0 {
+		window = DeviceLimitWindow
+	}
+	ids := make([]string, 0, len(shareIDs))
+	for _, raw := range shareIDs {
+		id, err := parseUUID("share id", raw)
+		if err != nil {
+			return out, err
+		}
+		ids = append(ids, id)
+	}
+	rows, err := r.store.pool.Query(ctx,
+		`SELECT share_id::text, COUNT(DISTINCT remote_hash)::int
+		   FROM share_access_logs
+		  WHERE tenant_id=$1 AND share_id = ANY($2::uuid[])
+		    AND accessed_at > now() - $3::interval
+		    AND status IN (200, 304)
+		    AND remote_hash IS NOT NULL
+		  GROUP BY share_id`,
+		scope.TenantID, ids, window)
+	if err != nil {
+		return out, fmt.Errorf("count distinct share devices by share: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var shareID string
+		var count int
+		if err := rows.Scan(&shareID, &count); err != nil {
+			return out, fmt.Errorf("scan share device count: %w", err)
+		}
+		out[shareID] = count
+	}
+	return out, rows.Err()
+}
+
 // ShareDeviceAtLimit is the pure decision helper for the public endpoint:
 // unlimited shares never block, and access is denied only after the number of
 // distinct successful devices exceeds the configured cap.

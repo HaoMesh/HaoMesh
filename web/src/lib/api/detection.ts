@@ -153,7 +153,7 @@ export interface RunInspectionScheduleResult {
 export function listInspectionJobs(params?: {
   limit?: number
   offset?: number
-  status?: InspectionJobStatus
+  status?: InspectionJobStatus | `${InspectionJobStatus},${InspectionJobStatus}`
 }): Promise<{ jobs: InspectionJob[] }> {
   const search = new URLSearchParams()
   if (params?.limit != null) search.set("limit", String(params.limit))

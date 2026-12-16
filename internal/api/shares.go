@@ -388,15 +388,19 @@ func (s *Server) handleListShares(w http.ResponseWriter, r *http.Request) {
 		s.writeStoreError(w, r, err)
 		return
 	}
+	ids := make([]string, 0, len(shares))
+	for _, sh := range shares {
+		ids = append(ids, sh.ID)
+	}
+	counts, err := s.shares.CountDistinctDevicesByShare(r.Context(), scope, ids, model.DeviceLimitWindow)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
 	out := make([]shareResponse, 0, len(shares))
 	for _, sh := range shares {
 		resp := toShareResponse(sh)
-		count, err := s.shares.CountDistinctDevices(r.Context(), scope, sh.ID, model.DeviceLimitWindow)
-		if err != nil {
-			s.writeStoreError(w, r, err)
-			return
-		}
-		resp.ActiveDevices24h = count
+		resp.ActiveDevices24h = counts[sh.ID]
 		out = append(out, resp)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"shares": out})

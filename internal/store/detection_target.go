@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -35,6 +36,12 @@ func ValidTargetCategory(cat string) bool       { return model.ValidTargetCatego
 func IsSingletonTargetCategory(cat string) bool { return model.IsSingletonTargetCategory(cat) }
 func BuiltinDetectionTargets(category string) []DetectionTargetConfig {
 	return model.BuiltinDetectionTargets(category)
+}
+
+type detectionTargetCacheEntry struct {
+	grouped      map[string][]DetectionTargetConfig
+	usingBuiltin map[string]bool
+	expires      time.Time
 }
 
 type DetectionTargetRepository struct {
@@ -142,6 +149,14 @@ func (r *DetectionTargetRepository) ListCustom(ctx context.Context, scope Tenant
 // region / latency) merge custom rows onto the built-in catalog so that
 // user-added targets and built-in defaults coexist.
 func (r *DetectionTargetRepository) EffectiveByCategory(ctx context.Context, scope TenantScope) (map[string][]DetectionTargetConfig, map[string]bool, error) {
+	if r.store != nil {
+		r.store.targetsMu.RLock()
+		entry, ok := r.store.targetsCache[scope.TenantID]
+		r.store.targetsMu.RUnlock()
+		if ok && time.Now().Before(entry.expires) {
+			return entry.grouped, entry.usingBuiltin, nil
+		}
+	}
 	custom, err := r.ListCustom(ctx, scope)
 	if err != nil {
 		return nil, nil, err
@@ -203,7 +218,24 @@ func (r *DetectionTargetRepository) EffectiveByCategory(ctx context.Context, sco
 		grouped[cat] = merged
 		usingBuiltin[cat] = false
 	}
+	if r.store != nil {
+		r.store.targetsMu.Lock()
+		if r.store.targetsCache == nil {
+			r.store.targetsCache = make(map[string]detectionTargetCacheEntry)
+		}
+		r.store.targetsCache[scope.TenantID] = detectionTargetCacheEntry{grouped: grouped, usingBuiltin: usingBuiltin, expires: time.Now().Add(30 * time.Second)}
+		r.store.targetsMu.Unlock()
+	}
 	return grouped, usingBuiltin, nil
+}
+
+func (s *Store) invalidateTargetCache(tenantID string) {
+	if s == nil {
+		return
+	}
+	s.targetsMu.Lock()
+	delete(s.targetsCache, tenantID)
+	s.targetsMu.Unlock()
 }
 
 // CreateDetectionTargetInput is the neutral DTO (see internal/model).
@@ -216,6 +248,7 @@ func (r *DetectionTargetRepository) Create(ctx context.Context, scope TenantScop
 	if err := scope.Validate(); err != nil {
 		return DetectionTargetConfig{}, err
 	}
+	defer r.store.invalidateTargetCache(scope.TenantID)
 	tenantID := scope.TenantID
 	cat := strings.TrimSpace(in.Category)
 	if !ValidTargetCategory(cat) {
@@ -305,6 +338,7 @@ func (r *DetectionTargetRepository) Update(ctx context.Context, scope TenantScop
 	if err := scope.Validate(); err != nil {
 		return DetectionTargetConfig{}, err
 	}
+	defer r.store.invalidateTargetCache(scope.TenantID)
 	tenantID := scope.TenantID
 	if _, err := uuid.Parse(id); err != nil {
 		return DetectionTargetConfig{}, ErrNotFound
@@ -397,6 +431,7 @@ func (r *DetectionTargetRepository) UpsertByCategoryName(ctx context.Context, sc
 	if err := scope.Validate(); err != nil {
 		return DetectionTargetConfig{}, false, err
 	}
+	defer r.store.invalidateTargetCache(scope.TenantID)
 	cat := strings.TrimSpace(in.Category)
 	if !ValidTargetCategory(cat) {
 		return DetectionTargetConfig{}, false, fmt.Errorf("%w: unsupported category %q", ErrInvalidDetectionTarget, cat)
@@ -460,6 +495,7 @@ func (r *DetectionTargetRepository) Delete(ctx context.Context, scope TenantScop
 	if err := scope.Validate(); err != nil {
 		return err
 	}
+	defer r.store.invalidateTargetCache(scope.TenantID)
 	tenantID := scope.TenantID
 	if _, err := uuid.Parse(id); err != nil {
 		return ErrNotFound
@@ -483,6 +519,7 @@ func (r *DetectionTargetRepository) ResetCategory(ctx context.Context, scope Ten
 	if err := scope.Validate(); err != nil {
 		return err
 	}
+	defer r.store.invalidateTargetCache(scope.TenantID)
 	tenantID := scope.TenantID
 	if !ValidTargetCategory(category) {
 		return fmt.Errorf("%w: unsupported category %q", ErrInvalidDetectionTarget, category)

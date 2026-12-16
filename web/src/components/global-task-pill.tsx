@@ -44,16 +44,14 @@ export function GlobalTaskPill() {
         return
       }
       try {
-        const [runningRes, queuedRes, schedRes] = await Promise.allSettled([
-          listInspectionJobs({ status: "running", limit: 10 }),
-          listInspectionJobs({ status: "queued", limit: 10 }),
+        const [jobsRes, schedRes] = await Promise.allSettled([
+          listInspectionJobs({ status: "running,queued", limit: 20 }),
           listInspectionSchedules(),
         ])
         if (!active) return
-        const running =
-          runningRes.status === "fulfilled" ? (runningRes.value.jobs ?? []) : []
-        const queued =
-          queuedRes.status === "fulfilled" ? (queuedRes.value.jobs ?? []) : []
+        const jobs = jobsRes.status === "fulfilled" ? (jobsRes.value.jobs ?? []) : []
+        const running = jobs.filter((job) => job.status === "running")
+        const queued = jobs.filter((job) => job.status === "queued")
         const schedules =
           schedRes.status === "fulfilled"
             ? (schedRes.value.schedules ?? []).filter((item) => item.enabled)
