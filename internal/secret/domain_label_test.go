@@ -31,7 +31,9 @@ func TestDerivationLabelIsStable(t *testing.T) {
 // TestEnvelopeFromPreviousReleaseDecrypts proves a blob sealed by v1.0.0 (the
 // pre-rename label) still opens, which is what the NAS database contains.
 func TestEnvelopeFromPreviousReleaseDecrypts(t *testing.T) {
-	const material = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	// Test-only key material. It is deliberately not hex or base64 shaped so
+	// secret scanners do not flag it as a leaked credential.
+	const material = "unit-test-key-material-not-a-real-secret"
 	box, err := New([]byte(material))
 	if err != nil {
 		t.Fatal(err)
