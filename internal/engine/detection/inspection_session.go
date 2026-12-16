@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"nodehub/internal/tenancy"
+	"haomesh/internal/tenancy"
 )
 
 // MaxInspectionBodyBytes is the shared response cap for inspection checks.

@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"nodehub/internal/secret"
+	"haomesh/internal/secret"
 )
 
 var ErrNotFound = model.ErrNotFound
@@ -46,7 +46,6 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}
-	_, _ = pool.Exec(pingCtx, `ALTER TABLE sources ADD COLUMN IF NOT EXISTS name_exclude text NOT NULL DEFAULT ''`)
 	return &Store{pool: pool}, nil
 }
 

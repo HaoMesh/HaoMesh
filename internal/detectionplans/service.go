@@ -1,21 +1,15 @@
-// Package detectionplans is the application service for detection plans and targets.
+// Package detectionplans is the application service for the detection target
+// catalog (unlock, region, ip_profile and latency targets). The legacy
+// detection_plans table and plan runner are no longer exposed; the node
+// inspection center is the supported inspection workflow.
 package detectionplans
 
 import (
 	"context"
-	"time"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
-
-type PlanStore interface {
-	List(ctx context.Context, scope tenancy.Scope) ([]model.DetectionPlan, error)
-	CreatePlanRun(ctx context.Context, scope tenancy.Scope, id string) (*model.DetectionPlan, error)
-	ListNodeResults(ctx context.Context, scope tenancy.Scope, nodeID string) ([]model.NodeDetectionResult, error)
-	ListPlansForNode(ctx context.Context, scope tenancy.Scope, nodeID string) ([]model.NodeDetectionPlanStatus, error)
-	ListDue(ctx context.Context, scope tenancy.Scope, now time.Time, limit int) ([]model.DetectionPlan, error)
-}
 
 type TargetStore interface {
 	EffectiveByCategory(ctx context.Context, scope tenancy.Scope) (map[string][]model.DetectionTargetConfig, map[string]bool, error)
@@ -28,28 +22,11 @@ type TargetStore interface {
 }
 
 type Service struct {
-	plans   PlanStore
 	targets TargetStore
 }
 
-func NewService(plans PlanStore, targets TargetStore) *Service {
-	return &Service{plans: plans, targets: targets}
-}
-
-func (s *Service) ListPlans(ctx context.Context, scope tenancy.Scope) ([]model.DetectionPlan, error) {
-	return s.plans.List(ctx, scope)
-}
-func (s *Service) CreatePlanRun(ctx context.Context, scope tenancy.Scope, id string) (*model.DetectionPlan, error) {
-	return s.plans.CreatePlanRun(ctx, scope, id)
-}
-func (s *Service) ListNodeResults(ctx context.Context, scope tenancy.Scope, nodeID string) ([]model.NodeDetectionResult, error) {
-	return s.plans.ListNodeResults(ctx, scope, nodeID)
-}
-func (s *Service) ListPlansForNode(ctx context.Context, scope tenancy.Scope, nodeID string) ([]model.NodeDetectionPlanStatus, error) {
-	return s.plans.ListPlansForNode(ctx, scope, nodeID)
-}
-func (s *Service) ListDue(ctx context.Context, scope tenancy.Scope, now time.Time, limit int) ([]model.DetectionPlan, error) {
-	return s.plans.ListDue(ctx, scope, now, limit)
+func NewService(targets TargetStore) *Service {
+	return &Service{targets: targets}
 }
 
 func (s *Service) EffectiveTargets(ctx context.Context, scope tenancy.Scope) (map[string][]model.DetectionTargetConfig, map[string]bool, error) {

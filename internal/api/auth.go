@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/auth"
-	"nodehub/internal/model"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/auth"
+	"haomesh/internal/model"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 // SessionCookieName is the HttpOnly cookie carrying the opaque login token.
-const SessionCookieName = "nodehub_session"
+const SessionCookieName = "haomesh_session"
 
 // sessionTouchInterval bounds how often an active session writes last_seen_at.
 const sessionTouchInterval = time.Hour
@@ -53,7 +53,7 @@ func withAuth(sessions *store.SessionRepository, apiTokens *store.APITokenReposi
 		if bearer != "" {
 			principal, ok := resolveAPIToken(r, bearer, apiTokens)
 			if !ok {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="nodehub"`)
+				w.Header().Set("WWW-Authenticate", `Bearer realm="haomesh"`)
 				writeAPIError(w, r, http.StatusUnauthorized, "invalid_token", "invalid, expired, or revoked API token")
 				return
 			}
@@ -83,7 +83,7 @@ func withAuth(sessions *store.SessionRepository, apiTokens *store.APITokenReposi
 				next.ServeHTTP(w, r)
 				return
 			}
-			w.Header().Set("WWW-Authenticate", `Session realm="nodehub"`)
+			w.Header().Set("WWW-Authenticate", `Session realm="haomesh"`)
 			writeAPIError(w, r, http.StatusUnauthorized, "unauthenticated", "sign-in required")
 			return
 		}

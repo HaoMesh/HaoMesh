@@ -1,46 +1,5 @@
 import { request } from "./client"
 
-export type DetectionStatus = "granted" | "blocked" | "unknown"
-
-export interface DetectionTarget {
-  name: string
-  url: string
-  expectMarker?: string
-}
-
-export interface DetectionPlan {
-  id: string
-  name: string
-  scopeExpression: string
-  targets: DetectionTarget[]
-  intervalSec: number
-  enabled: boolean
-  lastRunAt?: string
-  nextRunAt?: string
-  createdAt: string
-  updatedAt: string
-}
-
-export interface DetectionResult {
-  id: string
-  planId?: string
-  planName?: string
-  nodeId: string
-  nodeName?: string
-  nodeServer?: string
-  target: string
-  url?: string
-  status: DetectionStatus
-  evidence: string
-  httpStatus?: number
-  durationMs: number
-  probedAt: string
-}
-
-export interface NodeDetectionPlan extends DetectionPlan {
-  matchesNode: boolean
-}
-
 // --- Node inspection (ip.cx style, see docs/design/node-inspection.md) ---
 
 export type InspectionCheckId =
@@ -99,23 +58,6 @@ export function listNodeInspectionRuns(
     `/api/v1/nodes/${encodeURIComponent(nodeId)}/inspection-runs?${search.toString()}`,
     { cache: "no-store" },
   )
-}
-
-export function listDetectionPlans(): Promise<{ plans: DetectionPlan[] }> {
-  return request("/api/v1/detection-plans")
-}
-
-export function runDetectionPlan(id: string): Promise<DetectionPlan> {
-  return request(`/api/v1/detection-plans/${encodeURIComponent(id)}/run`, { method: "POST" })
-}
-
-export function listNodeDetectionResults(nodeId: string): Promise<{
-  results: DetectionResult[]
-  plans: NodeDetectionPlan[]
-}> {
-  return request(`/api/v1/nodes/${encodeURIComponent(nodeId)}/detection-results`, {
-    cache: "no-store",
-  })
 }
 
 // --- Inspection center: batch queue and schedules (docs/design/inspection-center.md) ---

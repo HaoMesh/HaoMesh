@@ -2,7 +2,7 @@ import { createContext, useContext } from "react"
 
 export type Language = "en" | "zh"
 
-export const STORAGE_KEY = "nodehub-lang"
+export const STORAGE_KEY = "haomesh-lang"
 
 // Module-level language lets simple helpers and leaf components call t()
 // without a hook. The active language is committed here by I18nProvider; the

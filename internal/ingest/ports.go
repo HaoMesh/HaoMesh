@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 // Store is the persistence port used by the ingest service.

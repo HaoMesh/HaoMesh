@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/config"
-	gwruntime "nodehub/internal/gateway/runtime"
-	"nodehub/internal/store"
+	"haomesh/internal/chain"
+	"haomesh/internal/config"
+	gwruntime "haomesh/internal/gateway/runtime"
+	"haomesh/internal/store"
 )
 
 // Run polls and executes queued end-to-end chain probe requests until ctx is cancelled.

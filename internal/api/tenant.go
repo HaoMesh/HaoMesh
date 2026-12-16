@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"nodehub/internal/tenancy"
+	"haomesh/internal/tenancy"
 )
 
 type tenantScopeKey struct{}

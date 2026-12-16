@@ -1,4 +1,4 @@
-// Package tier implements NodeHub's node quality tier state machine and
+// Package tier implements HaoMesh's node quality tier state machine and
 // 0-100 score.
 //
 // The package is pure: it performs no I/O, has no external dependencies, and

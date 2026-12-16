@@ -45,10 +45,10 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/engine/runtime"
-	"nodehub/internal/protocol"
-	"nodehub/internal/redact"
+	"haomesh/internal/domain"
+	"haomesh/internal/engine/runtime"
+	"haomesh/internal/protocol"
+	"haomesh/internal/redact"
 )
 
 // Defaults for Config fields that are left zero. They mirror the values used
@@ -115,7 +115,7 @@ type Config struct {
 	L2Timeout      time.Duration // per-target L2 timeout; default 10s
 	L3Timeout      time.Duration // per-target L3 timeout; default 20s
 	L3Enabled      bool          // run L3 after a successful L2; default false
-	ProxyGroupName string        // selector group rendered for L2/L3; default nodehub-probe
+	ProxyGroupName string        // selector group rendered for L2/L3; default haomesh-probe
 }
 
 // Target is one canonical node plus the stable proxy name used in the
@@ -381,7 +381,7 @@ func (e *Engine) ensureStartedForGroupLocked(ctx context.Context, targets []Targ
 	proc, err := runtime.Start(procCtx, ctx, runtime.Config{
 		Binary:         e.cfg.Binary,
 		WorkDir:        e.cfg.WorkDir,
-		TempPrefix:     "nodehub-mihomo-*",
+		TempPrefix:     "haomesh-mihomo-*",
 		StartupTimeout: e.cfg.StartupTimeout,
 		StopGrace:      runtime.DefaultStopGrace,
 		LogLimit:       8 << 10,

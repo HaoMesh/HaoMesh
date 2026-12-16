@@ -100,7 +100,7 @@ func VerifyPassword(encoded, password string) bool {
 // dummyHash is verified against when a login names an unknown email so the
 // response time does not reveal whether the account exists.
 var dummyHash = func() string {
-	h, err := HashPassword("nodehub-dummy-password-not-used")
+	h, err := HashPassword("haomesh-dummy-password-not-used")
 	if err != nil {
 		return ""
 	}

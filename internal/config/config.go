@@ -65,6 +65,10 @@ type Config struct {
 	InspectionTimeout          time.Duration
 	InspectionStale            time.Duration
 	InspectionExecTimeout      time.Duration
+	DataRetentionDays          int
+	SnapshotRetentionDays      int
+	ProbePartitionMonthsAhead  int
+	MaintenanceInterval        time.Duration
 	WebhookURLs                []string
 	WebhookSecret              string
 	WebhookTimeout             time.Duration
@@ -134,6 +138,10 @@ func Load() (Config, error) {
 		InspectionTimeout:          time.Duration(getenvInt("INSPECTION_TIMEOUT_SEC", 10)) * time.Second,
 		InspectionStale:            time.Duration(getenvInt("INSPECTION_STALE_SEC", 900)) * time.Second,
 		InspectionExecTimeout:      time.Duration(getenvInt("INSPECTION_EXEC_TIMEOUT_SEC", 600)) * time.Second,
+		DataRetentionDays:          getenvInt("DATA_RETENTION_DAYS", 30),
+		SnapshotRetentionDays:      getenvInt("SNAPSHOT_RETENTION_DAYS", 7),
+		ProbePartitionMonthsAhead:  getenvInt("PROBE_PARTITION_MONTHS_AHEAD", 3),
+		MaintenanceInterval:        time.Duration(getenvInt("MAINTENANCE_INTERVAL_SEC", 3600)) * time.Second,
 		WebhookURLs:                splitList(os.Getenv("WEBHOOK_URL")),
 		WebhookSecret:              os.Getenv("WEBHOOK_SECRET"),
 		WebhookTimeout:             time.Duration(getenvInt("WEBHOOK_TIMEOUT_SEC", 5)) * time.Second,
@@ -232,6 +240,18 @@ func Load() (Config, error) {
 	}
 	if cfg.InspectionExecTimeout <= 0 {
 		cfg.InspectionExecTimeout = 10 * time.Minute
+	}
+	if cfg.DataRetentionDays < 0 {
+		cfg.DataRetentionDays = 0
+	}
+	if cfg.SnapshotRetentionDays < 0 {
+		cfg.SnapshotRetentionDays = 0
+	}
+	if cfg.ProbePartitionMonthsAhead < 0 {
+		cfg.ProbePartitionMonthsAhead = 0
+	}
+	if cfg.MaintenanceInterval <= 0 {
+		cfg.MaintenanceInterval = time.Hour
 	}
 	if cfg.WebhookTimeout <= 0 {
 		cfg.WebhookTimeout = 5 * time.Second

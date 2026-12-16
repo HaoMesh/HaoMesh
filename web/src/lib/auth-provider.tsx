@@ -79,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const trimmed = siteIcon.trim()
     let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']")
     if (!trimmed) {
-      if (link && link.dataset.nodehubCustom === "1") {
+      if (link && link.dataset.haomeshCustom === "1") {
         link.remove()
       }
       return
@@ -89,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       link.rel = "icon"
       document.head.appendChild(link)
     }
-    link.dataset.nodehubCustom = "1"
+    link.dataset.haomeshCustom = "1"
     if (
       trimmed.startsWith("data:image/") ||
       trimmed.startsWith("http://") ||

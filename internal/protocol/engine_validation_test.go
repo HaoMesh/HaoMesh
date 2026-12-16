@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 func TestMihomoAcceptsRenderedConfigs(t *testing.T) {

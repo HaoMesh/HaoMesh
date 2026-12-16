@@ -126,21 +126,51 @@ function stringifyValue(value: unknown): string {
 const INSPECTION_FIELD_LABELS: Partial<Record<InspectionCheckId, Record<string, string>>> = {
   ip_properties: {
     ip: "Exit IP",
+    ipVersion: "IP version",
+    hostname: "Hostname",
     asn: "ASN",
+    asOrg: "AS organization",
     isp: "ISP",
     org: "Organization",
-    type: "IP type",
-    threat: "Threat",
-    proxy: "Proxy",
-  },
-  geolocation: {
+    domain: "Domain",
     country: "Country",
+    countryName: "Country name",
     region: "Region",
     city: "City",
+    postalCode: "Postal code",
+    continent: "Continent",
+    timezone: "Timezone",
+    lat: "Latitude",
+    lon: "Longitude",
+    type: "IP type",
+    fraudScore: "Fraud score",
+    isResidential: "Residential",
+    isBroadcast: "Broadcast IP",
+    native: "Native IP",
+    threat: "Threat",
+    proxy: "Proxy",
+    vpn: "VPN",
+    tor: "Tor",
+    hosting: "Hosting",
+    relay: "Relay",
+    mobile: "Mobile",
+    sources: "Providers",
+  },
+  geolocation: {
+    ip: "Exit IP",
+    country: "Country",
+    countryName: "Country name",
+    region: "Region",
+    regionCode: "Region code",
+    city: "City",
+    postalCode: "Postal code",
     lat: "Latitude",
     lon: "Longitude",
     tz: "Timezone",
+    timezone: "Timezone",
     continent: "Continent",
+    continentCode: "Continent code",
+    sources: "Providers",
   },
   multi_geo: {
     perProvider: "Providers",
@@ -154,7 +184,10 @@ const INSPECTION_FIELD_LABELS: Partial<Record<InspectionCheckId, Record<string, 
     protocol: "Protocol",
     tls: "TLS",
     warp: "WARP",
-    cfNode: "Cloudflare node",
+    cfNode: "Cloudflare colo",
+    cfLoc: "Cloudflare country",
+    http: "HTTP",
+    sni: "SNI",
   },
   connectivity: {
     perTarget: "Targets",
@@ -183,6 +216,14 @@ const INSPECTION_FIELD_LABELS: Partial<Record<InspectionCheckId, Record<string, 
 const BOOLEAN_FIELD_TEXT: Record<string, { yes: string; no: string }> = {
   threat: { yes: "Flagged", no: "Not flagged" },
   proxy: { yes: "Proxy", no: "Not a proxy" },
+  isResidential: { yes: "Residential", no: "Non-residential" },
+  isBroadcast: { yes: "Broadcast", no: "Not broadcast" },
+  native: { yes: "Native", no: "Broadcast" },
+  vpn: { yes: "VPN", no: "No VPN" },
+  tor: { yes: "Tor", no: "Not Tor" },
+  hosting: { yes: "Hosting", no: "Not hosting" },
+  relay: { yes: "Relay", no: "No relay" },
+  mobile: { yes: "Mobile", no: "Not mobile" },
   leaked: { yes: "Leak detected", no: "No leak detected" },
   agreement: { yes: "Yes", no: "No" },
   viaCf: { yes: "Yes", no: "No" },
@@ -2314,6 +2355,15 @@ function ExitIdentityView({
             <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
               {ip ? (
                 <>
+                  {typeof ip.ip === "string" && ip.ip.trim() !== "" ? (
+                    <DetailItem label={t("Exit IP")} value={ip.ip.trim()} mono />
+                  ) : null}
+                  {typeof ip.hostname === "string" && ip.hostname.trim() !== "" ? (
+                    <DetailItem label={t("Hostname")} value={ip.hostname.trim()} mono />
+                  ) : null}
+                  {typeof ip.domain === "string" && ip.domain.trim() !== "" ? (
+                    <DetailItem label={t("Domain")} value={ip.domain.trim()} mono />
+                  ) : null}
                   <DetailItem label={t("ASN")} mono>
                     {asnText || "—"}
                     {asnSource ? (
@@ -2322,12 +2372,38 @@ function ExitIdentityView({
                   </DetailItem>
                   <DetailItem label={t("ISP")} value={identityText(ip.isp)} />
                   <DetailItem label={t("Organization")} value={identityText(ip.org)} />
+                  {ip.asOrg && identityText(ip.asOrg) !== identityText(ip.org) ? (
+                    <DetailItem label={t("AS organization")} value={identityText(ip.asOrg)} />
+                  ) : null}
                   <DetailItem label={t("IP type")} mono>
                     {ipTypeText || "—"}
                     {ipTypeSource ? (
                       <span className="text-xs text-muted-foreground"> · {ipTypeSource}</span>
                     ) : null}
                   </DetailItem>
+                  {ip.native !== undefined || ip.isBroadcast !== undefined ? (
+                    <DetailItem
+                      label={t("Native IP")}
+                      value={formatInspectionValue(
+                        "ip_properties",
+                        "native",
+                        ip.native ?? (ip.isBroadcast === true ? false : ip.isBroadcast === false ? true : null),
+                      )}
+                    />
+                  ) : null}
+                  {ip.isResidential !== undefined ? (
+                    <DetailItem
+                      label={t("Residential")}
+                      value={formatInspectionValue("ip_properties", "isResidential", ip.isResidential)}
+                    />
+                  ) : null}
+                  {typeof ip.fraudScore === "number" ? (
+                    <DetailItem
+                      label={t("Fraud score")}
+                      value={`${Math.round(ip.fraudScore)} / 100`}
+                      mono
+                    />
+                  ) : null}
                   <DetailItem
                     label={t("Threat")}
                     value={formatInspectionValue("ip_properties", "threat", ip.threat)}
@@ -2336,6 +2412,28 @@ function ExitIdentityView({
                     label={t("Proxy")}
                     value={formatInspectionValue("ip_properties", "proxy", ip.proxy)}
                   />
+                  {(["vpn", "tor", "hosting", "relay", "mobile"] as const).map((flagKey) =>
+                    ip[flagKey] !== undefined ? (
+                      <DetailItem
+                        key={flagKey}
+                        label={t(flagKey === "vpn" ? "VPN" : flagKey === "tor" ? "Tor" : flagKey === "hosting" ? "Hosting" : flagKey === "relay" ? "Relay" : "Mobile")}
+                        value={formatInspectionValue("ip_properties", flagKey, ip[flagKey])}
+                      />
+                    ) : null,
+                  )}
+                  {ip.country !== undefined ? (
+                    <DetailItem label={t("Country")} value={countryText(ip.country)} />
+                  ) : null}
+                  {Array.isArray(ip.sources) || isDataRow(ip.sources) ? (
+                    <DetailItem label={t("Providers")} mono>
+                      {Object.entries(isDataRow(ip.sources) ? ip.sources : {})
+                        .filter((item): item is [string, InspectionDataRow] => isDataRow(item[1]))
+                        .map(([provider, row]) =>
+                          `${provider}: ${typeof row.status === "string" ? row.status : "?"}`,
+                        )
+                        .join(" · ") || "—"}
+                    </DetailItem>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -2362,8 +2460,14 @@ function ExitIdentityView({
             <h4 className="text-xs font-semibold text-muted-foreground">{t("Geolocation")}</h4>
             <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
               <DetailItem label={t("Country")} value={countryText(geo.country)} />
+              {typeof geo.countryName === "string" && geo.countryName.trim() !== "" ? (
+                <DetailItem label={t("Country name")} value={geo.countryName.trim()} />
+              ) : null}
               <DetailItem label={t("Region")} value={identityText(geo.region)} />
               <DetailItem label={t("City")} value={identityText(geo.city)} />
+              {typeof geo.postalCode === "string" && geo.postalCode.trim() !== "" ? (
+                <DetailItem label={t("Postal code")} value={geo.postalCode.trim()} mono />
+              ) : null}
               <DetailItem label={t("Coordinates")} value={coordinates} mono />
               <DetailItem label={t("Timezone")} value={timezoneText} mono />
               <DetailItem label={t("Continent")} value={identityText(geo.continent)} />
@@ -2380,7 +2484,16 @@ function ExitIdentityView({
               <DetailItem label={t("Protocol")} value={identityText(local.protocol)} />
               <DetailItem label={t("TLS")} value={identityText(local.tls)} />
               <DetailItem label={t("WARP")} value={identityText(local.warp)} />
-              <DetailItem label={t("Cloudflare node")} value={identityText(local.cfNode)} mono />
+              <DetailItem label={t("Cloudflare colo")} value={identityText(local.cfNode)} mono />
+              {typeof local.cfLoc === "string" && local.cfLoc.trim() !== "" ? (
+                <DetailItem label={t("Cloudflare country")} value={countryText(local.cfLoc)} />
+              ) : null}
+              {typeof local.http === "string" && local.http.trim() !== "" ? (
+                <DetailItem label={t("HTTP")} value={local.http.trim()} mono />
+              ) : null}
+              {typeof local.sni === "string" && local.sni.trim() !== "" ? (
+                <DetailItem label={t("SNI")} value={local.sni.trim()} mono />
+              ) : null}
             </dl>
           </div>
         ) : null}

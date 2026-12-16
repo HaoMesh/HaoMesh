@@ -13,8 +13,8 @@ import (
 	"context"
 	"fmt"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 // Repository is the persistence port for host overrides.

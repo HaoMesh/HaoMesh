@@ -30,8 +30,8 @@ import (
 	"syscall"
 	"time"
 
-	"nodehub/internal/engine/mihomo"
-	"nodehub/internal/sandbox"
+	"haomesh/internal/engine/mihomo"
+	"haomesh/internal/sandbox"
 )
 
 func main() {

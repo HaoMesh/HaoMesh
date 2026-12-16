@@ -20,25 +20,25 @@ func importsOf(t *testing.T, pkg string) []string {
 // scopes; storage and envelope secrets stay behind adapters.
 func TestDeliveryServicesDoNotImportStorageOrSecret(t *testing.T) {
 	packages := []string{
-		"nodehub/internal/chain",
-		"nodehub/internal/pool",
-		"nodehub/internal/share",
-		"nodehub/internal/routing",
-		"nodehub/internal/host",
-		"nodehub/internal/rules",
-		"nodehub/internal/catalog",
-		"nodehub/internal/templates",
-		"nodehub/internal/workspace",
-		"nodehub/internal/detectionplans",
-		"nodehub/internal/inspectioncenter",
-		"nodehub/internal/gatewayadmin",
-		"nodehub/internal/poolusage",
-		"nodehub/internal/probes",
+		"haomesh/internal/chain",
+		"haomesh/internal/pool",
+		"haomesh/internal/share",
+		"haomesh/internal/routing",
+		"haomesh/internal/host",
+		"haomesh/internal/rules",
+		"haomesh/internal/catalog",
+		"haomesh/internal/templates",
+		"haomesh/internal/workspace",
+		"haomesh/internal/detectionplans",
+		"haomesh/internal/inspectioncenter",
+		"haomesh/internal/gatewayadmin",
+		"haomesh/internal/poolusage",
+		"haomesh/internal/probes",
 	}
 	for _, pkg := range packages {
 		for _, line := range importsOf(t, pkg) {
 			switch strings.TrimSpace(line) {
-			case "nodehub/internal/store", "nodehub/internal/secret":
+			case "haomesh/internal/store", "haomesh/internal/secret":
 				t.Fatalf("%s imports %s", pkg, line)
 			}
 		}
@@ -50,9 +50,9 @@ func TestDeliveryServicesDoNotImportStorageOrSecret(t *testing.T) {
 // (internal/secret) because that is its job, but it must not reach into the
 // store package.
 func TestIngestAndWorkerDoNotImportStorage(t *testing.T) {
-	for _, pkg := range []string{"nodehub/internal/ingest", "nodehub/internal/worker"} {
+	for _, pkg := range []string{"haomesh/internal/ingest", "haomesh/internal/worker"} {
 		for _, line := range importsOf(t, pkg) {
-			if strings.TrimSpace(line) == "nodehub/internal/store" {
+			if strings.TrimSpace(line) == "haomesh/internal/store" {
 				t.Fatalf("%s imports internal/store", pkg)
 			}
 		}

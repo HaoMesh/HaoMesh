@@ -10,7 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 type parsedConfig struct {

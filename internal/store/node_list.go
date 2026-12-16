@@ -17,8 +17,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"nodehub/internal/model"
-	"nodehub/internal/query"
+	"haomesh/internal/model"
+	"haomesh/internal/query"
 )
 
 // NodeSortKey is the public node-list sort key. It covers direct node columns,

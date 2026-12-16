@@ -9,8 +9,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 // TenantScope is the only way to address tenant-owned data. It is an alias of

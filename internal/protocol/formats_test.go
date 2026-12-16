@@ -6,7 +6,7 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 func sampleNodes(t *testing.T) []*domain.Node {

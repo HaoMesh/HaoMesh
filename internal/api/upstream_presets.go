@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 	"io"
 	"net/http"
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
 	"strings"
 	"time"
 )
@@ -62,7 +62,7 @@ func upstreamPresetCatalog() []upstreamPresetInfo {
 	return []upstreamPresetInfo{
 		// Templates & Proxy Groups
 		{
-			ID:             "nodehub-standard",
+			ID:             "haomesh-standard",
 			Domain:         upstreamDomainTemplates,
 			Name:           "标准全能模板",
 			Description:    "全客户端通用 · 自动测速、地区优选、防 DNS 泄漏与广告过滤",
@@ -72,7 +72,7 @@ func upstreamPresetCatalog() []upstreamPresetInfo {
 			ItemCount:      1,
 		},
 		{
-			ID:             "nodehub-minimal",
+			ID:             "haomesh-minimal",
 			Domain:         upstreamDomainTemplates,
 			Name:           "极简日常模板",
 			Description:    "全客户端通用 · 轻量策略组与国内加密 DNS",
@@ -82,7 +82,7 @@ func upstreamPresetCatalog() []upstreamPresetInfo {
 			ItemCount:      1,
 		},
 		{
-			ID:             "nodehub-full",
+			ID:             "haomesh-full",
 			Domain:         upstreamDomainTemplates,
 			Name:           "精细分流模板",
 			Description:    "全客户端通用 · 全量策略组、故障转移与精细分流",
@@ -236,7 +236,7 @@ func builtinTemplateSpecs() []builtinTemplateSpec {
 
 	return []builtinTemplateSpec{
 		{
-			presetID: "nodehub-standard",
+			presetID: "haomesh-standard",
 			rawURL:   "",
 			input: model.UpsertDeliveryTemplateInput{
 				Name:                      "标准全能模板",
@@ -262,7 +262,7 @@ func builtinTemplateSpecs() []builtinTemplateSpec {
 			},
 		},
 		{
-			presetID: "nodehub-minimal",
+			presetID: "haomesh-minimal",
 			rawURL:   "",
 			input: model.UpsertDeliveryTemplateInput{
 				Name:                      "极简日常模板",
@@ -288,7 +288,7 @@ func builtinTemplateSpecs() []builtinTemplateSpec {
 			},
 		},
 		{
-			presetID: "nodehub-full",
+			presetID: "haomesh-full",
 			rawURL:   "",
 			input: model.UpsertDeliveryTemplateInput{
 				Name:                      "精细分流模板",

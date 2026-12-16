@@ -470,7 +470,7 @@ export const NODE_SOURCE_CATEGORIES: string[] = [
 /** User-resized column widths, in pixels, keyed by column. */
 export type NodeColumnWidths = Partial<Record<NodeColumnKey, number>>
 
-export const NODE_COLUMN_WIDTHS_STORAGE_KEY = "nodehub:node-column-widths:v1"
+export const NODE_COLUMN_WIDTHS_STORAGE_KEY = "haomesh:node-column-widths:v1"
 export const NODE_COLUMN_MAX_WIDTH = 640
 const PIXEL_TRACK = /^(\d+(?:\.\d+)?)px$/
 
@@ -794,7 +794,89 @@ export function serializeColumnParam(
   return tokens.length > 0 ? tokens.join(",") : null
 }
 
-export const NODE_COLUMN_ORDER_STORAGE_KEY = "nodehub:node-column-order:v1"
+export const NODE_COLUMN_ORDER_STORAGE_KEY = "haomesh:node-column-order:v1"
+export const NODE_COLUMN_PREFERENCES_STORAGE_KEY = "haomesh:node-column-preferences:v1"
+
+/**
+ * Parses the complete persisted column preferences (visibility, forced
+ * responsive overrides and order). Unknown keys are ignored, required columns
+ * are always visible and pinned columns are excluded from the stored order.
+ * Returns null for missing/corrupt payloads so callers can fall back to the
+ * legacy order-only key or defaults.
+ */
+export function parseNodeColumnPreferences(
+  raw: string | null | undefined,
+): NodeColumnPreferences | null {
+  if (!raw) return null
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null
+  const record = data as Record<string, unknown>
+  if (!Array.isArray(record.visible)) return null
+  const visible = new Set<NodeColumnKey>()
+  for (const value of record.visible) {
+    if (typeof value === "string" && isNodeColumnKey(value)) visible.add(value)
+  }
+  for (const column of NODE_COLUMNS) {
+    if (column.required) visible.add(column.key)
+  }
+  const forced = new Set<NodeColumnKey>()
+  if (Array.isArray(record.forced)) {
+    for (const value of record.forced) {
+      if (typeof value !== "string" || !isNodeColumnKey(value)) continue
+      const column = NODE_COLUMN_BY_KEY[value]
+      if (!column.required && visible.has(value)) forced.add(value)
+    }
+  }
+  const order = Array.isArray(record.order)
+    ? normalizeNodeColumnOrder(record.order)
+    : defaultNodeColumnOrder()
+  return { visible, forced, order }
+}
+
+export function serializeNodeColumnPreferences(
+  prefs: NodeColumnPreferences,
+): string {
+  return JSON.stringify({
+    visible: NODE_COLUMNS.filter(
+      (column) => column.required || prefs.visible.has(column.key),
+    ).map((column) => column.key),
+    forced: NODE_COLUMNS.filter(
+      (column) =>
+        !column.required &&
+        prefs.visible.has(column.key) &&
+        prefs.forced.has(column.key),
+    ).map((column) => column.key),
+    order: normalizeNodeColumnOrder(prefs.order),
+  })
+}
+
+export function loadNodeColumnPreferences(): NodeColumnPreferences | null {
+  if (typeof window === "undefined") return null
+  try {
+    return parseNodeColumnPreferences(
+      window.localStorage.getItem(NODE_COLUMN_PREFERENCES_STORAGE_KEY),
+    )
+  } catch {
+    return null
+  }
+}
+
+export function saveNodeColumnPreferences(prefs: NodeColumnPreferences) {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(
+      NODE_COLUMN_PREFERENCES_STORAGE_KEY,
+      serializeNodeColumnPreferences(prefs),
+    )
+  } catch {
+    // Storage can be unavailable in private or embedded contexts.
+  }
+}
 
 /** Parses the persisted order; corrupt JSON and unknown keys are ignored. */
 export function parseNodeColumnOrder(

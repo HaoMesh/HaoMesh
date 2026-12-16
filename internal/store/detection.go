@@ -13,9 +13,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 
-	"nodehub/internal/query"
+	"haomesh/internal/query"
 )
 
 // DetectionTarget is one configured unlock-check target. URLs and expected

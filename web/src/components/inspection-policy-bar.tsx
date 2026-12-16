@@ -24,7 +24,7 @@ import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /**
- * Flat 1px-hairline bar showing and configuring NodeHub's anti-risk-control
+ * Flat 1px-hairline bar showing and configuring HaoMesh's anti-risk-control
  * tiered concurrency (paid subscriptions serialized vs free/wild parallel) and
  * strict real-connectivity verification (Google 204 + Cloudflare payload).
  */

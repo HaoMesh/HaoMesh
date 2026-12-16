@@ -23,11 +23,11 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/engine/runtime"
-	"nodehub/internal/netguard"
-	"nodehub/internal/protocol"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/domain"
+	"haomesh/internal/engine/runtime"
+	"haomesh/internal/netguard"
+	"haomesh/internal/protocol"
+	"haomesh/internal/tenancy"
 )
 
 const (
@@ -43,7 +43,7 @@ const (
 	// MaxNodesPerRun bounds stored rows for one plan run.
 	MaxNodesPerRun = 500
 	// GroupName is the selector group rendered into the engine config.
-	GroupName       = "nodehub-detection"
+	GroupName       = "haomesh-detection"
 	maxEngineOutput = 8 << 10
 )
 
@@ -391,13 +391,13 @@ func (r *Runner) startSession(ctx context.Context, scope tenancy.Scope, nodeIDs 
 		return nil, fmt.Errorf("%s: %w", ErrorCodeEngine, err)
 	}
 	configData, err := renderEngineConfig(GroupName, targets, controllerPort, mixedPort,
-		controllerSecret, "nodehub:"+inboundSecret)
+		controllerSecret, "haomesh:"+inboundSecret)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ErrorCodeEngine, err)
 	}
 	proc, err := runtime.Start(ctx, ctx, runtime.Config{
 		Binary:         r.cfg.Binary,
-		TempPrefix:     "nodehub-detection-*",
+		TempPrefix:     "haomesh-detection-*",
 		StartupTimeout: r.cfg.StartupTimeout,
 		StopGrace:      r.cfg.StopGrace,
 		Env:            runtime.SafeEnv(),
@@ -412,7 +412,7 @@ func (r *Runner) startSession(ctx context.Context, scope tenancy.Scope, nodeIDs 
 		mixedPort: mixedPort,
 		names:     names,
 	}
-	proxyUser := "nodehub"
+	proxyUser := "haomesh"
 	proxyPass := inboundSecret
 	proxyURL := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(mixedPort))}
 	client := &http.Client{

@@ -5,6 +5,7 @@
 package inspection
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"nodehub/internal/engine/detection"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/engine/detection"
+	"haomesh/internal/tenancy"
 )
 
 // Check ids are part of the API contract (docs/design/node-inspection.md §2).
@@ -46,10 +47,57 @@ const (
 // DefaultTargets are replaceable, never user-supplied. The JSON config keys
 // match the check ids (plus "multi_geo", "connectivity", "cdn", "webrtc",
 // "dns", "local_network", "cloudflare").
+// defaultIPProfileTargets are queried in order. The first provider that
+// reports a field wins, so ippure supplies fraudScore/residential/broadcast
+// while ip-api supplies proxy/hosting/mobile flags, ipwho.is supplies
+// ASN/ISP/domain and ipinfo supplies a final geolocation fallback.
+var defaultIPProfileTargets = []string{
+	"https://my.ippure.com/v1/info",
+	"http://ip-api.com/json/?fields=status,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,asname,mobile,proxy,hosting,query",
+	"https://ipwho.is/",
+	"https://ipinfo.io/json",
+}
+
+// DefaultIPProfileTargets returns a copy of the built-in IP profile sources.
+func DefaultIPProfileTargets() []string {
+	return append([]string(nil), defaultIPProfileTargets...)
+}
+
+// MergeIPProfileTargets places tenant-configured primary sources first and
+// appends built-in enrichment providers so custom targets keep precedence while
+// still filling fields they do not report (fraud score, proxy flags, domain).
+func MergeIPProfileTargets(primary []string) []string {
+	out := make([]string, 0, len(primary)+len(defaultIPProfileTargets))
+	seen := make(map[string]struct{}, len(primary)+len(defaultIPProfileTargets))
+	add := func(u string) {
+		u = strings.TrimSpace(u)
+		if u == "" {
+			return
+		}
+		if _, ok := seen[u]; ok {
+			return
+		}
+		seen[u] = struct{}{}
+		out = append(out, u)
+	}
+	for _, u := range primary {
+		add(u)
+	}
+	for _, u := range defaultIPProfileTargets {
+		add(u)
+	}
+	return out
+}
+
 var DefaultTargets = map[string][]string{
-	CheckIPProperties: {"https://ipinfo.io/json"},
-	CheckGeolocation:  {"https://ipinfo.io/json"},
-	CheckMultiGeo:     {"https://ipinfo.io/json", "https://ip2location.com/json", "https://dbip.me/json"},
+	CheckIPProperties: DefaultIPProfileTargets(),
+	CheckGeolocation:  DefaultIPProfileTargets(),
+	CheckMultiGeo: {
+		"https://ipinfo.io/json",
+		"https://api.ip2location.io/?format=json",
+		"https://api.db-ip.com/v2/free/self",
+		"https://ipwho.is/",
+	},
 	CheckLocalNetwork: {"https://www.cloudflare.com/cdn-cgi/trace"},
 	CheckConnectivity: {"https://www.google.com/generate_204", "https://www.gstatic.com/generate_204", "https://www.cloudflare.com/cdn-cgi/trace"},
 	CheckCloudflare:   {"https://www.cloudflare.com/cdn-cgi/trace"},
@@ -181,6 +229,12 @@ func (e *Engine) Run(ctx context.Context, scope tenancy.Scope, nodeID string, ch
 		return nil, fmt.Errorf("inspection: start session: %w", err)
 	}
 	defer session.Close()
+	// One inspection run can request the same provider URL from several checks
+	// (ip_properties, geolocation, multi_geo, cloudflare, local_network, AI
+	// providers). Cache the bounded response for this session only so each URL
+	// is fetched through the node once, reducing latency and provider rate-limit
+	// pressure without caching across nodes or runs.
+	cachedSession := newFetchCache(session)
 
 	sem := make(chan struct{}, e.cfg.Concurrency)
 	results := make(map[string]Response, len(checks))
@@ -203,7 +257,7 @@ func (e *Engine) Run(ctx context.Context, scope tenancy.Scope, nodeID string, ch
 				return
 			}
 			defer func() { <-sem }()
-			resp := e.runCheck(ctx, id, session)
+			resp := e.runCheck(ctx, id, cachedSession)
 			mu.Lock()
 			results[id] = resp
 			mu.Unlock()
@@ -216,6 +270,81 @@ func (e *Engine) Run(ctx context.Context, scope tenancy.Scope, nodeID string, ch
 		}
 	}
 	return results, nil
+}
+
+type cachedFetchEntry struct {
+	done    chan struct{}
+	body    []byte
+	headers http.Header
+	status  int
+	err     error
+}
+
+// fetchCache deduplicates identical URL fetches within one Engine.Run. It
+// never outlives the session and never returns a cached body to a different
+// node/run.
+type fetchCache struct {
+	inner   Provider
+	mu      sync.Mutex
+	entries map[string]*cachedFetchEntry
+}
+
+func newFetchCache(inner Provider) *fetchCache {
+	return &fetchCache{inner: inner, entries: make(map[string]*cachedFetchEntry)}
+}
+
+func (c *fetchCache) Close() {}
+
+func (c *fetchCache) Fetch(ctx context.Context, rawURL string, limit int64) (*http.Response, error) {
+	c.mu.Lock()
+	entry, ok := c.entries[rawURL]
+	if !ok {
+		entry = &cachedFetchEntry{done: make(chan struct{})}
+		c.entries[rawURL] = entry
+	}
+	c.mu.Unlock()
+	if ok {
+		select {
+		case <-entry.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		return entry.response(limit), entry.err
+	}
+	resp, err := c.inner.Fetch(ctx, rawURL, limit)
+	if err == nil && resp != nil {
+		defer func() { _ = resp.Body.Close() }()
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, limit))
+		if readErr != nil {
+			err = readErr
+		} else {
+			entry.body = body
+			entry.headers = resp.Header.Clone()
+			entry.status = resp.StatusCode
+		}
+	} else if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		entry.err = err
+	}
+	close(entry.done)
+	if entry.err != nil {
+		return nil, entry.err
+	}
+	return entry.response(limit), nil
+}
+
+func (e *cachedFetchEntry) response(limit int64) *http.Response {
+	body := e.body
+	if limit > 0 && int64(len(body)) > limit {
+		body = body[:limit]
+	}
+	return &http.Response{
+		StatusCode: e.status,
+		Header:     e.headers.Clone(),
+		Body:       io.NopCloser(bytes.NewReader(body)),
+	}
 }
 
 var allowedChecks = map[string]struct{}{

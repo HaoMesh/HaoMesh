@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/model"
-	"nodehub/internal/query"
+	"haomesh/internal/model"
+	"haomesh/internal/query"
 )
 
 type createTagRuleRequest struct {

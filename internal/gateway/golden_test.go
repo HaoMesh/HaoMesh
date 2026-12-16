@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 var updateGolden = flag.Bool("update-golden", false, "rewrite gateway golden files")

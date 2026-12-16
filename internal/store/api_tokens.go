@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 // APITokenRepository manages scoped external API tokens.

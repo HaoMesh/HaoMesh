@@ -202,6 +202,8 @@ export function SettingsPage() {
     imported: number;
     updated: number;
     skipped: number;
+    failed?: number;
+    errors?: string[];
   } | null>(null);
   const [restoreScopes, setRestoreScopes] = useState<RestoreScopes>({
     includeBranding: true,
@@ -670,7 +672,13 @@ export function SettingsPage() {
             });
             setRestoreStats(result.stats);
             await refresh();
-            setBackupSuccess(t("Restore completed."));
+            if (result.ok && (result.stats.failed ?? 0) === 0) {
+              setBackupSuccess(t("Restore completed."));
+            } else {
+              setBackupError(
+                t("Some items could not be restored. Review the errors below."),
+              );
+            }
           } catch (error) {
             setBackupError(readErrorMessage(error, t("Could not restore the backup.")));
           } finally {
@@ -687,7 +695,7 @@ export function SettingsPage() {
       <PageHeader
         title={t("System settings")}
         description={t(
-          "Configure site branding, administrator credentials, two-factor login verification, and full workspace backup or restore.",
+          "Configure site branding, administrator credentials, two-factor login verification, and configuration backup or restore.",
         )}
       />
 
@@ -1201,10 +1209,15 @@ export function SettingsPage() {
           <div className="space-y-6">
             <div className="space-y-3">
               <div>
-                <p className="text-sm font-medium text-foreground">{t("Export full backup")}</p>
+                <p className="text-sm font-medium text-foreground">{t("Export configuration backup")}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {t(
-                    "Download a JSON snapshot containing branding, sources, hosts, tag rules, detection targets, routing and templates.",
+                    "Download a JSON file with branding, sources, hosts, tag rules, detection targets, routing and templates. Nodes, credentials, pools, chains, shares and API tokens are not included.",
+                  )}
+                </p>
+                <p className="mt-1 text-xs text-status-warning">
+                  {t(
+                    "The file includes source URLs and headers, which may contain subscription secrets. Store it securely.",
                   )}
                 </p>
               </div>
@@ -1227,9 +1240,9 @@ export function SettingsPage() {
 
             <div className="space-y-3 border-t border-border/60 pt-4">
               <div>
-                <p className="text-sm font-medium text-foreground">{t("Restore from backup")}</p>
+                <p className="text-sm font-medium text-foreground">{t("Restore configuration backup")}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {t("Choose a previously exported .json file, then pick the sections to restore.")}
+                  {t("Choose a previously exported .json file, then pick the sections to restore. Existing items with the same name are updated; items with the same identity are skipped.")}
                 </p>
               </div>
 
@@ -1289,9 +1302,17 @@ export function SettingsPage() {
                       <p className="text-sm text-muted-foreground">
                         {t("Imported")}: {restoreStats.imported} · {t("Updated")}:{" "}
                         {restoreStats.updated} · {t("Skipped")}: {restoreStats.skipped}
+                        {restoreStats.failed ? ` · ${t("Failed")}: ${restoreStats.failed}` : ""}
                       </p>
                     ) : null}
                   </div>
+                  {restoreStats?.errors?.length ? (
+                    <ul className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+                      {restoreStats.errors.map((item, index) => (
+                        <li key={index} className="break-words">{item}</li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </>
               ) : (
                 <p className="text-xs text-muted-foreground">

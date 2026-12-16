@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 type SingBoxDocument struct {

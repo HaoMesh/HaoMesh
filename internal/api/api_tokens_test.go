@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/auth"
+	"haomesh/internal/auth"
 )
 
 func TestRequiredScopeForRequest(t *testing.T) {
@@ -21,7 +21,6 @@ func TestRequiredScopeForRequest(t *testing.T) {
 		{http.MethodDelete, "/api/v1/sources/123", auth.ScopeSourcesWrite},
 		{http.MethodGet, "/api/v1/nodes", auth.ScopeNodesRead},
 		{http.MethodPatch, "/api/v1/nodes/123", auth.ScopeNodesWrite},
-		{http.MethodGet, "/api/v1/nodes/123/detection-results", auth.ScopeDetectionRead},
 		{http.MethodPost, "/api/v1/nodes/123/unlock-check", auth.ScopeDetectionWrite},
 		{http.MethodPost, "/api/v1/detection-targets", auth.ScopeDetectionWrite},
 		{http.MethodGet, "/api/v1/detection-targets", auth.ScopeDetectionRead},

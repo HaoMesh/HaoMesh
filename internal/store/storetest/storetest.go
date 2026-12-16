@@ -16,7 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 // OpenIsolated returns a store bound to a fresh schema with all migrations

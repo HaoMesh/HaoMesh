@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"nodehub/internal/model"
-	"nodehub/internal/query"
+	"haomesh/internal/model"
+	"haomesh/internal/query"
 )
 
 // Inspection center limits. They mirror migration 000032's CHECK constraints

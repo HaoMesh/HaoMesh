@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 // PlatformVantageID is the single platform observation point seeded by the

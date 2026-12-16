@@ -4,8 +4,8 @@ package poolusage
 import (
 	"context"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 type UsageStore interface {

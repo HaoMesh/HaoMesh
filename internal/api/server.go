@@ -12,77 +12,76 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/auth"
-	"nodehub/internal/catalog"
-	catalogstore "nodehub/internal/catalog/storeadapter"
-	"nodehub/internal/chain"
-	"nodehub/internal/config"
-	"nodehub/internal/credential"
-	credentialstore "nodehub/internal/credential/storeadapter"
-	deliverystore "nodehub/internal/delivery/storeadapter"
-	"nodehub/internal/detectionplans"
-	detectionplansstore "nodehub/internal/detectionplans/storeadapter"
-	"nodehub/internal/gatewayadmin"
-	gatewayadminstore "nodehub/internal/gatewayadmin/storeadapter"
-	"nodehub/internal/host"
-	hoststore "nodehub/internal/host/storeadapter"
-	"nodehub/internal/ingest"
-	ingeststore "nodehub/internal/ingest/storeadapter"
-	"nodehub/internal/inspectioncenter"
-	"nodehub/internal/metrics"
-	"nodehub/internal/pool"
-	"nodehub/internal/poolusage"
-	poolusagestore "nodehub/internal/poolusage/storeadapter"
-	"nodehub/internal/probes"
-	probesstore "nodehub/internal/probes/storeadapter"
-	"nodehub/internal/routing"
-	routingstore "nodehub/internal/routing/storeadapter"
-	"nodehub/internal/rules"
-	rulesstore "nodehub/internal/rules/storeadapter"
-	"nodehub/internal/secret"
-	"nodehub/internal/share"
-	"nodehub/internal/store"
-	"nodehub/internal/tagging"
-	taggingstore "nodehub/internal/tagging/storeadapter"
-	"nodehub/internal/templates"
-	templatesstore "nodehub/internal/templates/storeadapter"
-	"nodehub/internal/workspace"
-	workspacestore "nodehub/internal/workspace/storeadapter"
+	"haomesh/internal/auth"
+	"haomesh/internal/catalog"
+	catalogstore "haomesh/internal/catalog/storeadapter"
+	"haomesh/internal/chain"
+	"haomesh/internal/config"
+	"haomesh/internal/credential"
+	credentialstore "haomesh/internal/credential/storeadapter"
+	deliverystore "haomesh/internal/delivery/storeadapter"
+	"haomesh/internal/detectionplans"
+	detectionplansstore "haomesh/internal/detectionplans/storeadapter"
+	"haomesh/internal/gatewayadmin"
+	gatewayadminstore "haomesh/internal/gatewayadmin/storeadapter"
+	"haomesh/internal/host"
+	hoststore "haomesh/internal/host/storeadapter"
+	"haomesh/internal/ingest"
+	ingeststore "haomesh/internal/ingest/storeadapter"
+	"haomesh/internal/inspectioncenter"
+	"haomesh/internal/metrics"
+	"haomesh/internal/pool"
+	"haomesh/internal/poolusage"
+	poolusagestore "haomesh/internal/poolusage/storeadapter"
+	"haomesh/internal/probes"
+	probesstore "haomesh/internal/probes/storeadapter"
+	"haomesh/internal/routing"
+	routingstore "haomesh/internal/routing/storeadapter"
+	"haomesh/internal/rules"
+	rulesstore "haomesh/internal/rules/storeadapter"
+	"haomesh/internal/secret"
+	"haomesh/internal/share"
+	"haomesh/internal/store"
+	"haomesh/internal/tagging"
+	taggingstore "haomesh/internal/tagging/storeadapter"
+	"haomesh/internal/templates"
+	templatesstore "haomesh/internal/templates/storeadapter"
+	"haomesh/internal/workspace"
+	workspacestore "haomesh/internal/workspace/storeadapter"
 )
 
-const version = "0.3.0"
+const version = "1.0.0"
 
 type Server struct {
-	cfg             config.Config
-	store           *store.Store
-	credentials     credential.Resolver
-	catalog         *catalog.Service
-	detectionplans  *detectionplans.Service
-	inspectCenter   *inspectioncenter.Service
-	gatewayAdmin    *gatewayadmin.Service
-	probes          *probes.Service
-	poolUsage       *poolusage.Service
-	ingest          *ingest.Service
-	shares          *share.Service
-	chains          *chain.Service
-	pools           *pool.Service
-	hosts           *host.Service
-	routing         *routing.Service
-	ruleSvc         *rules.Service
-	tagging         *tagging.Service
-	templates       *templates.Service
-	workspace       *workspace.Service
-	logger          *slog.Logger
-	metrics         *metrics.Registry
-	detectionRunner *detectionRunner
-	inspectionExec  *inspectionExecutor
-	users           *store.UserRepository
-	tenants         *store.TenantRepository
-	sessions        *store.SessionRepository
-	apiTokens       *store.APITokenRepository
-	systemSettings  *store.SystemSettingsRepository
-	loginLimiter    *auth.Limiter
-	captcha         *auth.CaptchaService
+	cfg            config.Config
+	store          *store.Store
+	credentials    credential.Resolver
+	catalog        *catalog.Service
+	detectionplans *detectionplans.Service
+	inspectCenter  *inspectioncenter.Service
+	gatewayAdmin   *gatewayadmin.Service
+	probes         *probes.Service
+	poolUsage      *poolusage.Service
+	ingest         *ingest.Service
+	shares         *share.Service
+	chains         *chain.Service
+	pools          *pool.Service
+	hosts          *host.Service
+	routing        *routing.Service
+	ruleSvc        *rules.Service
+	tagging        *tagging.Service
+	templates      *templates.Service
+	workspace      *workspace.Service
+	logger         *slog.Logger
+	metrics        *metrics.Registry
+	inspectionExec *inspectionExecutor
+	users          *store.UserRepository
+	tenants        *store.TenantRepository
+	sessions       *store.SessionRepository
+	apiTokens      *store.APITokenRepository
+	systemSettings *store.SystemSettingsRepository
+	loginLimiter   *auth.Limiter
+	captcha        *auth.CaptchaService
 }
 
 func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server {
@@ -115,7 +114,7 @@ func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server 
 		hosts = delivery
 	}
 	catalogService := catalog.NewService(catalogstore.New(st))
-	detectionplansService := detectionplans.NewService(detectionplansstore.NewPlans(st), detectionplansstore.NewTargets(st))
+	detectionplansService := detectionplans.NewService(detectionplansstore.NewTargets(st))
 	inspectioncenterService := newInspectionCenterService(st)
 	chainService := chain.NewService(chainRecords, chainNodes, credentials, logger)
 	poolService := pool.NewService([]byte(cfg.NodeSecretKey), poolRecords, poolNodes, chainService, hosts, credentials, logger)
@@ -133,9 +132,8 @@ func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server 
 	templateService := templates.NewService(templatesstore.New(st))
 	workspaceService := workspace.NewService(workspacestore.NewSavedQuery(st))
 	rulesService := rules.NewService(rulesstore.New(st))
-	detRunner := &detectionRunner{cfg: cfg, store: st, logger: logger}
 	ingestService := ingest.NewServiceWithSecretKey(ingeststore.New(st), []byte(cfg.TenantIdentityKey), []byte(cfg.NodeSecretKey), logger)
-	ingestService.SetNodeFetcher(detRunner.get())
+	ingestService.SetNodeFetcher(newDetectionRunner(cfg, st, logger))
 	return &Server{
 		cfg:         cfg,
 		store:       st,
@@ -152,29 +150,28 @@ func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server 
 			Credentials: credentials,
 			Logger:      logger,
 		}),
-		catalog:         catalogService,
-		detectionplans:  detectionplansService,
-		inspectCenter:   inspectioncenterService,
-		gatewayAdmin:    gatewayAdminService,
-		probes:          probesService,
-		poolUsage:       poolUsageService,
-		chains:          chainService,
-		pools:           poolService,
-		hosts:           hostService,
-		routing:         routingService,
-		ruleSvc:         rulesService,
-		tagging:         tagging.NewService(taggingstore.New(st)),
-		templates:       templateService,
-		workspace:       workspaceService,
-		detectionRunner: detRunner,
-		inspectionExec:  newInspectionExecutor(cfg, st, logger),
-		users:           store.NewUserRepository(st),
-		tenants:         store.NewTenantRepository(st),
-		sessions:        store.NewSessionRepository(st),
-		apiTokens:       store.NewAPITokenRepository(st),
-		systemSettings:  store.NewSystemSettingsRepository(st),
-		loginLimiter:    auth.NewLimiter(),
-		captcha:         auth.NewCaptchaService(),
+		catalog:        catalogService,
+		detectionplans: detectionplansService,
+		inspectCenter:  inspectioncenterService,
+		gatewayAdmin:   gatewayAdminService,
+		probes:         probesService,
+		poolUsage:      poolUsageService,
+		chains:         chainService,
+		pools:          poolService,
+		hosts:          hostService,
+		routing:        routingService,
+		ruleSvc:        rulesService,
+		tagging:        tagging.NewService(taggingstore.New(st)),
+		templates:      templateService,
+		workspace:      workspaceService,
+		inspectionExec: newInspectionExecutor(cfg, st, logger),
+		users:          store.NewUserRepository(st),
+		tenants:        store.NewTenantRepository(st),
+		sessions:       store.NewSessionRepository(st),
+		apiTokens:      store.NewAPITokenRepository(st),
+		systemSettings: store.NewSystemSettingsRepository(st),
+		loginLimiter:   auth.NewLimiter(),
+		captcha:        auth.NewCaptchaService(),
 	}
 }
 
@@ -278,7 +275,6 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/nodes/{id}/inspections", s.handleListInspections)
 	mux.HandleFunc("POST /api/v1/nodes/{id}/unlock-check", s.handleRunNodeUnlockCheck)
 	mux.HandleFunc("GET /api/v1/nodes/{id}/inspection-runs", s.handleListInspectionRuns)
-	mux.HandleFunc("GET /api/v1/nodes/{id}/detection-results", s.handleListNodeDetectionResults)
 	mux.HandleFunc("GET /api/v1/events", s.handleInspectionEvents)
 	mux.HandleFunc("GET /api/v1/inspection-jobs", s.handleListInspectionJobs)
 	mux.HandleFunc("POST /api/v1/inspection-jobs", s.handleCreateInspectionJob)
@@ -355,9 +351,6 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/route-rule-sets", s.handleCreateRouteRuleSet)
 	mux.HandleFunc("PATCH /api/v1/route-rule-sets/{id}", s.handleUpdateRouteRuleSet)
 	mux.HandleFunc("DELETE /api/v1/route-rule-sets/{id}", s.handleDeleteRouteRuleSet)
-	mux.HandleFunc("GET /api/v1/detection-plans", s.handleListDetectionPlans)
-	mux.HandleFunc("POST /api/v1/detection-plans/{id}/run", s.handleRunDetectionPlan)
-
 	// Delivery templates (multi-template CRUD + legacy default singleton + preview)
 	mux.HandleFunc("GET /api/v1/delivery-templates", s.handleListDeliveryTemplates)
 	mux.HandleFunc("POST /api/v1/delivery-templates", s.handleCreateDeliveryTemplate)

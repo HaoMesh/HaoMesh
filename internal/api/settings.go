@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/auth"
-	"nodehub/internal/model"
+	"haomesh/internal/auth"
+	"haomesh/internal/model"
 )
 
 type systemSettingsResponse struct {
@@ -193,7 +193,7 @@ func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "totp_secret_failed", err.Error())
 		return
 	}
-	issuer := "NodeHub"
+	issuer := "HaoMesh"
 	if settings, err := s.systemSettings.Get(r.Context()); err == nil && settings.SiteName != "" {
 		issuer = settings.SiteName
 	}
@@ -257,7 +257,16 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusUnauthorized, "invalid_password", "current password is incorrect")
 		return
 	}
-	if strings.TrimSpace(req.Code) != "" {
+	settings, err := s.systemSettings.Get(r.Context())
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "totp_load_failed", err.Error())
+		return
+	}
+	if settings.TOTPEnabled {
+		if strings.TrimSpace(req.Code) == "" {
+			writeAPIError(w, r, http.StatusUnauthorized, "totp_required", "two-factor authentication code is required")
+			return
+		}
 		valid, err := s.systemSettings.VerifyTOTPCode(r.Context(), req.Code)
 		if err != nil {
 			writeAPIError(w, r, http.StatusInternalServerError, "totp_verify_failed", err.Error())
@@ -444,6 +453,7 @@ type templateBackupItem struct {
 
 type systemBackupPayload struct {
 	Version          int                         `json:"version"`
+	Kind             string                      `json:"kind,omitempty"`
 	ExportedAt       string                      `json:"exportedAt"`
 	Settings         *systemBackupSettings       `json:"settings,omitempty"`
 	Sources          []sourceBackupItem          `json:"sources,omitempty"`
@@ -464,6 +474,7 @@ func (s *Server) handleSystemBackup(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	backup := systemBackupPayload{
 		Version:    1,
+		Kind:       "configuration",
 		ExportedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 
@@ -605,7 +616,7 @@ func (s *Server) handleSystemBackup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.URL.Query().Get("download") == "1" {
-		filename := "nodehub-backup-" + time.Now().UTC().Format("20060102-150405") + ".json"
+		filename := "haomesh-backup-" + time.Now().UTC().Format("20060102-150405") + ".json"
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	}
 	writeJSON(w, http.StatusOK, backup)
@@ -623,9 +634,11 @@ type systemRestoreRequest struct {
 }
 
 type restoreStats struct {
-	Imported int `json:"imported"`
-	Updated  int `json:"updated"`
-	Skipped  int `json:"skipped"`
+	Imported int      `json:"imported"`
+	Updated  int      `json:"updated"`
+	Skipped  int      `json:"skipped"`
+	Failed   int      `json:"failed"`
+	Errors   []string `json:"errors,omitempty"`
 }
 
 func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
@@ -639,15 +652,39 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_body", "invalid JSON body")
 		return
 	}
+	if req.Backup.Version != 1 {
+		writeAPIError(w, r, http.StatusBadRequest, "unsupported_backup_version", "unsupported backup version")
+		return
+	}
+	if !req.IncludeBranding && !req.IncludeSources && !req.IncludeHosts && !req.IncludeTagRules &&
+		!req.IncludeDetectionTargets && !req.IncludeRouting && !req.IncludeTemplates {
+		writeAPIError(w, r, http.StatusBadRequest, "no_sections", "select at least one section to restore")
+		return
+	}
 	ctx := r.Context()
 	stats := restoreStats{}
+	addFailure := func(section, item string, err error) {
+		stats.Failed++
+		if len(stats.Errors) >= 50 {
+			return
+		}
+		message := strings.TrimSpace(item)
+		if message != "" {
+			message += ": "
+		}
+		message += err.Error()
+		if len(message) > 500 {
+			message = message[:500]
+		}
+		stats.Errors = append(stats.Errors, section+" — "+message)
+	}
 
 	if req.IncludeBranding && req.Backup.Settings != nil {
 		if _, err := s.systemSettings.UpsertBranding(ctx, req.Backup.Settings.SiteName, req.Backup.Settings.SiteIcon, req.Backup.Settings.SessionTTLHours); err != nil {
-			writeAPIError(w, r, http.StatusInternalServerError, "restore_branding_failed", err.Error())
-			return
+			addFailure("branding", "", err)
+		} else {
+			stats.Updated++
 		}
-		stats.Updated++
 	}
 
 	if req.IncludeSources {
@@ -691,7 +728,7 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 				NoSpeedtest:         sb.NoSpeedtest,
 			})
 			if err != nil {
-				stats.Skipped++
+				addFailure("sources", sb.Name, err)
 				continue
 			}
 			stats.Imported++
@@ -713,7 +750,7 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 				Note:     h.Note,
 			})
 			if err != nil {
-				stats.Skipped++
+				addFailure("hosts", h.Hostname, err)
 				continue
 			}
 			if created {
@@ -737,7 +774,7 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 				Enabled:   &en,
 			})
 			if err != nil {
-				stats.Skipped++
+				addFailure("tag rules", tr.Name, err)
 				continue
 			}
 			if created {
@@ -762,7 +799,7 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 				SortOrder:    dt.SortOrder,
 			})
 			if err != nil {
-				stats.Skipped++
+				addFailure("detection targets", dt.Name, err)
 				continue
 			}
 			if created {
@@ -789,10 +826,10 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 				if _, err := s.routing.UpdateRuleSet(ctx, scope, existingID, model.UpdateRouteRuleSetInput{
 					Description: &desc,
 					IsDefault:   &isDef,
-				}); err == nil {
-					stats.Updated++
+				}); err != nil {
+					addFailure("route rule sets", rs.Name, err)
 				} else {
-					stats.Skipped++
+					stats.Updated++
 				}
 				continue
 			}
@@ -802,7 +839,7 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 				IsDefault:   rs.IsDefault,
 			})
 			if err != nil {
-				stats.Skipped++
+				addFailure("route rule sets", rs.Name, err)
 				continue
 			}
 			ruleSetIDByName[rs.Name] = created.ID
@@ -822,7 +859,7 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 				Enabled:     &en,
 			})
 			if err != nil {
-				stats.Skipped++
+				addFailure("route rules", rr.Name, err)
 				continue
 			}
 			if created {
@@ -858,7 +895,7 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 				RouteRuleSetID:            ruleSetIDByName[tmpl.RouteRuleSetName],
 			})
 			if err != nil {
-				stats.Skipped++
+				addFailure("templates", tmpl.Name, err)
 				continue
 			}
 			if created {
@@ -870,7 +907,7 @@ func (s *Server) handleSystemRestore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":    true,
+		"ok":    stats.Failed == 0,
 		"stats": stats,
 	})
 }

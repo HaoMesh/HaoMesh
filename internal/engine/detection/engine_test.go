@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/store"
+	"haomesh/internal/domain"
+	"haomesh/internal/store"
 )
 
 func TestClassify(t *testing.T) {

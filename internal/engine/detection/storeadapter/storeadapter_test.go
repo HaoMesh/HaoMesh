@@ -3,7 +3,7 @@ package storeadapter
 import (
 	"testing"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 func TestPlanConversion(t *testing.T) {

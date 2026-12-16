@@ -469,7 +469,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    document.title = `${siteName || "NodeHub"} · ${t(current.label)}`
+    document.title = `${siteName || "HaoMesh"} · ${t(current.label)}`
   }, [current.label, siteName, t])
 
   // Kept-alive pages read this to gate global handlers without receiving an
@@ -630,7 +630,7 @@ function App() {
           >
             <SiteLogoMark siteIcon={siteIcon} />
             <span className="truncate text-[13px] font-semibold tracking-[-0.011em]">
-              {siteName || "NodeHub"}
+              {siteName || "HaoMesh"}
             </span>
           </a>
 
@@ -723,7 +723,7 @@ function App() {
               >
                 <SiteLogoMark siteIcon={siteIcon} />
                 <span className="truncate text-[13px] font-semibold tracking-[-0.011em]">
-                  {siteName || "NodeHub"}
+                  {siteName || "HaoMesh"}
                 </span>
               </a>
               <nav

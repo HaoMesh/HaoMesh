@@ -34,7 +34,7 @@ const (
 type Config struct {
 	Binary         string
 	WorkDir        string // parent for the temp dir; default os.TempDir()
-	TempPrefix     string // default "nodehub-engine-*"
+	TempPrefix     string // default "haomesh-engine-*"
 	StartupTimeout time.Duration
 	StopGrace      time.Duration
 	LogLimit       int
@@ -100,7 +100,7 @@ func Start(lifeCtx, readyCtx context.Context, cfg Config, configData []byte) (*P
 		cfg.LogLimit = DefaultLogLimit
 	}
 	if cfg.TempPrefix == "" {
-		cfg.TempPrefix = "nodehub-engine-*"
+		cfg.TempPrefix = "haomesh-engine-*"
 	}
 	parent := cfg.WorkDir
 	if parent == "" {

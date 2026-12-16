@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 type TenantStore interface {

@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 func TestTagUsageAndCountsIntegration(t *testing.T) {

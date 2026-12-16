@@ -5,11 +5,11 @@ package storeadapter
 import (
 	"context"
 
-	"nodehub/internal/host"
-	hoststore "nodehub/internal/host/storeadapter"
-	"nodehub/internal/share"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/host"
+	hoststore "haomesh/internal/host/storeadapter"
+	"haomesh/internal/share"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 type Adapter struct {

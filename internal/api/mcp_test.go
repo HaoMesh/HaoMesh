@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"nodehub/internal/auth"
-	"nodehub/internal/config"
-	"nodehub/internal/model"
+	"haomesh/internal/auth"
+	"haomesh/internal/config"
+	"haomesh/internal/model"
 )
 
 func mcpTestContext(authMethod string, scopes ...string) context.Context {
@@ -68,7 +68,7 @@ func TestMCPInitializeAndMethods(t *testing.T) {
 	if err := json.Unmarshal(initRec.Body.Bytes(), &initResp); err != nil {
 		t.Fatalf("decode init response: %v", err)
 	}
-	if initResp.Result.ProtocolVersion != "2025-03-26" || initResp.Result.ServerInfo.Name != "nodehub" {
+	if initResp.Result.ProtocolVersion != "2025-03-26" || initResp.Result.ServerInfo.Name != "haomesh" {
 		t.Fatalf("unexpected initialize result: %+v", initResp.Result)
 	}
 }
@@ -102,8 +102,8 @@ func TestMCPToolsListFiltersByTokenScope(t *testing.T) {
 	}
 
 	readOnlySources := listFor(auth.ScopeSourcesRead)
-	if len(readOnlySources) != 1 || readOnlySources[0] != "nodehub_list_sources" {
-		t.Fatalf("sources:read visible tools = %v, want [nodehub_list_sources]", readOnlySources)
+	if len(readOnlySources) != 1 || readOnlySources[0] != "haomesh_list_sources" {
+		t.Fatalf("sources:read visible tools = %v, want [haomesh_list_sources]", readOnlySources)
 	}
 
 	writeSources := listFor(auth.ScopeSourcesWrite)
@@ -122,7 +122,7 @@ func TestMCPToolsCallEnforcesScope(t *testing.T) {
 	req := httptest.NewRequest(
 		http.MethodPost,
 		"/api/v1/mcp",
-		bytes.NewBufferString(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"nodehub_create_source","arguments":{"name":"test"}}}`),
+		bytes.NewBufferString(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"haomesh_create_source","arguments":{"name":"test"}}}`),
 	).WithContext(mcpTestContext("api_token", auth.ScopeSourcesRead))
 
 	rec := httptest.NewRecorder()

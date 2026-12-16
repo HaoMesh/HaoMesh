@@ -19,10 +19,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/ingest"
-	"nodehub/internal/model"
-	"nodehub/internal/netguard"
+	"haomesh/internal/domain"
+	"haomesh/internal/ingest"
+	"haomesh/internal/model"
+	"haomesh/internal/netguard"
 )
 
 type sourceResponse struct {
@@ -1444,7 +1444,7 @@ func (s *Server) handleFetchSourceFavicon(w http.ResponseWriter, r *http.Request
 	}
 
 	if pageReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, originURL.String(), nil); err == nil {
-		pageReq.Header.Set("User-Agent", "NodeHub/1.0 FaviconFetcher")
+		pageReq.Header.Set("User-Agent", "HaoMesh/1.0 FaviconFetcher")
 		if resp, err := client.Do(pageReq); err == nil {
 			htmlBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 128*1024))
 			_ = resp.Body.Close()
@@ -1470,7 +1470,7 @@ func (s *Server) handleFetchSourceFavicon(w http.ResponseWriter, r *http.Request
 		if err != nil {
 			continue
 		}
-		iconReq.Header.Set("User-Agent", "NodeHub/1.0 FaviconFetcher")
+		iconReq.Header.Set("User-Agent", "HaoMesh/1.0 FaviconFetcher")
 		resp, err := client.Do(iconReq)
 		if err != nil {
 			continue

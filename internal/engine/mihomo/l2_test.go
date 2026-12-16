@@ -17,7 +17,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 func testNode() *domain.Node {
@@ -553,7 +553,7 @@ func TestBuildConfigWithGroup(t *testing.T) {
 		{Name: "probe-1", Node: testNode()},
 		{Name: "probe-2", Node: testNode()},
 	}
-	data, _, err := buildConfigWithGroup(targets, "127.0.0.1:9090", 7891, "s3cret", "nodehub-probe")
+	data, _, err := buildConfigWithGroup(targets, "127.0.0.1:9090", 7891, "s3cret", "haomesh-probe")
 	if err != nil {
 		t.Fatalf("buildConfigWithGroup: %v", err)
 	}
@@ -568,14 +568,14 @@ func TestBuildConfigWithGroup(t *testing.T) {
 		t.Fatalf("proxy-groups = %+v", doc.ProxyGroups)
 	}
 	group := doc.ProxyGroups[0]
-	if group["name"] != "nodehub-probe" || group["type"] != "select" {
+	if group["name"] != "haomesh-probe" || group["type"] != "select" {
 		t.Fatalf("group = %+v", group)
 	}
 	proxies, ok := group["proxies"].([]any)
 	if !ok || len(proxies) != 2 || proxies[0] != "probe-1" || proxies[1] != "probe-2" {
 		t.Fatalf("group proxies = %+v", group["proxies"])
 	}
-	if len(doc.Rules) != 1 || doc.Rules[0] != "MATCH,nodehub-probe" {
+	if len(doc.Rules) != 1 || doc.Rules[0] != "MATCH,haomesh-probe" {
 		t.Fatalf("rules = %v", doc.Rules)
 	}
 }

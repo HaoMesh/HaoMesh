@@ -13,16 +13,16 @@ func TestRegistryWritesPrometheusText(t *testing.T) {
 	r.Observe("GET", 200, 12*time.Millisecond)
 	r.DecInFlight()
 	rec := httptest.NewRecorder()
-	r.Write(rec, map[string]float64{"nodehub_nodes_total": 42, "nodehub_database_up": 1})
+	r.Write(rec, map[string]float64{"haomesh_nodes_total": 42, "haomesh_database_up": 1})
 	body := rec.Body.String()
 	for _, want := range []string{
-		`nodehub_build_info{version="test-version"} 1`,
-		`nodehub_http_in_flight 0`,
-		`nodehub_http_requests_total{method="GET",status="200"} 1`,
-		`nodehub_http_request_duration_seconds_bucket{method="GET",status="200",le="0.025"} 1`,
-		`nodehub_http_request_duration_seconds_count{method="GET",status="200"} 1`,
-		`nodehub_nodes_total 42`,
-		`nodehub_database_up 1`,
+		`haomesh_build_info{version="test-version"} 1`,
+		`haomesh_http_in_flight 0`,
+		`haomesh_http_requests_total{method="GET",status="200"} 1`,
+		`haomesh_http_request_duration_seconds_bucket{method="GET",status="200",le="0.025"} 1`,
+		`haomesh_http_request_duration_seconds_count{method="GET",status="200"} 1`,
+		`haomesh_nodes_total 42`,
+		`haomesh_database_up 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q:\n%s", want, body)

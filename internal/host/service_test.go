@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 type testRepository struct {

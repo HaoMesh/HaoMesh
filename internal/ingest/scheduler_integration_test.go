@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 func testIngestStore(t *testing.T, name string) (*store.Store, store.TenantScope) {

@@ -16,9 +16,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/model"
-	"nodehub/internal/netguard"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/netguard"
+	"haomesh/internal/tenancy"
 )
 
 const (
@@ -103,7 +103,7 @@ func fetchCustomSourceURL(ctx context.Context, rawURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "NodeHub-CustomDiff/1.0")
+	req.Header.Set("User-Agent", "HaoMesh-CustomDiff/1.0")
 	req.Header.Set("Accept", "*/*")
 
 	resp, err := client.Do(req)

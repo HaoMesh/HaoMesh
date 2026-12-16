@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 type fakeRepo struct {

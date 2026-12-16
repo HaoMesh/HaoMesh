@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n"
 
 /**
  * ThemeToggle flips the document `dark` class and persists the choice under
- * `nodehub-theme`. It is shared by the app shell and the auth screen, which
+ * `haomesh-theme`. It is shared by the app shell and the auth screen, which
  * renders before the shell mounts.
  */
 export function ThemeToggle({ className }: { className?: string }) {
@@ -19,7 +19,7 @@ export function ThemeToggle({ className }: { className?: string }) {
     const next = !dark
     setDark(next)
     document.documentElement.classList.toggle("dark", next)
-    localStorage.setItem("nodehub-theme", next ? "dark" : "light")
+    localStorage.setItem("haomesh-theme", next ? "dark" : "light")
   }
 
   return (

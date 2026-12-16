@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/config"
-	"nodehub/internal/store"
-	"nodehub/internal/store/storetest"
+	"haomesh/internal/config"
+	"haomesh/internal/store"
+	"haomesh/internal/store/storetest"
 )
 
 // authFlowFixture runs the full middleware chain against a fresh tenant with no

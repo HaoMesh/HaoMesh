@@ -1,4 +1,4 @@
-// Package gateway compiles NodeHub output resources into data-plane engine
+// Package gateway compiles HaoMesh output resources into data-plane engine
 // configuration.
 //
 // The current slice is a pure Mihomo renderer: it turns one pool Spec into a
@@ -24,8 +24,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/protocol"
+	"haomesh/internal/domain"
+	"haomesh/internal/protocol"
 )
 
 // Strategy is a Mihomo proxy-group strategy accepted by the gateway renderer.

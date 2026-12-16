@@ -12,10 +12,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"nodehub/internal/credential"
-	credentialstore "nodehub/internal/credential/storeadapter"
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
+	"haomesh/internal/credential"
+	credentialstore "haomesh/internal/credential/storeadapter"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
 )
 
 const chainTestKey = "chain-service-test-secret-key"

@@ -3,10 +3,10 @@ package storeadapter
 import (
 	"context"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/model"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/chain"
+	"haomesh/internal/model"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 // ChainAdapter implements chain records and node/probe resolution ports.

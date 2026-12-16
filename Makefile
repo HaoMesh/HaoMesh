@@ -3,7 +3,7 @@ SHELL := /bin/sh
 
 GOFMT := $(shell go env GOROOT)/bin/gofmt
 
-.PHONY: help migrate-up migrate-down migrate-version test lint build run-api run-worker run-gateway web-build web-lint ci
+.PHONY: help migrate-up migrate-down migrate-version test lint build run-api run-worker run-gateway web-build web-lint web-test ci ci-go
 
 help:
 	@printf '%s\n' \
@@ -18,7 +18,9 @@ help:
 	  'run-gateway        Start the P5 gateway runtime daemon' \
 	  'web-build          Build the web UI' \
 	  'web-lint           Lint the web UI' \
-	  'ci                 lint + test + build'
+	  'web-test           Run web utility tests' \
+	  'ci                 Go + web lint/test/build (matches GitHub CI scope)' \
+	  'ci-go              Go-only lint + test + build'
 
 migrate-up:
 	go run ./cmd/migrate -direction up
@@ -54,4 +56,9 @@ web-build:
 web-lint:
 	cd web && npm run lint
 
-ci: lint test build
+web-test:
+	cd web && npm test
+
+ci-go: lint test build
+
+ci: lint test build web-lint web-test web-build

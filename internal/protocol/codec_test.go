@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"testing"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 const testTenantID = "00000000-0000-0000-0000-000000000001"

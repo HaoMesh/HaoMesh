@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"nodehub/internal/config"
+	"haomesh/internal/config"
 )
 
 func TestMetricsEndpointWithoutStore(t *testing.T) {
@@ -19,9 +19,9 @@ func TestMetricsEndpointWithoutStore(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		"nodehub_build_info",
-		"nodehub_http_requests_total",
-		"nodehub_database_up 0",
+		"haomesh_build_info",
+		"haomesh_http_requests_total",
+		"haomesh_database_up 0",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("metrics body missing %q:\n%s", want, body)

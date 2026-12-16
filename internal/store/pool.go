@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"strings"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"nodehub/internal/query"
-	"nodehub/internal/secret"
+	"haomesh/internal/query"
+	"haomesh/internal/secret"
 )
 
 const (

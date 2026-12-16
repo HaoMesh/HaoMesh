@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/model"
-	"nodehub/internal/netguard"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/netguard"
+	"haomesh/internal/tenancy"
 )
 
 const maxSourceBytes = 20 << 20
@@ -169,7 +169,7 @@ func (s *Service) fetchSource(ctx context.Context, source *model.Source) (fetchR
 
 	userAgent := strings.TrimSpace(source.UserAgent)
 	if userAgent == "" {
-		userAgent = "NodeHub/0.2"
+		userAgent = "HaoMesh/0.2"
 	}
 	headers := map[string]string{
 		"User-Agent": userAgent,

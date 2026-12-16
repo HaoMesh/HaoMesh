@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"nodehub/internal/config"
-	"nodehub/internal/store"
+	"haomesh/internal/config"
+	"haomesh/internal/store"
 )
 
 func TestETagMatches(t *testing.T) {

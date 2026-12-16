@@ -6,7 +6,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 func gatewayGroupNodes(prefix string) []*domain.Node {

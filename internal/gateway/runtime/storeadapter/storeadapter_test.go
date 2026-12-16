@@ -3,8 +3,8 @@ package storeadapter
 import (
 	"testing"
 
-	gwruntime "nodehub/internal/gateway/runtime"
-	"nodehub/internal/store"
+	gwruntime "haomesh/internal/gateway/runtime"
+	"haomesh/internal/store"
 )
 
 func TestRuntimeConstantsMatchStore(t *testing.T) {

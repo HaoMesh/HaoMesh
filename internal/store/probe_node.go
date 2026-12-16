@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 // maxProbeNodeIDs bounds the ids accepted by ProbeNodes so one call cannot

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 type policyGroupHealthStat struct {

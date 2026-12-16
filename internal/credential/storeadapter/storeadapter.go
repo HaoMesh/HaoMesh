@@ -8,10 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"nodehub/internal/credential"
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/credential"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 // secretBatch mirrors NodeSecretRepository's lookup bound while allowing the

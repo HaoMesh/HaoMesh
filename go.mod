@@ -1,4 +1,4 @@
-module nodehub
+module haomesh
 
 go 1.27.4
 

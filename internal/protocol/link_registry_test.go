@@ -3,7 +3,7 @@ package protocol
 import (
 	"testing"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 // Every MVP protocol must have exactly one link codec, and every advertised

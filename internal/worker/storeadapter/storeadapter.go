@@ -5,9 +5,9 @@ import (
 	"context"
 	"time"
 
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
-	"nodehub/internal/worker"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
+	"haomesh/internal/worker"
 )
 
 type Adapter struct{ st *store.Store }

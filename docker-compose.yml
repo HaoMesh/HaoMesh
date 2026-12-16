@@ -16,7 +16,7 @@ services:
       retries: 12
 
   haomesh:
-    image: ghcr.io/haomesh/haomesh:latest
+    image: ${HAOMESH_IMAGE:-ghcr.io/haomesh/haomesh:latest}
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -32,6 +32,9 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
       TENANT_IDENTITY_KEY: ${TENANT_IDENTITY_KEY:-}
       NODE_SECRET_KEY: ${NODE_SECRET_KEY:-}
+      # Optional: place GeoIP.dat / GeoSite.dat in the data volume at
+      # /data/geodata (host: docker volume) when routing rules use GEOIP/GEOSITE.
+      GATEWAY_GEODATA_DIR: /data/geodata
     volumes:
       - haomesh_data:/data
     healthcheck:

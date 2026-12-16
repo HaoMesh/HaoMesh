@@ -13,11 +13,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/config"
-	"nodehub/internal/ingest"
-	ingeststore "nodehub/internal/ingest/storeadapter"
-	"nodehub/internal/share"
-	"nodehub/internal/store"
+	"haomesh/internal/config"
+	"haomesh/internal/ingest"
+	ingeststore "haomesh/internal/ingest/storeadapter"
+	"haomesh/internal/share"
+	"haomesh/internal/store"
 )
 
 type shareHTTPFixture struct {

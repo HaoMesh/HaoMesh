@@ -25,7 +25,8 @@ COPY internal ./internal
 COPY migrations ./migrations
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/haomesh-api ./cmd/api \
     && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/haomesh-worker ./cmd/worker \
-    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/haomesh-migrate ./cmd/migrate
+    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/haomesh-migrate ./cmd/migrate \
+    && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/haomesh-probe-sandbox ./cmd/probe-sandbox
 
 FROM ${MIHOMO_IMAGE} AS mihomo
 
@@ -33,13 +34,14 @@ FROM ${ALPINE_IMAGE}
 RUN apk add --no-cache ca-certificates tzdata wget \
     && addgroup -g 1000 -S haomesh \
     && adduser -u 1000 -S -G haomesh -h /app haomesh \
-    && mkdir -p /app/migrations /app/web/dist /data/gateway \
+    && mkdir -p /app/migrations /app/web/dist /data/gateway /data/geodata \
     && chown -R 1000:1000 /app /data
 
 COPY --from=mihomo /mihomo /usr/local/bin/mihomo
 COPY --from=go-build /out/haomesh-api /usr/local/bin/haomesh-api
 COPY --from=go-build /out/haomesh-worker /usr/local/bin/haomesh-worker
 COPY --from=go-build /out/haomesh-migrate /usr/local/bin/haomesh-migrate
+COPY --from=go-build /out/haomesh-probe-sandbox /usr/local/bin/haomesh-probe-sandbox
 COPY --from=go-build /src/migrations /app/migrations
 COPY --from=web-build /src/web/dist /app/web/dist
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
@@ -55,7 +57,8 @@ ENV HOME=/tmp \
     PROBE_MIHOMO_BIN=/usr/local/bin/mihomo \
     GATEWAY_ENABLED=true \
     GATEWAY_MIHOMO_BIN=/usr/local/bin/mihomo \
-    GATEWAY_WORK_DIR=/data/gateway
+    GATEWAY_WORK_DIR=/data/gateway \
+    GATEWAY_GEODATA_DIR=/data/geodata
 
 USER 1000:1000
 WORKDIR /app

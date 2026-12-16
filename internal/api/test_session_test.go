@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/auth"
-	"nodehub/internal/model"
-	"nodehub/internal/store"
+	"haomesh/internal/auth"
+	"haomesh/internal/model"
+	"haomesh/internal/store"
 )
 
 // sessionCache memoizes one authenticated cookie per (store, tenant) so each

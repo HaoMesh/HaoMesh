@@ -5,7 +5,7 @@ package credential
 import (
 	"context"
 
-	"nodehub/internal/tenancy"
+	"haomesh/internal/tenancy"
 )
 
 // Set is the decrypted credential material required to render a node.

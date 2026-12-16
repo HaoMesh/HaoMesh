@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/engine/mihomo"
-	"nodehub/internal/netguard"
+	"haomesh/internal/domain"
+	"haomesh/internal/engine/mihomo"
+	"haomesh/internal/netguard"
 )
 
 const testToken = "test-token-0123456789"

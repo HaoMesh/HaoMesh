@@ -11,9 +11,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
+	"haomesh/internal/domain"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
 )
 
 func TestImportContentEncryptsNodeSecrets(t *testing.T) {

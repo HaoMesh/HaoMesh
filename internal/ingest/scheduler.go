@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"nodehub/internal/config"
-	"nodehub/internal/notify"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/config"
+	"haomesh/internal/notify"
+	"haomesh/internal/tenancy"
 )
 
 // dueSource carries only the fields the scheduler needs to decide whether a

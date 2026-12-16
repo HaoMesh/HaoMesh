@@ -3,10 +3,10 @@ package storeadapter
 import (
 	"context"
 
-	"nodehub/internal/model"
-	"nodehub/internal/pool"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/pool"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 // PoolAdapter implements the pool record and node-source ports.

@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/config"
-	"nodehub/internal/store"
+	"haomesh/internal/config"
+	"haomesh/internal/store"
 )
 
 type probeBudgetSourceHTTPResponse struct {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"nodehub/internal/tenancy"
+	"haomesh/internal/tenancy"
 )
 
 // The reconciler consumes desired state through the Store port. The store

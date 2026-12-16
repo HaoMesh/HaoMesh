@@ -9,9 +9,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 
-	"nodehub/internal/query"
+	"haomesh/internal/query"
 )
 
 // SavedQuery is the neutral DTO (see internal/model).

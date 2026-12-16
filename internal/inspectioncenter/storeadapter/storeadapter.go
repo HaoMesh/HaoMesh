@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"time"
 
-	"nodehub/internal/inspectioncenter"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/inspectioncenter"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 type JobAdapter struct{ st *store.Store }

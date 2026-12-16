@@ -4,7 +4,7 @@ export const API_BASE = rawBase.replace(/\/$/, "")
 // The admin API authenticates with an HttpOnly session cookie. The browser
 // attaches it automatically for same-origin requests; no credential is ever
 // stored in JavaScript.
-export const AUTH_REQUIRED_EVENT = "nodehub:auth-required"
+export const AUTH_REQUIRED_EVENT = "haomesh:auth-required"
 
 export function notifyAuthRequired(response: Response) {
   if (response.status !== 401) return

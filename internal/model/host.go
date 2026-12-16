@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/dnsname"
+	"haomesh/internal/dnsname"
 )
 
 const (

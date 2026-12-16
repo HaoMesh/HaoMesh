@@ -96,7 +96,7 @@
   --blue-solid: var(--blue-9);
   --blue-fg: var(--blue-11);
 
-  /* ---- 兼容：NodeHub 既有 token ---- */
+  /* ---- 兼容：HaoMesh 既有 token ---- */
   --bg-sheet: var(--bg-surface);
   --bg-raised: var(--bg-elevated);
   --line: var(--border-subtle);

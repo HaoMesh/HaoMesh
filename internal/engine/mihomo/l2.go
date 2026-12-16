@@ -37,7 +37,7 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 // Defaults for L2/L3 Config fields left zero.
@@ -48,7 +48,7 @@ const (
 	DefaultMaxSpeedBytes  = 5 * 1024 * 1024
 	DefaultL2Timeout      = 10 * time.Second
 	DefaultL3Timeout      = 20 * time.Second
-	DefaultProxyGroupName = "nodehub-probe"
+	DefaultProxyGroupName = "haomesh-probe"
 
 	// maxExitBodyBytes bounds the exit-info JSON. Real exit endpoints return a
 	// few hundred bytes.
@@ -346,7 +346,7 @@ func (e *Engine) fetchBody(ctx context.Context, client *http.Client, rawURL stri
 	if err != nil {
 		return obs, err
 	}
-	req.Header.Set("User-Agent", "NodeHub-probe/1")
+	req.Header.Set("User-Agent", "HaoMesh-probe/1")
 
 	start := time.Now()
 	resp, err := client.Do(req)
@@ -375,7 +375,7 @@ func (e *Engine) download(ctx context.Context, client *http.Client, rawURL strin
 	if err != nil {
 		return obs, err
 	}
-	req.Header.Set("User-Agent", "NodeHub-probe/1")
+	req.Header.Set("User-Agent", "HaoMesh-probe/1")
 
 	start := time.Now()
 	resp, err := client.Do(req)

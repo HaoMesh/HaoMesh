@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"nodehub/internal/share"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/share"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 // ShareAdapter implements the share records/node-set port.

@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 func insertInspectionCenterNode(t *testing.T, s *Store, scope TenantScope, server string) string {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 type detectionTargetResponse struct {

@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"nodehub/internal/model"
-	"nodehub/internal/protocol"
+	"haomesh/internal/model"
+	"haomesh/internal/protocol"
 )
 
 // entryFilter applies the source's ingest-time filters. Filters are deliberate

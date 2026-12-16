@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 // seedRangeFilterAPINodes inserts the same four-node P2-C fixture used by the

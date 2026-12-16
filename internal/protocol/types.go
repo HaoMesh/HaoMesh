@@ -1,6 +1,6 @@
 package protocol
 
-import "nodehub/internal/domain"
+import "haomesh/internal/domain"
 
 // Aliases keep the codec implementation readable while the canonical types
 // remain owned by the domain package.

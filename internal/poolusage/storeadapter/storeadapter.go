@@ -3,9 +3,9 @@ package storeadapter
 import (
 	"context"
 
-	"nodehub/internal/poolusage"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/poolusage"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 type UsageAdapter struct{ st *store.Store }

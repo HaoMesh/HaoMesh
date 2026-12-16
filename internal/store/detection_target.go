@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 func isTargetUniqueViolation(err error) bool {

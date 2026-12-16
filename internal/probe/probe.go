@@ -1,4 +1,4 @@
-// Package probe implements NodeHub's probe layers. It is deliberately
+// Package probe implements HaoMesh's probe layers. It is deliberately
 // independent of storage, transport and the data plane so the worker can
 // schedule probes without importing unrelated packages.
 //

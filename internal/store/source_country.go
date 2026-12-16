@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 type NodeCountry = model.NodeCountry

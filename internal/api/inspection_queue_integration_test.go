@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/engine/inspection"
-	"nodehub/internal/store"
+	"haomesh/internal/engine/inspection"
+	"haomesh/internal/store"
 )
 
 func (f *inspectionFixture) newTestQueue(engine *inspection.Engine) *InspectionQueue {

@@ -23,13 +23,13 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/credential"
-	"nodehub/internal/domain"
-	"nodehub/internal/host"
-	"nodehub/internal/model"
-	"nodehub/internal/protocol"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/chain"
+	"haomesh/internal/credential"
+	"haomesh/internal/domain"
+	"haomesh/internal/host"
+	"haomesh/internal/model"
+	"haomesh/internal/protocol"
+	"haomesh/internal/tenancy"
 )
 
 const (

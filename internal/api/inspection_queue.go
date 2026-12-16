@@ -8,13 +8,13 @@ import (
 	"sync"
 	"time"
 
-	"nodehub/internal/config"
-	"nodehub/internal/inspectioncenter"
-	"nodehub/internal/model"
-	"nodehub/internal/rules"
-	rulesstore "nodehub/internal/rules/storeadapter"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/config"
+	"haomesh/internal/inspectioncenter"
+	"haomesh/internal/model"
+	"haomesh/internal/rules"
+	rulesstore "haomesh/internal/rules/storeadapter"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 // InspectionQueue runs the durable inspection_job_items queue inside the API

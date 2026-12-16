@@ -18,11 +18,11 @@ import (
 	"sort"
 	"time"
 
-	"nodehub/internal/credential"
-	"nodehub/internal/domain"
-	"nodehub/internal/gateway"
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/credential"
+	"haomesh/internal/domain"
+	"haomesh/internal/gateway"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 var (

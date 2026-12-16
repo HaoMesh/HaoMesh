@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/probe"
-	"nodehub/internal/store"
-	"nodehub/internal/tier"
+	"haomesh/internal/probe"
+	"haomesh/internal/store"
+	"haomesh/internal/tier"
 )
 
 func TestNextProbe(t *testing.T) {

@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/dnsname"
-	"nodehub/internal/netguard"
+	"haomesh/internal/dnsname"
+	"haomesh/internal/netguard"
 )
 
 type testHostDoHRequest struct {

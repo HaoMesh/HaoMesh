@@ -1,7 +1,7 @@
 # cmd/perf — reproducible ingest/query benchmark
 
 Measures the real ingest pipeline and the node search path against PostgreSQL.
-It creates an isolated temporary tenant (`nodehub-perf`) and a manual `perf`
+It creates an isolated temporary tenant (`haomesh-perf`) and a manual `perf`
 source, imports N synthetic VLESS share links, runs the query benchmark, and
 deletes the tenant unless `-keep` is set.
 

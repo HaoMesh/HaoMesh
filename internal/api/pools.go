@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/model"
-	"nodehub/internal/pool"
-	"nodehub/internal/query"
+	"haomesh/internal/model"
+	"haomesh/internal/pool"
+	"haomesh/internal/query"
 )
 
 type createPoolRequest struct {

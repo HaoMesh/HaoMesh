@@ -2,8 +2,8 @@ package api
 
 import (
 	"errors"
+	"haomesh/internal/model"
 	"net/http"
-	"nodehub/internal/model"
 	"time"
 )
 

@@ -1,4 +1,4 @@
--- NodeHub consolidated schema baseline (squashed 2026-12-12).
+-- HaoMesh consolidated schema baseline (squashed 2026-12-12).
 -- Replaces migrations 000001-000053; see docs/reports/migration-squash-2026-12-12.md.
 --
 -- PostgreSQL database dump

@@ -12,8 +12,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/config"
-	"nodehub/internal/store"
+	"haomesh/internal/config"
+	"haomesh/internal/store"
 )
 
 func TestUpdateSourceHTTPIntegration(t *testing.T) {
@@ -82,7 +82,7 @@ func TestUpdateSourceHTTPIntegration(t *testing.T) {
 		return rec
 	}
 
-	rec := patch(`{"name":"after","refreshIntervalSec":600,"enabled":false,"noSpeedtest":true,"visibility":"public","trustClass":"T2","userAgent":"NodeHub-test"}`, "")
+	rec := patch(`{"name":"after","refreshIntervalSec":600,"enabled":false,"noSpeedtest":true,"visibility":"public","trustClass":"T2","userAgent":"HaoMesh-test"}`, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -91,7 +91,7 @@ func TestUpdateSourceHTTPIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Name != "after" || got.RefreshIntervalSec != 600 || got.Enabled || !got.NoSpeedtest ||
-		got.Visibility != "public" || got.TrustClass != "T2" || got.UserAgent != "NodeHub-test" {
+		got.Visibility != "public" || got.TrustClass != "T2" || got.UserAgent != "HaoMesh-test" {
 		t.Fatalf("updated source = %+v", got)
 	}
 	loaded, err := store.NewSourceRepository(st).Get(ctx, scope, source.ID)

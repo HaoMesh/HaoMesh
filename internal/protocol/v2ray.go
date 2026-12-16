@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 // V2RayDocument is the subset of a V2Ray client config that the codec needs.

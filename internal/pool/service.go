@@ -8,10 +8,10 @@
 //
 //	username = "pool-" + first 8 hex characters of the pool UUID
 //	password = base64url(HMAC-SHA256(poolCredentialKey,
-//	           "nodehub/pool-credential/v1\x00tenant=<tenant>\x00pool=<pool>"))
+//	           "haomesh/pool-credential/v1\x00tenant=<tenant>\x00pool=<pool>"))
 //
 // where poolCredentialKey is itself HMAC-SHA256(NODE_SECRET_KEY,
-// "nodehub/pool-credential-key/v1"). The password is 43 base64url characters,
+// "haomesh/pool-credential-key/v1"). The password is 43 base64url characters,
 // well above Mihomo's minimum, and is safe for the "user:pass" YAML scalar.
 // Neither value is ever logged.
 //
@@ -34,13 +34,13 @@ import (
 	"log/slog"
 	"strings"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/credential"
-	"nodehub/internal/domain"
-	"nodehub/internal/gateway"
-	"nodehub/internal/host"
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/chain"
+	"haomesh/internal/credential"
+	"haomesh/internal/domain"
+	"haomesh/internal/gateway"
+	"haomesh/internal/host"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 // ErrEmptyPool is returned when no eligible, credential-bearing node remains
@@ -56,8 +56,8 @@ var ErrRouteTargetEmpty = errors.New("pool: route target has no renderable nodes
 var ErrNotConfigured = errors.New("pool: node secret key is not configured")
 
 const (
-	credentialLabel    = "nodehub/pool-credential/v1"
-	credentialKeyLabel = "nodehub/pool-credential-key/v1"
+	credentialLabel    = "haomesh/pool-credential/v1"
+	credentialKeyLabel = "haomesh/pool-credential-key/v1"
 	credentialUserPref = "pool-"
 )
 

@@ -3,9 +3,9 @@ package storeadapter
 import (
 	"context"
 
-	"nodehub/internal/probes"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/probes"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 type ProbeAdapter struct{ st *store.Store }

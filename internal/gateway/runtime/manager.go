@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"nodehub/internal/notify"
-	"nodehub/internal/secret"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/notify"
+	"haomesh/internal/secret"
+	"haomesh/internal/tenancy"
 )
 
 // Manager reconciles runtime_bindings into per-pool Mihomo processes. It is

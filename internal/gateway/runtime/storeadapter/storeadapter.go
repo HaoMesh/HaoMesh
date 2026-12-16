@@ -7,9 +7,9 @@ import (
 	"context"
 	"time"
 
-	gwruntime "nodehub/internal/gateway/runtime"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	gwruntime "haomesh/internal/gateway/runtime"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 type Adapter struct {

@@ -7,7 +7,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 // ParsedEntry is one parsed proxy with its original payload, so ingest can

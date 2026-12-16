@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"nodehub/internal/engine/inspection"
-	"nodehub/internal/model"
+	"haomesh/internal/engine/inspection"
+	"haomesh/internal/model"
 )
 
 type createInspectionJobRequest struct {

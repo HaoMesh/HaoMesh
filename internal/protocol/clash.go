@@ -7,7 +7,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 // ClashDocument is the subset of a Mihomo/Clash config that the codec needs.

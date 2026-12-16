@@ -16,7 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 func TestValidateFetchURL(t *testing.T) {
@@ -112,13 +112,13 @@ func TestFetchSourceAppliesCustomHeaders(t *testing.T) {
 	svc := &Service{allowPrivate: true}
 	source := &store.Source{
 		URL:       server.URL,
-		UserAgent: "NodeHub-test",
+		UserAgent: "HaoMesh-test",
 		Headers:   map[string]string{"X-Token": "abc"},
 	}
 	if _, err := svc.fetchSource(context.Background(), source); err != nil {
 		t.Fatal(err)
 	}
-	if gotUA != "NodeHub-test" || gotToken != "abc" {
+	if gotUA != "HaoMesh-test" || gotToken != "abc" {
 		t.Fatalf("headers: UA=%q X-Token=%q", gotUA, gotToken)
 	}
 }
@@ -147,7 +147,7 @@ func TestFetchSourceThroughNode(t *testing.T) {
 		TenantID:    "00000000-0000-0000-0000-0000000000bb",
 		URL:         "https://example.com/sub",
 		ProxyNodeID: "00000000-0000-0000-0000-0000000000cc",
-		UserAgent:   "NodeHub-test",
+		UserAgent:   "HaoMesh-test",
 		Headers:     map[string]string{"X-Token": "abc"},
 	}
 	fetched, err := svc.fetchSource(context.Background(), source)
@@ -157,7 +157,7 @@ func TestFetchSourceThroughNode(t *testing.T) {
 	if !fetcher.used || fetcher.nodeID != source.ProxyNodeID {
 		t.Fatalf("node fetcher used=%v node=%q", fetcher.used, fetcher.nodeID)
 	}
-	if fetcher.headers["X-Token"] != "abc" || fetcher.headers["User-Agent"] != "NodeHub-test" {
+	if fetcher.headers["X-Token"] != "abc" || fetcher.headers["User-Agent"] != "HaoMesh-test" {
 		t.Fatalf("headers = %+v", fetcher.headers)
 	}
 	if fetched.Content == "" || fetched.HTTPStatus != http.StatusOK {
@@ -366,18 +366,19 @@ func TestRefreshSourceRawInvalidBytesIntegration(t *testing.T) {
 		t.Fatalf("refresh result = %+v, want 1 node and 2 errors", result)
 	}
 
-	var snapshotContent string
+	var snapshotContent, contentRef string
 	if err := st.Pool().QueryRow(ctx,
-		`SELECT content FROM source_snapshots
+		`SELECT COALESCE(content,''), COALESCE(content_ref,'')
+		 FROM source_snapshots
 		 WHERE tenant_id=$1 AND source_id=$2 ORDER BY fetched_at DESC LIMIT 1`,
-		scope.TenantID, source.ID).Scan(&snapshotContent); err != nil {
+		scope.TenantID, source.ID).Scan(&snapshotContent, &contentRef); err != nil {
 		t.Fatal(err)
 	}
-	if !utf8.ValidString(snapshotContent) || strings.ContainsRune(snapshotContent, '\x00') {
-		t.Fatal("fetched snapshot content is not DB-safe")
+	if snapshotContent != "" {
+		t.Fatalf("fetched snapshot plaintext content must be empty, got %d bytes", len(snapshotContent))
 	}
-	if !strings.Contains(snapshotContent, string(utf8.RuneError)) {
-		t.Fatal("fetched snapshot did not replace invalid bytes with U+FFFD")
+	if !strings.HasPrefix(contentRef, "sealed:v1:") {
+		t.Fatalf("fetched snapshot content_ref = %q, want sealed envelope", contentRef)
 	}
 
 	loaded, err := sources.Get(ctx, scope, source.ID)

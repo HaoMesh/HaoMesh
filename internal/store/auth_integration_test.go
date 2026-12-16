@@ -7,10 +7,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/auth"
-	"nodehub/internal/model"
-	"nodehub/internal/store"
-	"nodehub/internal/store/storetest"
+	"haomesh/internal/auth"
+	"haomesh/internal/model"
+	"haomesh/internal/store"
+	"haomesh/internal/store/storetest"
 )
 
 // openAuthTestStore returns a store bound to a fresh migrated schema. Auth

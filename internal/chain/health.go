@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 // HopHealth is the control-plane health view of one resolved chain hop. It

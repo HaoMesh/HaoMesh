@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
 )
 
 // poolAPITestSecretKey must match the NodeSecretKey set by newPoolHTTPFixture.

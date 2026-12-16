@@ -11,12 +11,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/model"
-	"nodehub/internal/pool"
-	"nodehub/internal/routing"
-	"nodehub/internal/secret"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/chain"
+	"haomesh/internal/model"
+	"haomesh/internal/pool"
+	"haomesh/internal/routing"
+	"haomesh/internal/secret"
+	"haomesh/internal/tenancy"
 )
 
 type createRouteRuleRequest struct {

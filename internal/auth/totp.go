@@ -76,11 +76,19 @@ func generateTOTP(secret string, counter uint64) (string, error) {
 
 // VerifyTOTP checks whether a 6-digit code matches the current +/-1 30s window.
 func VerifyTOTP(secret, code string) bool {
+	_, ok := VerifyTOTPStep(secret, code, time.Now())
+	return ok
+}
+
+// VerifyTOTPStep returns the TOTP time-step that matched the 6-digit code in
+// the current +/-1 30s window. Callers that store the last consumed step use it
+// to reject replays of an already accepted code.
+func VerifyTOTPStep(secret, code string, now time.Time) (int64, bool) {
 	code = strings.TrimSpace(code)
 	if len(code) != totpDigits {
-		return false
+		return 0, false
 	}
-	counter := uint64(time.Now().Unix() / totpPeriod)
+	counter := uint64(now.Unix() / totpPeriod)
 	for _, delta := range []int64{-1, 0, 1} {
 		c := int64(counter) + delta
 		if c < 0 {
@@ -91,10 +99,10 @@ func VerifyTOTP(secret, code string) bool {
 			continue
 		}
 		if hmac.Equal([]byte(expected), []byte(code)) {
-			return true
+			return c, true
 		}
 	}
-	return false
+	return 0, false
 }
 
 // FormatOTPAuthURI formats a standard otpauth:// URI for authenticator apps.

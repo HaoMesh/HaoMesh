@@ -32,6 +32,7 @@ import {
   defaultColumnPreferences,
   groupNodeQuery,
   loadNodeColumnOrder,
+  loadNodeColumnPreferences,
   parseColumnParam,
   parseQuickParam,
   quickFilterTokens,
@@ -983,10 +984,11 @@ export function readNodesState() {
     columns:
       colsParam != null
         ? parseColumnParam(colsParam)
-        : applyNodeColumnOrder(
+        : (loadNodeColumnPreferences() ??
+          applyNodeColumnOrder(
             defaultColumnPreferences(),
             loadNodeColumnOrder(),
-          ),
+          )),
     quick: parseQuickParam(params.get("quick") ?? ""),
     view: viewParam === "table" || viewParam === "cards" ? (viewParam as NodeView) : ("" as const),
     groupBy,

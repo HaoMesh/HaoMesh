@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 func TestSourceManagementRoundTripIntegration(t *testing.T) {

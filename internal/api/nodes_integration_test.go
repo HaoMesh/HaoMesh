@@ -14,8 +14,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/config"
-	"nodehub/internal/store"
+	"haomesh/internal/config"
+	"haomesh/internal/store"
 )
 
 type nodesAPIFixture struct {
@@ -426,7 +426,7 @@ func TestGetNodeHTTPIntegration(t *testing.T) {
 	inspectionID := f.insertInspection(t, f.tenantID, nodeID,
 		`{"ai_unlock":{"status":"ok","data":{"granted":3,"total":8}},`+
 			`"geolocation":{"status":"ok","data":{"city":"Tokyo","region":"Tokyo"}}}`, now.Add(-time.Hour))
-	f.insertSecret(t, f.tenantID, nodeID, "NODEHUB-SECRET-SENTINEL")
+	f.insertSecret(t, f.tenantID, nodeID, "HAOMESH-SECRET-SENTINEL")
 
 	rec := f.do(t, http.MethodGet, "/api/v1/nodes/"+nodeID, f.tenantID, "")
 	if rec.Code != http.StatusOK {
@@ -435,7 +435,7 @@ func TestGetNodeHTTPIntegration(t *testing.T) {
 	body := rec.Body.Bytes()
 	for _, sentinel := range []string{
 		"SENTINEL-TRANSPORT", "SENTINEL-PASSWORD", "SENTINEL-UUID", "SENTINEL-PRIVATE",
-		"SENTINEL-METHOD", "SENTINEL-MUX", "SENTINEL-OBFS", "NODEHUB-SECRET-SENTINEL",
+		"SENTINEL-METHOD", "SENTINEL-MUX", "SENTINEL-OBFS", "HAOMESH-SECRET-SENTINEL",
 	} {
 		if strings.Contains(string(body), sentinel) {
 			t.Fatalf("response leaked %q: %s", sentinel, body)

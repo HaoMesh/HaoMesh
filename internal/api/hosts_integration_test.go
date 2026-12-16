@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 type hostErrorBody struct {

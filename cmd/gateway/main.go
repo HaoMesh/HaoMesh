@@ -8,16 +8,16 @@ import (
 	"os/signal"
 	"syscall"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/config"
-	credentialstore "nodehub/internal/credential/storeadapter"
-	deliverystore "nodehub/internal/delivery/storeadapter"
-	"nodehub/internal/gateway/chainprobe"
-	gw "nodehub/internal/gateway/runtime"
-	gwruntimeadapter "nodehub/internal/gateway/runtime/storeadapter"
-	"nodehub/internal/notify"
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
+	"haomesh/internal/chain"
+	"haomesh/internal/config"
+	credentialstore "haomesh/internal/credential/storeadapter"
+	deliverystore "haomesh/internal/delivery/storeadapter"
+	"haomesh/internal/gateway/chainprobe"
+	gw "haomesh/internal/gateway/runtime"
+	gwruntimeadapter "haomesh/internal/gateway/runtime/storeadapter"
+	"haomesh/internal/notify"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
 )
 
 func main() {

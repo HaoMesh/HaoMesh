@@ -13,18 +13,18 @@ import (
 	"sync"
 	"time"
 
-	"nodehub/internal/config"
-	"nodehub/internal/detectionplans"
-	detectionplansstore "nodehub/internal/detectionplans/storeadapter"
-	"nodehub/internal/engine/detection"
-	detectionstore "nodehub/internal/engine/detection/storeadapter"
-	"nodehub/internal/engine/inspection"
-	"nodehub/internal/inspectioncenter"
-	inspectioncenterstore "nodehub/internal/inspectioncenter/storeadapter"
-	"nodehub/internal/model"
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/config"
+	"haomesh/internal/detectionplans"
+	detectionplansstore "haomesh/internal/detectionplans/storeadapter"
+	"haomesh/internal/engine/detection"
+	detectionstore "haomesh/internal/engine/detection/storeadapter"
+	"haomesh/internal/engine/inspection"
+	"haomesh/internal/inspectioncenter"
+	inspectioncenterstore "haomesh/internal/inspectioncenter/storeadapter"
+	"haomesh/internal/model"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 type inspectionResponse struct {
@@ -76,9 +76,23 @@ func newInspectionExecutor(cfg config.Config, st *store.Store, logger *slog.Logg
 		cfg:     cfg,
 		store:   st,
 		center:  newInspectionCenterService(st),
-		targets: detectionplans.NewService(nil, detectionplansstore.NewTargets(st)),
+		targets: detectionplans.NewService(detectionplansstore.NewTargets(st)),
 		logger:  logger,
 	}
+}
+
+// newDetectionRunner builds the short-lived Mihomo runner shared by inspection
+// sessions and ingest node-proxy downloads. It contains no plan scheduler.
+func newDetectionRunner(cfg config.Config, st *store.Store, logger *slog.Logger) *detection.Runner {
+	box, err := secret.New([]byte(cfg.NodeSecretKey))
+	if err != nil && logger != nil {
+		logger.Warn("detection secret box unavailable", "error", err)
+	}
+	return detection.NewRunner(detection.Config{
+		Binary:         cfg.ProbeMihomoBin,
+		StartupTimeout: cfg.GatewayStartupTimeout,
+		RequestTimeout: cfg.ProbeTimeout,
+	}, detectionstore.NewNodeSource(st, box), logger)
 }
 
 func (e *inspectionExecutor) get() (*inspection.Engine, error) {
@@ -110,15 +124,7 @@ func (e *inspectionExecutor) get() (*inspection.Engine, error) {
 		}
 		cfg.AIProviders = providers
 	}
-	box, err := secret.New([]byte(e.cfg.NodeSecretKey))
-	if err != nil && e.logger != nil {
-		e.logger.Warn("inspection secret box unavailable", "error", err)
-	}
-	runner := detection.NewRunner(detection.Config{
-		Binary:         e.cfg.ProbeMihomoBin,
-		StartupTimeout: e.cfg.GatewayStartupTimeout,
-		RequestTimeout: e.cfg.InspectionTimeout,
-	}, detectionstore.NewNodeSource(e.store, box), e.logger)
+	runner := newDetectionRunner(e.cfg, e.store, e.logger)
 	engine := inspection.New(cfg, func(ctx context.Context, scope tenancy.Scope, nodeID string) (inspection.Provider, error) {
 		return runner.StartInspectionSession(ctx, scope, nodeID)
 	})
@@ -232,10 +238,16 @@ func (e *inspectionExecutor) forScopeWithUnlockTargets(ctx context.Context, scop
 				urls = append(urls, item.Endpoint)
 			}
 		}
-		if len(urls) > 0 {
-			cfg.Targets[inspection.CheckIPProperties] = urls
-			cfg.Targets[inspection.CheckGeolocation] = urls
-		}
+		// Always append the built-in enrichment providers after the tenant's
+		// selected primary source: ippure (or a custom source) supplies the
+		// primary profile, while ip-api/ipwho.is/ipinfo fill proxy flags,
+		// domain and geolocation fields that a single provider leaves empty.
+		mergedIP := inspection.MergeIPProfileTargets(urls)
+		cfg.Targets[inspection.CheckIPProperties] = mergedIP
+		cfg.Targets[inspection.CheckGeolocation] = mergedIP
+	} else {
+		cfg.Targets[inspection.CheckIPProperties] = inspection.DefaultIPProfileTargets()
+		cfg.Targets[inspection.CheckGeolocation] = inspection.DefaultIPProfileTargets()
 	}
 	connURLs := make([]string, 0, 4)
 	seenConn := map[string]bool{}
@@ -261,15 +273,7 @@ func (e *inspectionExecutor) forScopeWithUnlockTargets(ctx context.Context, scop
 	if len(connURLs) > 0 {
 		cfg.Targets[inspection.CheckConnectivity] = connURLs
 	}
-	box, err := secret.New([]byte(e.cfg.NodeSecretKey))
-	if err != nil && e.logger != nil {
-		e.logger.Warn("inspection secret box unavailable", "error", err)
-	}
-	runner := detection.NewRunner(detection.Config{
-		Binary:         e.cfg.ProbeMihomoBin,
-		StartupTimeout: e.cfg.GatewayStartupTimeout,
-		RequestTimeout: e.cfg.InspectionTimeout,
-	}, detectionstore.NewNodeSource(e.store, box), e.logger)
+	runner := newDetectionRunner(e.cfg, e.store, e.logger)
 	return inspection.New(cfg, func(ctx context.Context, scope tenancy.Scope, nodeID string) (inspection.Provider, error) {
 		return runner.StartInspectionSession(ctx, scope, nodeID)
 	}), selectedProviders, nil

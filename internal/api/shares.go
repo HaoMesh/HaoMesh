@@ -15,10 +15,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/model"
-	"nodehub/internal/query"
-	"nodehub/internal/share"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/query"
+	"haomesh/internal/share"
+	"haomesh/internal/tenancy"
 )
 
 const maxShareExpiryDays = 3650
@@ -577,7 +577,7 @@ func (s *Server) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 
 	clientKind := detectShareClientKind(r.Header.Get("User-Agent"))
 	w.Header().Set("ETag", doc.ETag)
-	w.Header().Set("X-NodeHub-Client", clientKind)
+	w.Header().Set("X-HaoMesh-Client", clientKind)
 	w.Header().Set("Content-Type", doc.ContentType)
 	w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

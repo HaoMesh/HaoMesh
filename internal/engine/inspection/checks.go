@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
-	"nodehub/internal/engine/detection"
+	"haomesh/internal/engine/detection"
 )
 
 var (
@@ -24,84 +25,51 @@ const (
 )
 
 func (e *Engine) checkIPProperties(ctx context.Context, session Provider) Response {
-	doc, _, _, status, err := e.fetchJSON(ctx, session, CheckIPProperties)
-	if err != nil {
-		return errorResponse(err)
+	profiles, _, failure := e.fetchIPProfiles(ctx, session, CheckIPProperties)
+	if failure.Status != "" {
+		// Preserve provider diagnostics on total failure without leaking raw
+		// upstream bodies; sources still name which provider failed.
+		if failure.Data == nil {
+			failure.Data = map[string]any{}
+		}
+		if len(profiles) > 0 {
+			failure.Data["sources"] = profileSources(profiles)
+		}
+		return failure
 	}
-	org := fieldString(doc, "org", "company")
-	asn, isp := parseOrgFields(org, fieldString(doc, "asn"))
-	ipType := strings.ToLower(strings.TrimSpace(fieldString(doc, "type", "iptype", "ip_type")))
-	if ipType == "" {
-		switch {
-		case fieldBool(doc, "is_residential", "residential"):
-			ipType = "residential"
-		case fieldBool(doc, "is_datacenter", "datacenter", "hosting", "is_hosting"):
-			ipType = "datacenter"
-		case fieldBool(doc, "is_mobile", "mobile"):
-			ipType = "mobile"
+	merged := mergeIPProfiles(profiles)
+	okCount := 0
+	for _, p := range profiles {
+		if p.Status == StatusOK {
+			okCount++
 		}
 	}
-	fraudScore := fieldNumber(doc, "fraudScore", "fraud_score", "riskScore", "risk_score", "scamalyticsScore", "scamalytics_score")
-	data := map[string]any{
-		"ip":         fieldString(doc, "ip"),
-		"asn":        asn,
-		"org":        isp,
-		"isp":        fieldString(doc, "isp", "company", isp),
-		"type":       ipType,
-		"threat":     doc["threat"],
-		"proxy":      doc["proxy"],
-		"fraudScore": fraudScore,
-	}
-	return Response{Status: statusFromHTTP(status), Data: data, Evidence: evidenceFor(statusFromHTTP(status), status, "ip properties observed")}
+	data := ipProfilePropertiesData(merged, profiles)
+	evidence := fmt.Sprintf("%d/%d providers ok", okCount, len(profiles))
+	return Response{Status: StatusOK, Data: data, Evidence: detection.SanitizeEvidence(evidence)}
 }
 
 func (e *Engine) checkGeolocation(ctx context.Context, session Provider) Response {
-	doc, _, _, status, err := e.fetchJSON(ctx, session, CheckGeolocation)
-	if err != nil {
-		return errorResponse(err)
+	profiles, _, failure := e.fetchIPProfiles(ctx, session, CheckGeolocation)
+	if failure.Status != "" {
+		if failure.Data == nil {
+			failure.Data = map[string]any{}
+		}
+		if len(profiles) > 0 {
+			failure.Data["sources"] = profileSources(profiles)
+		}
+		return failure
 	}
-	lat, lon := parseLocation(doc)
-	data := map[string]any{
-		"country":   fieldString(doc, "country", "country_code"),
-		"region":    fieldString(doc, "region"),
-		"city":      fieldString(doc, "city"),
-		"lat":       lat,
-		"lon":       lon,
-		"tz":        fieldString(doc, "timezone", "tz"),
-		"continent": fieldString(doc, "continent"),
-	}
-	return Response{Status: statusFromHTTP(status), Data: data, Evidence: evidenceFor(statusFromHTTP(status), status, "geolocation observed")}
-}
-
-// ipinfo.io returns org as "AS64500 Example ISP" without a separate asn key.
-func parseOrgFields(org, explicitASN string) (string, string) {
-	if explicitASN != "" {
-		return explicitASN, org
-	}
-	parts := strings.SplitN(strings.TrimSpace(org), " ", 2)
-	if len(parts) == 2 && strings.HasPrefix(strings.ToUpper(parts[0]), "AS") {
-		return parts[0], strings.TrimSpace(parts[1])
-	}
-	return "", org
-}
-
-// ipinfo.io returns loc as "latitude,longitude"; other providers use lat/lon.
-func parseLocation(doc map[string]any) (float64, float64) {
-	if lat, ok := parseFloat(doc["lat"]); ok {
-		lon, _ := parseFloat(doc["lon"])
-		return lat, lon
-	}
-	if loc := fieldString(doc, "loc"); loc != "" {
-		parts := strings.SplitN(loc, ",", 2)
-		if len(parts) == 2 {
-			lat, latOK := parseFloat(parts[0])
-			lon, lonOK := parseFloat(parts[1])
-			if latOK && lonOK {
-				return lat, lon
-			}
+	merged := mergeIPProfiles(profiles)
+	okCount := 0
+	for _, p := range profiles {
+		if p.Status == StatusOK {
+			okCount++
 		}
 	}
-	return 0, 0
+	data := ipProfileGeolocationData(merged, profiles)
+	evidence := fmt.Sprintf("geolocation observed (%d/%d providers ok)", okCount, len(profiles))
+	return Response{Status: StatusOK, Data: data, Evidence: detection.SanitizeEvidence(evidence)}
 }
 
 func parseFloat(v any) (float64, bool) {
@@ -135,7 +103,11 @@ func (e *Engine) checkMultiGeo(ctx context.Context, session Provider) Response {
 			details[providerName(rawURL)] = map[string]any{"country": "", "status": StatusUnknown}
 			continue
 		}
-		country := fieldString(doc, "country", "country_code", "countryCode")
+		country := strings.ToUpper(strings.TrimSpace(fieldString(doc, "country_code", "countryCode", "country")))
+		if !isTwoLetterCode(country) {
+			details[providerName(rawURL)] = map[string]any{"country": "", "status": StatusUnknown}
+			continue
+		}
 		perProvider[providerName(rawURL)] = country
 		details[providerName(rawURL)] = map[string]any{"country": country, "status": StatusOK}
 	}
@@ -159,7 +131,11 @@ func providerName(rawURL string) string {
 	if err != nil {
 		return rawURL
 	}
-	return parsed.Hostname()
+	host := parsed.Hostname()
+	if net.ParseIP(host) != nil || strings.EqualFold(host, "localhost") {
+		return host + parsed.RequestURI()
+	}
+	return host
 }
 
 func now() time.Time { return time.Now() }
@@ -183,13 +159,17 @@ func (e *Engine) checkLocalNetwork(ctx context.Context, session Provider) Respon
 	if match := ipVersionPattern.FindStringSubmatch(visibleIP); len(match) > 0 {
 		version = strings.ToLower(match[1])
 	}
+	colo := traceString(trace, "colo", "loc")
 	data := map[string]any{
 		"visibleIp": visibleIP,
 		"ipVersion": version,
 		"protocol":  traceString(trace, "proto"),
 		"tls":       traceString(trace, "tls"),
 		"warp":      traceString(trace, "warp"),
-		"cfNode":    traceString(trace, "loc", "colo"),
+		"cfNode":    colo,
+		"cfLoc":     traceString(trace, "loc"),
+		"http":      traceString(trace, "http"),
+		"sni":       traceString(trace, "sni"),
 	}
 	return Response{Status: statusFromHTTP(status), Data: data, Evidence: evidenceFor(statusFromHTTP(status), status, "client-visible echo")}
 }
@@ -643,22 +623,52 @@ func (e *Engine) fetchHeaders(ctx context.Context, session Provider, checkID str
 }
 
 func (e *Engine) checkCDNHit(ctx context.Context, session Provider) Response {
-	_, headers, status, err := e.fetchHeaders(ctx, session, CheckCDNHit)
+	body, headers, status, err := e.fetch(ctx, session, firstTarget(e.cfg.Targets, CheckCDNHit))
 	if err != nil {
 		return errorResponse(err)
 	}
-	cdn := "cloudflare"
-	if server := headers.Get("server"); server != "" {
-		cdn = strings.ToLower(server)
+	// Identify the CDN family from common response headers, then extract the
+	// edge/PoP identifier where the provider exposes one.
+	server := strings.ToLower(headers.Get("server"))
+	via := strings.ToLower(headers.Get("via"))
+	xServedBy := headers.Get("x-served-by")
+	cfRay := headers.Get("cf-ray")
+	amzPop := headers.Get("x-amz-cf-pop")
+	akamaiEdgescape := headers.Get("x-akamai-edgescape")
+	cdn := ""
+	switch {
+	case cfRay != "" || strings.Contains(server, "cloudflare"):
+		cdn = "cloudflare"
+	case amzPop != "" || strings.Contains(via, "cloudfront"):
+		cdn = "cloudfront"
+	case akamaiEdgescape != "" || strings.Contains(server, "akamaighost"):
+		cdn = "akamai"
+	case xServedBy != "" || strings.Contains(via, "fastly") || strings.Contains(server, "fastly"):
+		cdn = "fastly"
+	case strings.Contains(via, "varnish") || headers.Get("x-varnish") != "":
+		cdn = "varnish"
+	case server != "":
+		cdn = server
+	default:
+		cdn = "unknown"
 	}
-	pop := headers.Get("cf-ray")
-	if pop == "" {
-		pop = headers.Get("x-served-by")
+	pop := firstNonEmpty(cfRay, xServedBy, amzPop, akamaiEdgescape, headers.Get("x-cache"))
+	cacheStatus := firstNonEmpty(headers.Get("cf-cache-status"), headers.Get("x-cache"), headers.Get("x-cache-status"))
+	detail := map[string]string{}
+	for _, line := range strings.Split(string(body), "\n") {
+		parts := strings.SplitN(strings.TrimSpace(line), "=", 2)
+		if len(parts) == 2 {
+			detail[parts[0]] = parts[1]
+		}
 	}
-	return Response{Status: statusFromHTTP(status), Data: map[string]any{
-		"cdn": cdn, "cacheStatus": headers.Get("cf-cache-status"), "pop": pop,
-		"viaCf": headers.Get("cf-ray") != "",
-	}, Evidence: evidenceFor(statusFromHTTP(status), status, "cdn headers")}
+	data := map[string]any{
+		"cdn": cdn, "cacheStatus": cacheStatus, "pop": pop,
+		"viaCf": cfRay != "",
+	}
+	if len(detail) > 0 {
+		data["detail"] = detail
+	}
+	return Response{Status: statusFromHTTP(status), Data: data, Evidence: evidenceFor(statusFromHTTP(status), status, "cdn headers")}
 }
 
 func detectionEvidenceForState(state, detail string) string {

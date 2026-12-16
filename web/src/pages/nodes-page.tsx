@@ -87,7 +87,7 @@ import {
   groupNodeQuery,
   loadNodeColumnWidths,
   nodeColumnPixelWidth,
-  saveNodeColumnOrder,
+  saveNodeColumnPreferences,
   saveNodeColumnWidths,
   serializeColumnParam,
   serializeQuickParam,
@@ -799,8 +799,8 @@ export function NodesPage() {
   }, [columnWidths])
 
   useEffect(() => {
-    saveNodeColumnOrder(columnPrefs.order)
-  }, [columnPrefs.order])
+    saveNodeColumnPreferences(columnPrefs)
+  }, [columnPrefs])
 
   useEffect(() => {
     nodesRef.current = nodes

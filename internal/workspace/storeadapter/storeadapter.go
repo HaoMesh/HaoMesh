@@ -3,10 +3,10 @@ package storeadapter
 import (
 	"context"
 
-	"nodehub/internal/model"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
-	"nodehub/internal/workspace"
+	"haomesh/internal/model"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
+	"haomesh/internal/workspace"
 )
 
 type SavedQueryAdapter struct{ st *store.Store }

@@ -27,7 +27,7 @@ const (
 	EventGatewayActive        = "gateway.active"
 	EventSourceRefreshFailed  = "source.refresh_failed"
 
-	SignatureHeader = "X-NodeHub-Signature"
+	SignatureHeader = "X-HaoMesh-Signature"
 )
 
 const (

@@ -7,13 +7,13 @@ import (
 	"context"
 	"fmt"
 
-	"nodehub/internal/credential"
-	credentialstore "nodehub/internal/credential/storeadapter"
-	"nodehub/internal/domain"
-	"nodehub/internal/engine/detection"
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/credential"
+	credentialstore "haomesh/internal/credential/storeadapter"
+	"haomesh/internal/domain"
+	"haomesh/internal/engine/detection"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 // NodeSource loads the full canonical node and decrypted credentials.

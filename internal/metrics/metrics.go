@@ -88,17 +88,17 @@ func (r *Registry) Write(w http.ResponseWriter, extra map[string]float64) {
 	r.mu.Unlock()
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "# HELP nodehub_build_info Build information for the NodeHub control plane.\n")
-	fmt.Fprintf(&b, "# TYPE nodehub_build_info gauge\n")
-	fmt.Fprintf(&b, "nodehub_build_info{version=%q} 1\n", r.version)
-	fmt.Fprintf(&b, "# HELP nodehub_uptime_seconds Process uptime in seconds.\n")
-	fmt.Fprintf(&b, "# TYPE nodehub_uptime_seconds gauge\n")
-	fmt.Fprintf(&b, "nodehub_uptime_seconds %s\n", formatFloat(time.Since(r.started).Seconds()))
-	fmt.Fprintf(&b, "# HELP nodehub_http_in_flight Current in-flight HTTP requests.\n")
-	fmt.Fprintf(&b, "# TYPE nodehub_http_in_flight gauge\n")
-	fmt.Fprintf(&b, "nodehub_http_in_flight %d\n", inFlight)
-	fmt.Fprintf(&b, "# HELP nodehub_http_requests_total HTTP requests by method and status.\n")
-	fmt.Fprintf(&b, "# TYPE nodehub_http_requests_total counter\n")
+	fmt.Fprintf(&b, "# HELP haomesh_build_info Build information for the HaoMesh control plane.\n")
+	fmt.Fprintf(&b, "# TYPE haomesh_build_info gauge\n")
+	fmt.Fprintf(&b, "haomesh_build_info{version=%q} 1\n", r.version)
+	fmt.Fprintf(&b, "# HELP haomesh_uptime_seconds Process uptime in seconds.\n")
+	fmt.Fprintf(&b, "# TYPE haomesh_uptime_seconds gauge\n")
+	fmt.Fprintf(&b, "haomesh_uptime_seconds %s\n", formatFloat(time.Since(r.started).Seconds()))
+	fmt.Fprintf(&b, "# HELP haomesh_http_in_flight Current in-flight HTTP requests.\n")
+	fmt.Fprintf(&b, "# TYPE haomesh_http_in_flight gauge\n")
+	fmt.Fprintf(&b, "haomesh_http_in_flight %d\n", inFlight)
+	fmt.Fprintf(&b, "# HELP haomesh_http_requests_total HTTP requests by method and status.\n")
+	fmt.Fprintf(&b, "# TYPE haomesh_http_requests_total counter\n")
 	keys := make([]requestKey, 0, len(requests))
 	for key := range requests {
 		keys = append(keys, key)
@@ -111,21 +111,21 @@ func (r *Registry) Write(w http.ResponseWriter, extra map[string]float64) {
 	})
 	for _, key := range keys {
 		obs := requests[key]
-		fmt.Fprintf(&b, "nodehub_http_requests_total{method=%q,status=%q} %d\n", key.method, key.status, obs.count)
+		fmt.Fprintf(&b, "haomesh_http_requests_total{method=%q,status=%q} %d\n", key.method, key.status, obs.count)
 	}
-	fmt.Fprintf(&b, "# HELP nodehub_http_request_duration_seconds HTTP request duration.\n")
-	fmt.Fprintf(&b, "# TYPE nodehub_http_request_duration_seconds histogram\n")
+	fmt.Fprintf(&b, "# HELP haomesh_http_request_duration_seconds HTTP request duration.\n")
+	fmt.Fprintf(&b, "# TYPE haomesh_http_request_duration_seconds histogram\n")
 	for _, key := range keys {
 		obs := requests[key]
 		for i, bound := range durationBuckets {
-			fmt.Fprintf(&b, "nodehub_http_request_duration_seconds_bucket{method=%q,status=%q,le=%q} %d\n",
+			fmt.Fprintf(&b, "haomesh_http_request_duration_seconds_bucket{method=%q,status=%q,le=%q} %d\n",
 				key.method, key.status, formatFloat(bound), obs.buckets[i])
 		}
-		fmt.Fprintf(&b, "nodehub_http_request_duration_seconds_bucket{method=%q,status=%q,le=\"+Inf\"} %d\n",
+		fmt.Fprintf(&b, "haomesh_http_request_duration_seconds_bucket{method=%q,status=%q,le=\"+Inf\"} %d\n",
 			key.method, key.status, obs.count)
-		fmt.Fprintf(&b, "nodehub_http_request_duration_seconds_sum{method=%q,status=%q} %s\n",
+		fmt.Fprintf(&b, "haomesh_http_request_duration_seconds_sum{method=%q,status=%q} %s\n",
 			key.method, key.status, formatFloat(obs.sum))
-		fmt.Fprintf(&b, "nodehub_http_request_duration_seconds_count{method=%q,status=%q} %d\n",
+		fmt.Fprintf(&b, "haomesh_http_request_duration_seconds_count{method=%q,status=%q} %d\n",
 			key.method, key.status, obs.count)
 	}
 

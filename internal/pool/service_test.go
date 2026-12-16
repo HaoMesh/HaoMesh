@@ -14,15 +14,15 @@ import (
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/credential"
-	credentialstore "nodehub/internal/credential/storeadapter"
-	"nodehub/internal/host"
-	hoststore "nodehub/internal/host/storeadapter"
-	"nodehub/internal/ingest"
-	ingeststore "nodehub/internal/ingest/storeadapter"
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
+	"haomesh/internal/chain"
+	"haomesh/internal/credential"
+	credentialstore "haomesh/internal/credential/storeadapter"
+	"haomesh/internal/host"
+	hoststore "haomesh/internal/host/storeadapter"
+	"haomesh/internal/ingest"
+	ingeststore "haomesh/internal/ingest/storeadapter"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
 )
 
 func newTestCredentialResolver(t *testing.T, st *store.Store, key []byte) credential.Resolver {

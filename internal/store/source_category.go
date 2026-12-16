@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 	"strings"
 
 	"github.com/jackc/pgx/v5"

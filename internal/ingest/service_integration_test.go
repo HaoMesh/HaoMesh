@@ -12,7 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 type testStore struct {
@@ -423,12 +423,15 @@ func TestImportContentRawInvalidBytesIntegration(t *testing.T) {
 		if !utf8.ValidString(e.RawEntry) || strings.ContainsRune(e.RawEntry, '\x00') {
 			t.Fatalf("ingest error raw entry is not DB-safe: %q", e.RawEntry)
 		}
+		if strings.Contains(e.RawEntry, "11111111-1111-1111-1111-111111111111") {
+			t.Fatalf("ingest error raw entry leaked node credential: %q", e.RawEntry)
+		}
 	}
 	if codes["invalid_name"] != 2 {
 		t.Fatalf("ingest error codes = %+v, want 2 invalid_name", codes)
 	}
 
-	var snapshotContent string
+	var snapshotContent, contentRef string
 	var snapshots int
 	if err := st.Pool().QueryRow(ctx,
 		`SELECT count(*) FROM source_snapshots WHERE tenant_id=$1 AND source_id=$2`,
@@ -439,15 +442,19 @@ func TestImportContentRawInvalidBytesIntegration(t *testing.T) {
 		t.Fatalf("source_snapshots = %d, want 1", snapshots)
 	}
 	if err := st.Pool().QueryRow(ctx,
-		`SELECT content FROM source_snapshots WHERE tenant_id=$1 AND source_id=$2`,
-		scope.TenantID, source.ID).Scan(&snapshotContent); err != nil {
+		`SELECT COALESCE(content,''), COALESCE(content_ref,'')
+		 FROM source_snapshots WHERE tenant_id=$1 AND source_id=$2`,
+		scope.TenantID, source.ID).Scan(&snapshotContent, &contentRef); err != nil {
 		t.Fatal(err)
 	}
-	if !utf8.ValidString(snapshotContent) || strings.ContainsRune(snapshotContent, '\x00') {
-		t.Fatalf("snapshot content is not DB-safe: valid=%t", utf8.ValidString(snapshotContent))
+	if snapshotContent != "" {
+		t.Fatalf("snapshot plaintext content must be empty, got %d bytes", len(snapshotContent))
 	}
-	if !strings.Contains(snapshotContent, string(utf8.RuneError)) {
-		t.Fatal("snapshot content did not replace the invalid bytes with U+FFFD")
+	if !strings.HasPrefix(contentRef, "sealed:v1:") {
+		t.Fatalf("snapshot content_ref = %q, want sealed envelope", contentRef)
+	}
+	if strings.Contains(contentRef, "good.example.com") || strings.Contains(contentRef, "11111111-1111") {
+		t.Fatal("sealed snapshot ref leaked raw subscription content")
 	}
 
 	var nodes int

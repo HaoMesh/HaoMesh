@@ -9,28 +9,26 @@ import (
 	"syscall"
 	"time"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/config"
-	"nodehub/internal/credential"
-	credentialstore "nodehub/internal/credential/storeadapter"
-	deliverystore "nodehub/internal/delivery/storeadapter"
-	"nodehub/internal/detectionplans"
-	detectionplansstore "nodehub/internal/detectionplans/storeadapter"
-	"nodehub/internal/engine/detection"
-	detectionstore "nodehub/internal/engine/detection/storeadapter"
-	"nodehub/internal/gateway/chainprobe"
-	gw "nodehub/internal/gateway/runtime"
-	gwruntimeadapter "nodehub/internal/gateway/runtime/storeadapter"
-	"nodehub/internal/ingest"
-	ingeststore "nodehub/internal/ingest/storeadapter"
-	"nodehub/internal/notify"
-	"nodehub/internal/rules"
-	rulesstore "nodehub/internal/rules/storeadapter"
-	"nodehub/internal/secret"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
-	"nodehub/internal/worker"
-	workerstore "nodehub/internal/worker/storeadapter"
+	"haomesh/internal/chain"
+	"haomesh/internal/config"
+	"haomesh/internal/credential"
+	credentialstore "haomesh/internal/credential/storeadapter"
+	deliverystore "haomesh/internal/delivery/storeadapter"
+	"haomesh/internal/engine/detection"
+	detectionstore "haomesh/internal/engine/detection/storeadapter"
+	"haomesh/internal/gateway/chainprobe"
+	gw "haomesh/internal/gateway/runtime"
+	gwruntimeadapter "haomesh/internal/gateway/runtime/storeadapter"
+	"haomesh/internal/ingest"
+	ingeststore "haomesh/internal/ingest/storeadapter"
+	"haomesh/internal/notify"
+	"haomesh/internal/rules"
+	rulesstore "haomesh/internal/rules/storeadapter"
+	"haomesh/internal/secret"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
+	"haomesh/internal/worker"
+	workerstore "haomesh/internal/worker/storeadapter"
 )
 
 func main() {
@@ -106,15 +104,6 @@ func main() {
 		go runner.Run(ctx)
 	} else {
 		logger.Info("probe worker disabled; set PROBE_ENABLED=true to run")
-	}
-
-	// Detection plans use their own scheduler and never run under -once.
-	if !*once {
-		plansService := detectionplans.NewService(detectionplansstore.NewPlans(st), nil)
-		planRepo := detectionstore.NewPlanRepository(st)
-		scheduler := worker.NewDetectionScheduler(cfg, workerPorts, plansService, detectionRunner, planRepo, planRepo, logger)
-		logger.Info("detection scheduler enabled", "poll", cfg.DetectionPollInterval)
-		go scheduler.Run(ctx)
 	}
 
 	if cfg.GatewayEnabled && !*once && boxErr == nil {

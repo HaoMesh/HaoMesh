@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 func TestPoolConnectionsEndpointIntegration(t *testing.T) {

@@ -50,9 +50,9 @@ func TestRandomHex(t *testing.T) {
 }
 
 func TestSafeEnvExcludesSecrets(t *testing.T) {
-	t.Setenv("NODEHUB_TEST_SECRET", "should-not-leak")
+	t.Setenv("HAOMESH_TEST_SECRET", "should-not-leak")
 	for _, entry := range SafeEnv() {
-		if strings.HasPrefix(entry, "NODEHUB_TEST_SECRET=") {
+		if strings.HasPrefix(entry, "HAOMESH_TEST_SECRET=") {
 			t.Fatal("SafeEnv leaked an arbitrary environment variable")
 		}
 	}

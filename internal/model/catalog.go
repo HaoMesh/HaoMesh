@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 type Node struct {

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 // testProvider wraps an httptest client and records the URLs actually fetched.
@@ -42,7 +42,7 @@ func testEngine(t *testing.T, handler http.HandlerFunc, cfg Config) (*Engine, *t
 		if _, ok := cfg.Targets[key]; !ok {
 			replaced := make([]string, 0, len(targets))
 			for _, raw := range targets {
-				replaced = append(replaced, strings.Replace(raw, "https://", server.URL+"/", 1))
+				replaced = append(replaced, rewriteTargetToServer(raw, server.URL))
 			}
 			cfg.Targets[key] = replaced
 		}
@@ -55,6 +55,17 @@ func testEngine(t *testing.T, handler http.HandlerFunc, cfg Config) (*Engine, *t
 	cfg.Timeout = 2 * time.Second
 	engine := New(cfg, func(context.Context, store.TenantScope, string) (Provider, error) { return provider, nil })
 	return engine, provider
+}
+
+func rewriteTargetToServer(raw, base string) string {
+	if i := strings.Index(raw, "://"); i >= 0 {
+		rest := raw[i+3:]
+		if j := strings.Index(rest, "/"); j >= 0 {
+			return base + rest[j:]
+		}
+		return base + "/"
+	}
+	return raw
 }
 
 func runCheck(t *testing.T, engine *Engine, checkID string) Response {
@@ -192,6 +203,110 @@ func TestIPInfoOrgAndLocParsing(t *testing.T) {
 	}
 	if geo.Data["tz"] != "Asia/Tokyo" || geo.Data["country"] != "JP" {
 		t.Fatalf("geolocation fields = %+v", geo.Data)
+	}
+}
+
+func TestIPPropertiesMergesIPPureAndEnrichmentProviders(t *testing.T) {
+	engine, _ := testEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/v1/info"):
+			_, _ = w.Write([]byte(`{
+				"ip":"203.0.113.9","asn":4837,"asOrganization":"China Unicom",
+				"country":"China","countryCode":"CN","region":"Guangxi","regionCode":"GX",
+				"city":"Nanning","timezone":"Asia/Shanghai","longitude":"108.3","latitude":"22.8",
+				"fraudScore":5,"isResidential":true,"isBroadcast":false}`))
+		case strings.HasPrefix(r.URL.Path, "/json/"):
+			_, _ = w.Write([]byte(`{
+				"status":"success","query":"203.0.113.9","country":"China","countryCode":"CN",
+				"regionName":"Guangxi","city":"Nanning","lat":22.8,"lon":108.3,
+				"timezone":"Asia/Shanghai","isp":"China Unicom","org":"China Unicom",
+				"as":"AS4837 China Unicom","asname":"CHINAUNICOM","mobile":false,"proxy":true,"hosting":false}`))
+		case r.URL.Path == "/":
+			_, _ = w.Write([]byte(`{
+				"ip":"203.0.113.9","success":true,"type":"IPv4","country":"China","country_code":"CN",
+				"region":"Guangxi","city":"Nanning","latitude":22.8,"longitude":108.3,
+				"postal":"530000","continent":"Asia","continent_code":"AS",
+				"timezone":{"id":"Asia/Shanghai"},
+				"connection":{"asn":4837,"org":"China Unicom","isp":"China Unicom","domain":"chinaunicom.cn"}}`))
+		default:
+			_, _ = w.Write([]byte(`{
+				"ip":"203.0.113.9","city":"Nanning","region":"Guangxi","country":"CN",
+				"loc":"22.8,108.3","org":"AS4837 China Unicom","timezone":"Asia/Shanghai"}`))
+		}
+	}, Config{})
+
+	ip := runCheck(t, engine, CheckIPProperties)
+	if ip.Status != StatusOK {
+		t.Fatalf("ip properties status = %s: %+v", ip.Status, ip)
+	}
+	for key, want := range map[string]any{
+		"ip":          "203.0.113.9",
+		"asn":         "AS4837",
+		"asOrg":       "China Unicom",
+		"isp":         "China Unicom",
+		"org":         "China Unicom",
+		"domain":      "chinaunicom.cn",
+		"type":        "residential",
+		"country":     "CN",
+		"countryName": "China",
+		"fraudScore":  float64(5),
+		"native":      true,
+		"proxy":       true,
+		"threat":      true,
+		"hosting":     false,
+	} {
+		if got := ip.Data[key]; got != want {
+			t.Fatalf("ip properties %s = %#v, want %#v (data=%+v)", key, got, want, ip.Data)
+		}
+	}
+	if lat, _ := ip.Data["lat"].(float64); lat != 22.8 {
+		t.Fatalf("ip properties lat = %v, want 22.8", ip.Data["lat"])
+	}
+	sources, ok := ip.Data["sources"].(map[string]any)
+	if !ok || len(sources) != 4 {
+		t.Fatalf("ip properties sources = %+v, want 4 providers", ip.Data["sources"])
+	}
+	foundIPPure := false
+	for _, rawEntry := range sources {
+		entry, _ := rawEntry.(map[string]any)
+		if entry["fraudScore"] == float64(5) {
+			foundIPPure = true
+		}
+	}
+	if !foundIPPure {
+		t.Fatalf("sources missing ippure fraudScore entry: %+v", sources)
+	}
+
+	geo := runCheck(t, engine, CheckGeolocation)
+	if geo.Status != StatusOK || geo.Data["country"] != "CN" || geo.Data["countryName"] != "China" ||
+		geo.Data["lat"] != 22.8 || geo.Data["lon"] != 108.3 || geo.Data["tz"] != "Asia/Shanghai" {
+		t.Fatalf("geolocation merged data = %+v", geo)
+	}
+}
+
+func TestMultiGeoComparesWorkingProviders(t *testing.T) {
+	engine, _ := testEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "v1/info"):
+			_, _ = w.Write([]byte(`{"country_code":"JP"}`))
+		default:
+			_, _ = w.Write([]byte(`{"country_code":"JP","countryCode":"JP","country":"JP"}`))
+		}
+	}, Config{})
+	resp := runCheck(t, engine, CheckMultiGeo)
+	if resp.Status != StatusOK {
+		t.Fatalf("multi_geo status = %s: %+v", resp.Status, resp)
+	}
+	countries, _ := resp.Data["countries"].(map[string]string)
+	if len(countries) != len(DefaultTargets[CheckMultiGeo]) {
+		t.Fatalf("multi_geo countries = %+v, want %d providers", countries, len(DefaultTargets[CheckMultiGeo]))
+	}
+	for key, country := range countries {
+		if country != "JP" {
+			t.Fatalf("multi_geo country[%s] = %q, want JP", key, country)
+		}
 	}
 }
 

@@ -8,8 +8,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/protocol"
+	"haomesh/internal/domain"
+	"haomesh/internal/protocol"
 )
 
 // ChainSpec is the complete input for rendering one chained-proxy Mihomo config.

@@ -45,7 +45,7 @@ func TestAPIHandlersDoNotConstructStoreRepositories(t *testing.T) {
 		if pattern.Match(body) && !apiCompositionFiles[name] {
 			t.Fatalf("api/%s constructs a store repository directly; use internal/app", name)
 		}
-		if !apiCompositionFiles[name] && strings.Contains(string(body), `"nodehub/internal/store"`) {
+		if !apiCompositionFiles[name] && strings.Contains(string(body), `"haomesh/internal/store"`) {
 			t.Fatalf("api/%s imports internal/store; handler files must use model/tenancy DTOs", name)
 		}
 	}

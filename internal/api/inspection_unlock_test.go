@@ -3,7 +3,7 @@ package api
 import (
 	"testing"
 
-	"nodehub/internal/engine/inspection"
+	"haomesh/internal/engine/inspection"
 )
 
 func TestFilterAIProviders(t *testing.T) {

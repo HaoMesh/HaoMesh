@@ -2,7 +2,7 @@
 # Minimal health probe for HaoMesh.
 set -eu
 
-URL=${HEALTHCHECK_URL:-http://127.0.0.1:18080/healthz}
+URL=${HEALTHCHECK_URL:-http://127.0.0.1:${HEALTHCHECK_PORT:-8080}/healthz}
 TIMEOUT=${HEALTHCHECK_TIMEOUT:-5}
 
 if curl -fsS --max-time "$TIMEOUT" "$URL" >/dev/null; then

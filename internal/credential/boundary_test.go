@@ -10,10 +10,10 @@ import (
 // Only the adapter package may depend on the envelope secret implementation.
 func TestDeliveryServicesDoNotImportSecret(t *testing.T) {
 	packages := []string{
-		"nodehub/internal/credential",
-		"nodehub/internal/share",
-		"nodehub/internal/chain",
-		"nodehub/internal/pool",
+		"haomesh/internal/credential",
+		"haomesh/internal/share",
+		"haomesh/internal/chain",
+		"haomesh/internal/pool",
 	}
 	args := append([]string{"list", "-f", "{{join .Imports \"\\n\"}}"}, packages...)
 	out, err := exec.Command("go", args...).CombinedOutput()
@@ -21,7 +21,7 @@ func TestDeliveryServicesDoNotImportSecret(t *testing.T) {
 		t.Fatalf("go list: %v\n%s", err, out)
 	}
 	for _, line := range strings.Split(string(out), "\n") {
-		if strings.TrimSpace(line) == "nodehub/internal/secret" {
+		if strings.TrimSpace(line) == "haomesh/internal/secret" {
 			t.Fatalf("delivery service imports secret directly; use credential.Resolver instead")
 		}
 	}

@@ -43,6 +43,7 @@ jobs:
           tags: |
             type=ref,event=tag
             type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-,format=short
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
       - name: Build and push multi-arch Docker image

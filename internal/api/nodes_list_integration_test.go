@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 // nodeListTestNode mirrors the columns and maintained list keys used by the

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/protocol"
-	"nodehub/internal/store"
+	"haomesh/internal/domain"
+	"haomesh/internal/protocol"
+	"haomesh/internal/store"
 )
 
 func testVLESS(server, name string) RenderNode {

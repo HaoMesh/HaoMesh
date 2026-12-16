@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"haomesh/internal/model"
 	"net/url"
-	"nodehub/internal/model"
 	"strings"
 
 	"github.com/jackc/pgx/v5"

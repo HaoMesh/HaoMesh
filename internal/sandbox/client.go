@@ -1,4 +1,4 @@
-// Package sandbox defines the narrow HTTP contract between the NodeHub
+// Package sandbox defines the narrow HTTP contract between the HaoMesh
 // control-plane worker and the outbound probe sandbox that runs L1 probes for
 // T3/T4 nodes.
 //
@@ -29,7 +29,7 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 // Limits shared by the client and server. MaxTargets matches

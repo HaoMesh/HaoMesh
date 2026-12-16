@@ -1,7 +1,7 @@
 package store
 
 import (
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 	"strings"
 	"testing"
 )

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/auth"
+	"haomesh/internal/auth"
 )
 
 func authTestHandler() http.Handler {
@@ -75,11 +75,11 @@ func TestSameOrigin(t *testing.T) {
 		fwd    string
 		want   bool
 	}{
-		{"missing origin", "", "nodehub.local", "", true},
-		{"same origin", "https://nodehub.local", "nodehub.local", "", true},
-		{"case-insensitive host", "https://NodeHub.Local", "nodehub.local", "", true},
-		{"different origin", "https://evil.example", "nodehub.local", "", false},
-		{"malformed origin", "://", "nodehub.local", "", false},
+		{"missing origin", "", "haomesh.local", "", true},
+		{"same origin", "https://haomesh.local", "haomesh.local", "", true},
+		{"case-insensitive host", "https://HaoMesh.Local", "haomesh.local", "", true},
+		{"different origin", "https://evil.example", "haomesh.local", "", false},
+		{"malformed origin", "://", "haomesh.local", "", false},
 		{"same port", "http://192.168.5.105:18080", "192.168.5.105:18080", "", true},
 		{"different port", "http://192.168.5.105:9999", "192.168.5.105:18080", "", false},
 		{"proxy stripped port", "http://192.168.5.105:18080", "192.168.5.105", "", true},
@@ -124,7 +124,7 @@ func TestSessionAuthRejectsCrossOriginLogin(t *testing.T) {
 func TestSessionCookieAttributes(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
-	req.Host = "nodehub.local"
+	req.Host = "haomesh.local"
 	setSessionCookie(rec, req, "token", time.Hour)
 	cookies := rec.Result().Cookies()
 	if len(cookies) != 1 {

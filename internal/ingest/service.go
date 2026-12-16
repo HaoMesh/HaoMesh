@@ -15,12 +15,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/countryinfer"
-	"nodehub/internal/domain"
-	"nodehub/internal/model"
-	"nodehub/internal/protocol"
-	"nodehub/internal/secret"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/countryinfer"
+	"haomesh/internal/domain"
+	"haomesh/internal/model"
+	"haomesh/internal/protocol"
+	"haomesh/internal/secret"
+	"haomesh/internal/tenancy"
 )
 
 type Service struct {
@@ -197,17 +197,19 @@ func (s *Service) importContent(ctx context.Context, scope tenancy.Scope, source
 		contentType = format
 	}
 	contentHash := sha256.Sum256([]byte(content))
-	// The snapshot stores the raw payload for traceability, but PostgreSQL text
-	// rejects NUL bytes and invalid UTF-8. Sanitize only at the DB boundary:
-	// parsing above still sees the original bytes so a NUL in a per-entry field
-	// is classified as invalid_name/invalid_server instead of being silently
-	// rewritten before validation. Without this, one malformed byte in a
-	// fetched body aborts source_snapshots creation and the whole import
-	// (SQLSTATE 22021), leaving no nodes, sightings or ingest_errors.
-	// Content is sanitized before storage while ContentHash is computed over
-	// the original payload, so verifying a historical snapshot against its
-	// hash only works for clean input.
+	// The snapshot preserves the original payload for traceability, but the
+	// raw subscription body contains node credentials. It is sealed with the
+	// node-secret envelope and stored in content_ref; the legacy plaintext
+	// content column stays NULL. ContentHash is computed over the original
+	// payload, and text sanitization (NUL/invalid UTF-8) happens before sealing
+	// so malformed bytes can never abort source creation with SQLSTATE 22021.
+	snapshotID := uuid.NewString()
+	sealedContentRef, err := s.sealSnapshotContent(scope, snapshotID, content)
+	if err != nil {
+		return result, err
+	}
 	snapshot := model.Snapshot{
+		ID:          snapshotID,
 		TenantID:    scope.TenantID,
 		SourceID:    sourceID,
 		Status:      "success",
@@ -215,7 +217,8 @@ func (s *Service) importContent(ctx context.Context, scope tenancy.Scope, source
 		ETag:        sanitizeDBText(meta.ETag),
 		ContentType: sanitizeDBText(contentType),
 		ContentHash: hex.EncodeToString(contentHash[:]),
-		Content:     sanitizeDBText(content),
+		ContentRef:  sealedContentRef,
+		SizeBytes:   int64(len(content)),
 		FetchedAt:   now,
 	}
 	snap, err := s.repo.CreateSnapshot(ctx, scope, snapshot)
@@ -244,7 +247,7 @@ func (s *Service) importContent(ctx context.Context, scope tenancy.Scope, source
 		// ingest_errors insert, which is a text column.
 		recordError := func(code, message string) {
 			ingestErrors = append(ingestErrors, model.IngestErrorInput{
-				RawEntry:     sanitizeDBText(raw),
+				RawEntry:     sanitizeDBText(redactRawEntry(raw)),
 				ErrorCode:    code,
 				ErrorMessage: sanitizeDBText(message),
 			})
@@ -367,7 +370,7 @@ func (s *Service) importContent(ctx context.Context, scope tenancy.Scope, source
 		sightings = append(sightings, model.SightingInput{
 			NodeIndex:  index,
 			Name:       entry.Name,
-			RawEntry:   raw,
+			RawEntry:   redactRawEntry(raw),
 			TrustClass: source.TrustClass,
 			Visibility: source.Visibility,
 		})
@@ -670,6 +673,83 @@ func firstJSONNullField(transport, security, mux, extra string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// sealSnapshotContent encrypts the raw subscription body before persistence.
+// The snapshot id is part of the envelope AAD so a ciphertext cannot be moved
+// to another snapshot or tenant. Plaintext node credentials never reach the
+// source_snapshots table.
+func (s *Service) sealSnapshotContent(scope tenancy.Scope, snapshotID, content string) (string, error) {
+	plain := sanitizeDBText(content)
+	ct, nonce, keyVersion, err := s.secrets.Seal([]byte(plain), secret.SnapshotAssociatedData(scope.TenantID, snapshotID))
+	if err != nil {
+		return "", fmt.Errorf("seal snapshot content: %w", err)
+	}
+	payload := struct {
+		V int    `json:"v"`
+		N string `json:"n"`
+		C string `json:"c"`
+	}{
+		V: keyVersion,
+		N: base64.StdEncoding.EncodeToString(nonce),
+		C: base64.StdEncoding.EncodeToString(ct),
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("marshal sealed snapshot: %w", err)
+	}
+	return "sealed:v1:" + base64.StdEncoding.EncodeToString(raw), nil
+}
+
+// redactRawEntry strips credential fields from a raw subscription entry before
+// it is stored in sightings.raw_entry or ingest_errors.raw_entry and shown in
+// the UI. Non-credential fields (name, type, server, port, ...) stay readable
+// for troubleshooting; malformed JSON is replaced rather than persisted raw.
+func redactRawEntry(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return raw
+	}
+	var doc any
+	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return "[redacted raw entry]"
+	}
+	redactRawValue(doc)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return "[redacted raw entry]"
+	}
+	return string(out)
+}
+
+func redactRawValue(v any) {
+	switch typed := v.(type) {
+	case map[string]any:
+		for key, child := range typed {
+			if sensitiveRawEntryKey(key) {
+				typed[key] = "[redacted]"
+				continue
+			}
+			redactRawValue(child)
+		}
+	case []any:
+		for _, child := range typed {
+			redactRawValue(child)
+		}
+	}
+}
+
+func sensitiveRawEntryKey(key string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(key))
+	normalized = strings.ReplaceAll(normalized, "_", "-")
+	switch normalized {
+	case "password", "passwd", "uuid", "id", "private-key", "public-key",
+		"pre-shared-key", "psk", "short-id", "auth", "auth-str",
+		"obfs-password", "token", "secret", "username",
+		"authorization", "proxy-authorization", "cookie", "set-cookie",
+		"api-key", "x-api-key", "x-auth-token", "subscription-key":
+		return true
+	}
+	return false
 }
 
 // rawJSON marshals a parsed entry's original payload for sightings.raw_entry.

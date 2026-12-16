@@ -17,8 +17,8 @@ import (
 	"fmt"
 	"sort"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 // Rule is the neutral tag rule DTO.

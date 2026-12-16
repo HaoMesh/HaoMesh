@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/store"
+	"haomesh/internal/domain"
+	"haomesh/internal/store"
 )
 
 func TestDetectClientFormat(t *testing.T) {

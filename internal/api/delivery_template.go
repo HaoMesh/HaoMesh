@@ -2,9 +2,9 @@ package api
 
 import (
 	"errors"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 	"net/http"
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
 	"strconv"
 	"strings"
 	"time"

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/netguard"
-	"nodehub/internal/redact"
+	"haomesh/internal/netguard"
+	"haomesh/internal/redact"
 )
 
 // DefaultL0Timeout bounds one L0 probe, including DNS resolution and every

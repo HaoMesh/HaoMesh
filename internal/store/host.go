@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"nodehub/internal/dnsname"
+	"haomesh/internal/dnsname"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 const (

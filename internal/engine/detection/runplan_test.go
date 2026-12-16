@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"nodehub/internal/tenancy"
+	"haomesh/internal/tenancy"
 )
 
 type stubResolver struct {

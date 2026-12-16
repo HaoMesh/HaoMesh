@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"nodehub/internal/model"
-	"nodehub/internal/query"
+	"haomesh/internal/model"
+	"haomesh/internal/query"
 )
 
 const (

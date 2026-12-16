@@ -3,7 +3,7 @@ package ingest
 import (
 	"testing"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 func TestNameProcessor(t *testing.T) {

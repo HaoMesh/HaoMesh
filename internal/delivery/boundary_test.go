@@ -10,9 +10,9 @@ import (
 // composition roots may import a store adapter.
 func TestDeliveryServicesDoNotImportAdapters(t *testing.T) {
 	packages := []string{
-		"nodehub/internal/share",
-		"nodehub/internal/pool",
-		"nodehub/internal/chain",
+		"haomesh/internal/share",
+		"haomesh/internal/pool",
+		"haomesh/internal/chain",
 	}
 	args := append([]string{"list", "-f", "{{join .Imports \"\\n\"}}"}, packages...)
 	out, err := exec.Command("go", args...).CombinedOutput()
@@ -21,8 +21,8 @@ func TestDeliveryServicesDoNotImportAdapters(t *testing.T) {
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		switch strings.TrimSpace(line) {
-		case "nodehub/internal/delivery/storeadapter",
-			"nodehub/internal/credential/storeadapter":
+		case "haomesh/internal/delivery/storeadapter",
+			"haomesh/internal/credential/storeadapter":
 			t.Fatalf("delivery service imports adapter %s", line)
 		}
 	}

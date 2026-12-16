@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 
 	"github.com/google/uuid"
 )
@@ -38,7 +38,9 @@ func (r *SnapshotRepository) Create(ctx context.Context, scope TenantScope, snap
 		snap.FetchedAt = time.Now().UTC()
 	}
 	snap.TenantID = scope.TenantID
-	snap.SizeBytes = int64(len(snap.Content))
+	if snap.SizeBytes <= 0 && snap.Content != "" {
+		snap.SizeBytes = int64(len(snap.Content))
+	}
 	_, err := r.store.pool.Exec(ctx,
 		`INSERT INTO source_snapshots
 		 (id, tenant_id, source_id, fetched_at, status, http_status, etag, content_type,
@@ -46,7 +48,7 @@ func (r *SnapshotRepository) Create(ctx context.Context, scope TenantScope, snap
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 		snap.ID, snap.TenantID, snap.SourceID, snap.FetchedAt, snap.Status, nullableInt(snap.HTTPStatus),
 		nullableString(snap.ETag), nullableString(snap.ContentType), nullableString(snap.ContentHash),
-		nullableString(snap.ContentRef), snap.Content, snap.SizeBytes, snap.EntryCount, snap.ErrorCount)
+		nullableString(snap.ContentRef), nullableString(snap.Content), snap.SizeBytes, snap.EntryCount, snap.ErrorCount)
 	if err != nil {
 		return nil, err
 	}

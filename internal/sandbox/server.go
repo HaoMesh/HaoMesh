@@ -15,20 +15,20 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/engine/mihomo"
-	"nodehub/internal/netguard"
-	"nodehub/internal/redact"
+	"haomesh/internal/domain"
+	"haomesh/internal/engine/mihomo"
+	"haomesh/internal/netguard"
+	"haomesh/internal/redact"
 )
 
 // DefaultSocketPath is the Unix-domain socket path used by the compose
 // deployment. SANDBOX_SOCKET overrides it. When set, the sandbox listens only
 // on this socket and never opens a TCP port.
-const DefaultSocketPath = "/run/nodehub/probe.sock"
+const DefaultSocketPath = "/run/haomesh/probe.sock"
 
 // DefaultGuardSentinel is written by the host after it applies the external
 // egress guard. The sandbox only reads this file; it never changes nftables.
-const DefaultGuardSentinel = "/run/nodehub/egress-guard-ok"
+const DefaultGuardSentinel = "/run/haomesh/egress-guard-ok"
 
 // socketPermission is the mode required on the control-plane socket. Only the
 // sandbox/worker uid should be able to connect.
@@ -387,7 +387,7 @@ func Listen(socketPath, addr string) (net.Listener, error) {
 // ListenUnix creates a Unix-domain socket listener with mode 0600. It refuses
 // to replace a non-socket path and removes a stale socket left by a previous
 // crash. The parent directory must already exist (compose mounts
-// /run/nodehub); it is never created here so startup cannot silently change
+// /run/haomesh); it is never created here so startup cannot silently change
 // host directory ownership.
 func ListenUnix(path string) (net.Listener, error) {
 	path = strings.TrimSpace(path)

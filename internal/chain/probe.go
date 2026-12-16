@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/gateway"
-	gwruntime "nodehub/internal/gateway/runtime"
-	"nodehub/internal/model"
+	"haomesh/internal/domain"
+	"haomesh/internal/gateway"
+	gwruntime "haomesh/internal/gateway/runtime"
+	"haomesh/internal/model"
 )
 
 // Probe actively starts a short-lived Mihomo process for the chain and asks

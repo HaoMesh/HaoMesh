@@ -11,10 +11,10 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/model"
-	"nodehub/internal/protocol"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/domain"
+	"haomesh/internal/model"
+	"haomesh/internal/protocol"
+	"haomesh/internal/tenancy"
 )
 
 type regionBucket struct {

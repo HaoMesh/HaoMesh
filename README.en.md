@@ -56,7 +56,7 @@ services:
       retries: 12
 
   haomesh:
-    image: ghcr.io/haomesh/haomesh:latest
+    image: ${HAOMESH_IMAGE:-ghcr.io/haomesh/haomesh:latest}
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -72,6 +72,7 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
       TENANT_IDENTITY_KEY: ${TENANT_IDENTITY_KEY:-}
       NODE_SECRET_KEY: ${NODE_SECRET_KEY:-}
+      GATEWAY_GEODATA_DIR: /data/geodata
     volumes:
       - haomesh_data:/data
     healthcheck:
@@ -118,6 +119,10 @@ Open `http://<your-server-ip>:18080` in your browser: **create your administrato
 
 > To upgrade later: `docker compose pull && docker compose up -d`.
 
+> **Operational notes**: v1 is single-replica (login rate limits, inspection queue and gateway reconciler are in-process); pool listen ports must fall inside `GATEWAY_LISTEN_PORTS`; place `GeoIP.dat` / `GeoSite.dat` in the data volume at `/data/geodata` before using GEOIP/GEOSITE routing; configuration backup excludes nodes, credentials, pools, chains, shares and API tokens. See [deploy/README.md](deploy/README.md) (Chinese) for details.
+>
+> **One-click NAS deploy / diagnose / rollback agent**: install the GitHub Actions self-hosted runner once (outbound HTTPS only), then run `deploy-nas` from the Actions UI or let an AI agent trigger `deploy` / `diagnose` / `rollback` via the GitHub API and read the diagnostics artifact. Setup, repository variables and the agent troubleshooting loop are documented in [deploy/nas-agent/README.md](deploy/nas-agent/README.md).
+
 ---
 
 ### ✨ Highlights
@@ -152,6 +157,7 @@ git clone https://github.com/HaoMesh/HaoMesh.git && cd HaoMesh
 cp .env.example .env                 # Uncomment local DATABASE_URL & dev keys
 go run ./cmd/migrate -direction up   # Run database migrations
 go run ./cmd/api                     # Start API server (:8080)
+go run ./cmd/worker                  # Start worker (probes + embedded gateway; optional GATEWAY_ENABLED=true)
 cd web && npm install && npm run dev # Start Vite dev server (:5173)
 ```
 

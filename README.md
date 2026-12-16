@@ -56,7 +56,7 @@ services:
       retries: 12
 
   haomesh:
-    image: ghcr.io/haomesh/haomesh:latest
+    image: ${HAOMESH_IMAGE:-ghcr.io/haomesh/haomesh:latest}
     restart: unless-stopped
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -72,6 +72,7 @@ services:
       TZ: ${TZ:-Asia/Shanghai}
       TENANT_IDENTITY_KEY: ${TENANT_IDENTITY_KEY:-}
       NODE_SECRET_KEY: ${NODE_SECRET_KEY:-}
+      GATEWAY_GEODATA_DIR: /data/geodata
     volumes:
       - haomesh_data:/data
     healthcheck:
@@ -118,6 +119,11 @@ docker compose up -d
 
 > 日常升级版本只需在目录内执行：`docker compose pull && docker compose up -d`。
 
+> **运维提示**：默认单副本部署（登录限流/检查队列/网关 reconciler 为进程内状态）；池监听端口须落在 `GATEWAY_LISTEN_PORTS` 映射范围内；使用 GEOIP/GEOSITE 分流规则前在数据卷 `/data/geodata` 放入 `GeoIP.dat` / `GeoSite.dat`；配置备份不包含节点/凭据/代理池/分享/Token。完整说明见 [deploy/README.md](deploy/README.md)。
+>
+> **NAS 一键部署 / 排错 / 回滚 Agent**：把本仓库接入一次 GitHub Actions self-hosted runner（仅出站 HTTPS），之后可在 Actions 手动触发 `deploy-nas`，或让 AI Agent 通过 GitHub API 一键触发 `deploy` / `diagnose` / `rollback` 并下载诊断 artifact 自动定位问题。安装步骤、仓库 Variables 与智能体触发/排错闭环见 [deploy/nas-agent/README.md](deploy/nas-agent/README.md)。
+
+
 ---
 
 ### ✨ 核心能力
@@ -152,9 +158,9 @@ git clone https://github.com/HaoMesh/HaoMesh.git && cd HaoMesh
 cp .env.example .env                 # 取消注释本地 DATABASE_URL / DEV KEYS 配置
 go run ./cmd/migrate -direction up   # 初始化数据库结构
 go run ./cmd/api                     # 启动 API（默认 :8080）
+go run ./cmd/worker                  # 启动 worker（探测与内嵌网关；可选 GATEWAY_ENABLED=true）
 cd web && npm install && npm run dev # 启动前端（默认 :5173）
 ```
-
 </details>
 
 ---

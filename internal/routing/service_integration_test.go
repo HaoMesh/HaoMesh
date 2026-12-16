@@ -9,8 +9,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/model"
-	"nodehub/internal/store"
+	"haomesh/internal/model"
+	"haomesh/internal/store"
 )
 
 type testRuleSource struct {

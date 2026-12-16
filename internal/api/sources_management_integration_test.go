@@ -12,8 +12,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/config"
-	"nodehub/internal/store"
+	"haomesh/internal/config"
+	"haomesh/internal/store"
 )
 
 func TestSourceManagementHTTPIntegration(t *testing.T) {
@@ -69,7 +69,7 @@ func TestSourceManagementHTTPIntegration(t *testing.T) {
 	create := `{
 	  "name":"managed","kind":"subscription_url","url":"https://example.com/sub",
 	  "visibility":"private","trustClass":"T1","category":"paid_subscription",
-	  "refreshIntervalSec":1800,"scheduleEnabled":false,"userAgent":"NodeHub-test",
+	  "refreshIntervalSec":1800,"scheduleEnabled":false,"userAgent":"HaoMesh-test",
 	  "headers":{"X-Token":"abc"},"note":"primary airport",
 	  "nameFilter":"(?i)netflix","nameExclude":"剩余|到期","protocolAllow":["vmess","vless"],"protocolDeny":["ss"],
 	  "logo":"data:image/png;base64,AAAA","groupName":"main","parseUsage":false,

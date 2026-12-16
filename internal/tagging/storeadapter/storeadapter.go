@@ -4,10 +4,10 @@ package storeadapter
 import (
 	"context"
 
-	"nodehub/internal/model"
-	"nodehub/internal/store"
-	"nodehub/internal/tagging"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/store"
+	"haomesh/internal/tagging"
+	"haomesh/internal/tenancy"
 )
 
 type Adapter struct {

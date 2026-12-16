@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 func TestOrderRules(t *testing.T) {

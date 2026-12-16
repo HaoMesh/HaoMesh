@@ -3022,4 +3022,39 @@ export const zh: Record<string, string> = {
   "Refresh verification code": "点击刷新验证码",
   "Verification code is required": "请输入图形验证码",
   "Invalid or expired verification code.": "验证码错误或已过期，请重新输入。",
+  "Configure site branding, administrator credentials, two-factor login verification, and configuration backup or restore.":
+    "配置站点品牌、管理员凭据、双因素登录验证，以及配置备份与恢复。",
+  "Export configuration backup": "导出配置备份",
+  "Download a JSON file with branding, sources, hosts, tag rules, detection targets, routing and templates. Nodes, credentials, pools, chains, shares and API tokens are not included.":
+    "下载包含品牌、订阅源、Host、标签规则、检测目标、分流规则与模板的 JSON 文件；不包含节点、凭据、代理池、链式代理、分享与 API Token。",
+  "The file includes source URLs and headers, which may contain subscription secrets. Store it securely.":
+    "该文件包含订阅源 URL 与请求头，可能含有订阅密钥，请妥善保管。",
+  "Restore configuration backup": "恢复配置备份",
+  "Choose a previously exported .json file, then pick the sections to restore. Existing items with the same name are updated; items with the same identity are skipped.":
+    "选择此前导出的 .json 文件并勾选要恢复的模块；同名配置会更新，已存在但无需更新的项会跳过。",
+  "Some items could not be restored. Review the errors below.":
+    "部分项目恢复失败，请查看下方错误详情。",
+  "AS organization": "AS 组织",
+  "Country name": "国家/地区名称",
+  "Postal code": "邮政编码",
+  "Native IP": "原生 IP",
+  "Broadcast IP": "广播 IP",
+  "Hosting": "机房托管",
+  "Cloudflare colo": "Cloudflare 机房",
+  "Cloudflare country": "Cloudflare 国家/地区",
+  "Not broadcast": "非广播",
+  "Non-residential": "非住宅",
+  "No VPN": "无 VPN",
+  "Not Tor": "非 Tor",
+  "Not hosting": "非托管",
+  "No relay": "无中继",
+  "Not mobile": "非移动网络",
+  "Merges exit IP, ASN, ISP, IP type, fraud score and proxy/VPN/Tor flags across multiple providers.":
+    "合并多家数据源读取出口 IP、ASN、ISP、IP 类型、欺诈评分与代理/VPN/Tor 标记。",
+  "Resolves country, region, city, coordinates and timezone from multiple providers.":
+    "通过多家数据源解析国家/地区、省州、城市、经纬度与时区。",
+  "Compares country results across ipinfo, IP2Location, DB-IP and ipwho.is.":
+    "交叉对比 ipinfo、IP2Location、DB-IP 与 ipwho.is 的国家/地区结果。",
+  "Echoes client-visible IP, HTTP/TLS, SNI, Cloudflare colo and WARP state.":
+    "回显出口可见 IP、HTTP/TLS 版本、SNI、Cloudflare 机房与 WARP 状态。",
 }

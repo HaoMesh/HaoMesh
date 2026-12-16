@@ -7,9 +7,9 @@ import (
 	"net"
 	"strings"
 
-	"nodehub/internal/dnsname"
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/dnsname"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 // ErrInvalidInput wraps tester input validation failures.

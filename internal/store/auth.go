@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 // User and Session are neutral DTO aliases (see internal/model).
@@ -65,7 +65,7 @@ func (r *UserRepository) CreateFirst(ctx context.Context, tenantID, email, displ
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('nodehub:auth:setup'))`); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('haomesh:auth:setup'))`); err != nil {
 		return User{}, fmt.Errorf("lock setup: %w", err)
 	}
 	var exists bool

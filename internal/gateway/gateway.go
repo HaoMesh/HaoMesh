@@ -9,8 +9,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/protocol"
+	"haomesh/internal/domain"
+	"haomesh/internal/protocol"
 )
 
 // GroupSpec is one pool group in a multi-pool gateway config. The listener

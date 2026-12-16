@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"nodehub/internal/model"
+	"haomesh/internal/model"
 )
 
 const (

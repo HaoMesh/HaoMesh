@@ -11,7 +11,7 @@ import { ErrorBoundary } from "./components/error-boundary.tsx"
 import App from "./App.tsx"
 import { TooltipProvider } from "./components/ui/tooltip"
 
-const THEME_KEY = "nodehub-theme"
+const THEME_KEY = "haomesh-theme"
 const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
 
 const applyTheme = () => {

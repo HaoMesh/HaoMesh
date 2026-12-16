@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"nodehub/internal/domain"
+	"haomesh/internal/domain"
 )
 
 // ProbeNode carries the persisted canonical fields needed to render a node.

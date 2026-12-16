@@ -35,6 +35,7 @@ export interface TOTPSetupResult {
 export interface SystemBackupPayload {
   version: number
   exportedAt: string
+  kind?: string
   settings?: {
     siteName: string
     siteIcon: string
@@ -66,6 +67,8 @@ export interface RestoreSystemBackupResult {
     imported: number
     updated: number
     skipped: number
+    failed?: number
+    errors?: string[]
   }
 }
 

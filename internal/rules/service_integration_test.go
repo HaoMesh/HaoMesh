@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 func openRuleTestDB(t *testing.T) (*store.Store, *pgxpool.Pool) {

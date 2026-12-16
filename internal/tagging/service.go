@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
-	"nodehub/internal/model"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/tenancy"
 )
 
 // Repository is the persistence port for the tag catalog and node counts.

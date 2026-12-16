@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/chain"
-	"nodehub/internal/model"
-	"nodehub/internal/query"
+	"haomesh/internal/chain"
+	"haomesh/internal/model"
+	"haomesh/internal/query"
 )
 
 type createChainHopRequest struct {

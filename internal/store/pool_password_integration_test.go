@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/secret"
+	"haomesh/internal/secret"
 )
 
 func TestPoolPasswordEncryptionIntegration(t *testing.T) {

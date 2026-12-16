@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/model"
-	"nodehub/internal/pool"
-	"nodehub/internal/secret"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/model"
+	"haomesh/internal/pool"
+	"haomesh/internal/secret"
+	"haomesh/internal/tenancy"
 )
 
 // runtimeStatusResponse is the desired-state view of a pool's gateway runtime.

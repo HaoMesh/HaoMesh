@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"nodehub/internal/api"
-	"nodehub/internal/config"
-	"nodehub/internal/store"
+	"haomesh/internal/api"
+	"haomesh/internal/config"
+	"haomesh/internal/store"
 )
 
 func main() {
@@ -62,6 +62,7 @@ func main() {
 	// context, so shutdown stops claiming new items and cancels running work.
 	api.StartInspectionQueue(ctx, cfg, st, logger)
 	go cleanAuthSessions(ctx, st, logger)
+	go runDataMaintenance(ctx, cfg, st, logger)
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("api listening", "addr", cfg.HTTPAddr)
@@ -101,6 +102,51 @@ func cleanAuthSessions(ctx context.Context, st *store.Store, logger *slog.Logger
 			} else if n > 0 {
 				logger.Info("deleted expired sessions", "count", n)
 			}
+		}
+	}
+}
+
+// runDataMaintenance ensures probe_results has monthly partitions ahead of
+// time and prunes operational tables according to the retention windows. It
+// is advisory-locked and idempotent so multiple API instances are safe.
+func runDataMaintenance(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.Logger) {
+	repo := store.NewMaintenanceRepository(st)
+	runOnce := func() {
+		now := time.Now().UTC()
+		created, err := repo.EnsureProbePartitions(ctx, now, cfg.ProbePartitionMonthsAhead)
+		if err != nil {
+			logger.Warn("ensure probe partitions", "error", err)
+		} else if len(created) > 0 {
+			logger.Info("created probe partitions", "partitions", created)
+		}
+		policy := store.RetentionPolicy{
+			Now:          now,
+			DefaultDays:  cfg.DataRetentionDays,
+			SnapshotDays: cfg.SnapshotRetentionDays,
+		}
+		if policy.DefaultDays <= 0 && policy.SnapshotDays <= 0 {
+			return
+		}
+		pruned, err := repo.Prune(ctx, policy)
+		if err != nil {
+			logger.Warn("prune operational data", "error", err)
+			return
+		}
+		for table, rows := range pruned {
+			if rows > 0 {
+				logger.Info("pruned operational data", "table", table, "rows", rows)
+			}
+		}
+	}
+	runOnce()
+	ticker := time.NewTicker(cfg.MaintenanceInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runOnce()
 		}
 	}
 }

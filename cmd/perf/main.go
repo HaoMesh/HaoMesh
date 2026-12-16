@@ -25,10 +25,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/config"
-	"nodehub/internal/ingest"
-	ingeststore "nodehub/internal/ingest/storeadapter"
-	"nodehub/internal/store"
+	"haomesh/internal/config"
+	"haomesh/internal/ingest"
+	ingeststore "haomesh/internal/ingest/storeadapter"
+	"haomesh/internal/store"
 )
 
 const (
@@ -120,7 +120,7 @@ func run() (err error) {
 	tenants := store.NewTenantRepository(st)
 	if err := tenants.EnsureDefault(ctx, store.Tenant{
 		ID:     tenantID,
-		Name:   "nodehub-perf",
+		Name:   "haomesh-perf",
 		Slug:   "perf-" + tenantID,
 		Status: "active",
 	}); err != nil {
@@ -164,7 +164,7 @@ func run() (err error) {
 		sourceIDs = append(sourceIDs, src.ID)
 	}
 
-	fmt.Println("NodeHub perf benchmark")
+	fmt.Println("HaoMesh perf benchmark")
 	fmt.Printf("  db host:     %s\n", dbHost(cfg.DatabaseURL))
 	fmt.Printf("  nodes:       %d (%d snapshot chunks)\n", *nodes, len(chunks))
 	fmt.Printf("  content:     %.1f MiB\n", float64(totalContentBytes)/(1<<20))
@@ -385,7 +385,7 @@ func generateContentRange(startIndex, count int) (string, error) {
 	b.Grow(count * 100)
 	for i := 0; i < count; i++ {
 		idx := startIndex + i
-		id := uuid.NewSHA1(uuid.NameSpaceURL, []byte("nodehub-perf/"+strconv.Itoa(idx)))
+		id := uuid.NewSHA1(uuid.NameSpaceURL, []byte("haomesh-perf/"+strconv.Itoa(idx)))
 		fmt.Fprintf(&b, "vless://%s@h%d.example.com:443?security=tls&type=ws&path=%%2Fws#p%d\n", id, idx, idx)
 	}
 	content := b.String()

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"nodehub/internal/auth"
-	"nodehub/internal/model"
+	"haomesh/internal/auth"
+	"haomesh/internal/model"
 )
 
 type apiTokenResponse struct {
@@ -202,8 +202,7 @@ func requiredScopeForRequest(method, path string) string {
 		return auth.ScopeSourcesRead
 	case strings.HasPrefix(path, "/api/v1/nodes/") && (strings.HasSuffix(path, "/inspections") ||
 		strings.HasSuffix(path, "/unlock-check") ||
-		strings.HasSuffix(path, "/inspection-runs") ||
-		strings.HasSuffix(path, "/detection-results")):
+		strings.HasSuffix(path, "/inspection-runs")):
 		if isWrite {
 			return auth.ScopeDetectionWrite
 		}
@@ -221,7 +220,6 @@ func requiredScopeForRequest(method, path string) string {
 		path == "/api/v1/inspection-schedules" || strings.HasPrefix(path, "/api/v1/inspection-schedules/") ||
 		path == "/api/v1/inspection-policy" ||
 		path == "/api/v1/probes" || strings.HasPrefix(path, "/api/v1/probes/") ||
-		path == "/api/v1/detection-plans" || strings.HasPrefix(path, "/api/v1/detection-plans/") ||
 		path == "/api/v1/detection-targets" || strings.HasPrefix(path, "/api/v1/detection-targets/"):
 		if isWrite {
 			return auth.ScopeDetectionWrite

@@ -11,10 +11,10 @@ import (
 // by the composition roots.
 func TestEngineCoreDoesNotDependOnStorage(t *testing.T) {
 	packages := []string{
-		"nodehub/internal/engine/runtime",
-		"nodehub/internal/engine/mihomo",
-		"nodehub/internal/engine/detection",
-		"nodehub/internal/engine/inspection",
+		"haomesh/internal/engine/runtime",
+		"haomesh/internal/engine/mihomo",
+		"haomesh/internal/engine/detection",
+		"haomesh/internal/engine/inspection",
 	}
 	args := append([]string{"list", "-deps", "-f", "{{.ImportPath}}"}, packages...)
 	out, err := exec.Command("go", args...).CombinedOutput()
@@ -23,7 +23,7 @@ func TestEngineCoreDoesNotDependOnStorage(t *testing.T) {
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		switch strings.TrimSpace(line) {
-		case "nodehub/internal/store", "nodehub/internal/secret":
+		case "haomesh/internal/store", "haomesh/internal/secret":
 			t.Fatalf("engine core imports %s; move the adapter to the composition root", line)
 		}
 	}

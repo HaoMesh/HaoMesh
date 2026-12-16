@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"nodehub/internal/auth"
+	"haomesh/internal/auth"
 )
 
 // SystemSettings stores single-instance branding, session lifetime, and 2FA state.
@@ -115,7 +115,7 @@ func (r *SystemSettingsRepository) SetTOTP(ctx context.Context, enabled bool, pl
 		if box == nil {
 			return errors.New("secret box not configured")
 		}
-		ct, nonce, kv, err := box.Seal([]byte(plainSecret), []byte("nodehub/system/totp"))
+		ct, nonce, kv, err := box.Seal([]byte(plainSecret), []byte("haomesh/system/totp"))
 		if err != nil {
 			return err
 		}
@@ -136,23 +136,43 @@ func (r *SystemSettingsRepository) SetTOTP(ctx context.Context, enabled bool, pl
 		ON CONFLICT (id) DO UPDATE SET
 		  totp_enabled = EXCLUDED.totp_enabled,
 		  totp_secret_enc = EXCLUDED.totp_secret_enc,
+		  totp_last_step = 0,
 		  updated_at = now()`, enabled, enc)
 	return err
 }
 
+// VerifyTOTPCode verifies a 6-digit code and atomically records the matched
+// time-step. A code for a step at or before the last consumed step is rejected,
+// so a captured code cannot be replayed during its ±30s window (including
+// across multiple API instances, because the step lives in PostgreSQL).
 func (r *SystemSettingsRepository) VerifyTOTPCode(ctx context.Context, code string) (bool, error) {
 	if r == nil || r.store == nil || r.store.pool == nil {
 		return false, nil
 	}
-	settings, err := r.Get(ctx)
+	tx, err := r.store.pool.Begin(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("begin totp verify: %w", err)
 	}
-	if !settings.TOTPEnabled || settings.TOTPSecretEnc == "" {
+	defer func() { _ = tx.Rollback(ctx) }()
+	var (
+		enabled  bool
+		enc      string
+		lastStep int64
+	)
+	err = tx.QueryRow(ctx, `
+		SELECT totp_enabled, totp_secret_enc, COALESCE(totp_last_step, 0)
+		FROM system_settings WHERE id = 1 FOR UPDATE`).Scan(&enabled, &enc, &lastStep)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("load totp settings: %w", err)
+	}
+	if !enabled || enc == "" {
 		return false, nil
 	}
 	var payload totpSecretPayload
-	if err := json.Unmarshal([]byte(settings.TOTPSecretEnc), &payload); err != nil {
+	if err := json.Unmarshal([]byte(enc), &payload); err != nil {
 		return false, fmt.Errorf("decode totp payload: %w", err)
 	}
 	nonce, err := base64.StdEncoding.DecodeString(payload.N)
@@ -167,11 +187,22 @@ func (r *SystemSettingsRepository) VerifyTOTPCode(ctx context.Context, code stri
 	if box == nil {
 		return false, errors.New("secret box not configured")
 	}
-	plain, err := box.Open(ct, nonce, []byte("nodehub/system/totp"), payload.V)
+	plain, err := box.Open(ct, nonce, []byte("haomesh/system/totp"), payload.V)
 	if err != nil {
 		return false, fmt.Errorf("open totp secret: %w", err)
 	}
-	return auth.VerifyTOTP(string(plain), code), nil
+	step, ok := auth.VerifyTOTPStep(string(plain), code, time.Now())
+	if !ok || step <= lastStep {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE system_settings SET totp_last_step = $1, updated_at = now() WHERE id = 1`, step); err != nil {
+		return false, fmt.Errorf("persist totp step: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("commit totp verify: %w", err)
+	}
+	return true, nil
 }
 
 // SetLoginKeyHash stores or clears the PBKDF2-hashed admin login secret key.

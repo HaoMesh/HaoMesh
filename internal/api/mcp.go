@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"nodehub/internal/auth"
-	"nodehub/internal/model"
+	"haomesh/internal/auth"
+	"haomesh/internal/model"
 )
 
 const mcpProtocolVersion = "2025-03-26"
@@ -162,7 +162,7 @@ func (s *Server) handleMCPRequest(ctx context.Context, req jsonRPCRequest) (json
 					},
 				},
 				"serverInfo": map[string]any{
-					"name":    "nodehub",
+					"name":    "haomesh",
 					"version": version,
 				},
 			},
@@ -343,8 +343,8 @@ func requireNonEmptyID(label, value string) (string, error) {
 func (s *Server) mcpTools() []mcpToolDef {
 	return []mcpToolDef{
 		{
-			Name:          "nodehub_list_sources",
-			Description:   "List all proxy subscription and manual sources configured in NodeHub along with sync status and node counts.",
+			Name:          "haomesh_list_sources",
+			Description:   "List all proxy subscription and manual sources configured in HaoMesh along with sync status and node counts.",
 			RequiredScope: auth.ScopeSourcesRead,
 			InputSchema: map[string]any{
 				"type":       "object",
@@ -355,8 +355,8 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_create_source",
-			Description:   "Create a new subscription URL or manual/API node source in NodeHub.",
+			Name:          "haomesh_create_source",
+			Description:   "Create a new subscription URL or manual/API node source in HaoMesh.",
 			RequiredScope: auth.ScopeSourcesWrite,
 			InputSchema: map[string]any{
 				"type":     "object",
@@ -382,7 +382,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_import_source_nodes",
+			Name:          "haomesh_import_source_nodes",
 			Description:   "Import raw proxy share links (ss://, vmess://, vless://, trojan://, hy2://, Clash YAML, or base64) into a manual/api/file source.",
 			RequiredScope: auth.ScopeSourcesWrite,
 			InputSchema: map[string]any{
@@ -412,7 +412,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_refresh_source",
+			Name:          "haomesh_refresh_source",
 			Description:   "Trigger an immediate subscription fetch and ingest for a URL source.",
 			RequiredScope: auth.ScopeSourcesWrite,
 			InputSchema: map[string]any{
@@ -437,7 +437,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_delete_source",
+			Name:          "haomesh_delete_source",
 			Description:   "Permanently delete a source and prune any orphaned nodes exclusively belonging to it.",
 			RequiredScope: auth.ScopeSourcesWrite,
 			InputSchema: map[string]any{
@@ -462,8 +462,8 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_search_nodes",
-			Description:   "Search and filter proxy nodes using NodeHub query syntax (e.g. 'country:JP', 'tag:chatgpt', 'proto:anytls', 'enabled:true').",
+			Name:          "haomesh_search_nodes",
+			Description:   "Search and filter proxy nodes using HaoMesh query syntax (e.g. 'country:JP', 'tag:chatgpt', 'proto:anytls', 'enabled:true').",
 			RequiredScope: auth.ScopeNodesRead,
 			InputSchema: map[string]any{
 				"type": "object",
@@ -510,7 +510,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_tag_node",
+			Name:          "haomesh_tag_node",
 			Description:   "Add or remove manual tags on a specific proxy node.",
 			RequiredScope: auth.ScopeNodesWrite,
 			InputSchema: map[string]any{
@@ -542,7 +542,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_apply_tag_rules",
+			Name:          "haomesh_apply_tag_rules",
 			Description:   "Re-evaluate and apply automatic node classification tag rules across matching nodes.",
 			RequiredScope: auth.ScopeNodesWrite,
 			InputSchema: map[string]any{
@@ -554,7 +554,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_list_detection_targets",
+			Name:          "haomesh_list_detection_targets",
 			Description:   "List configured detection targets grouped by category (unlock, region, ip_profile, latency).",
 			RequiredScope: auth.ScopeDetectionRead,
 			InputSchema: map[string]any{
@@ -566,7 +566,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_add_detection_target",
+			Name:          "haomesh_add_detection_target",
 			Description:   "Add a site unlock or endpoint detection target (e.g. x.ai / Grok) that automatically tags reachable nodes and can drive sticky routing.",
 			RequiredScope: auth.ScopeDetectionWrite,
 			InputSchema: map[string]any{
@@ -591,7 +591,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_run_inspection_job",
+			Name:          "haomesh_run_inspection_job",
 			Description:   "Trigger an asynchronous inspection job across a query scope (e.g. 'enabled:true') or explicit nodeIds.",
 			RequiredScope: auth.ScopeDetectionWrite,
 			InputSchema: map[string]any{
@@ -613,7 +613,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_get_inspection_job",
+			Name:          "haomesh_get_inspection_job",
 			Description:   "Fetch status and per-node inspection results for a running or completed inspection job.",
 			RequiredScope: auth.ScopeDetectionRead,
 			InputSchema: map[string]any{
@@ -638,8 +638,8 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_list_route_rules",
-			Description:   "List routing rules configured in NodeHub.",
+			Name:          "haomesh_list_route_rules",
+			Description:   "List routing rules configured in HaoMesh.",
 			RequiredScope: auth.ScopeRoutingRead,
 			InputSchema: map[string]any{
 				"type":       "object",
@@ -650,7 +650,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_create_route_rule",
+			Name:          "haomesh_create_route_rule",
 			Description:   "Create a routing rule matching domains/geosite/geoip/ports and dispatching to a tag, node list, pool, chain, or direct/reject.",
 			RequiredScope: auth.ScopeRoutingWrite,
 			InputSchema: map[string]any{
@@ -677,7 +677,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_apply_route_rules",
+			Name:          "haomesh_apply_route_rules",
 			Description:   "Publish pending routing rules to all active proxy pools.",
 			RequiredScope: auth.ScopeRoutingWrite,
 			InputSchema: map[string]any{
@@ -689,7 +689,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_list_templates",
+			Name:          "haomesh_list_templates",
 			Description:   "List delivery templates and their policy group configurations.",
 			RequiredScope: auth.ScopeRoutingRead,
 			InputSchema: map[string]any{
@@ -701,7 +701,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_upsert_policy_group",
+			Name:          "haomesh_upsert_policy_group",
 			Description:   "Create or update a policy group inside a delivery template, including sticky sessions, fail-closed kill-switch, and pinned account exit.",
 			RequiredScope: auth.ScopeRoutingWrite,
 			InputSchema: map[string]any{
@@ -861,7 +861,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_diagnose_groups",
+			Name:          "haomesh_diagnose_groups",
 			Description:   "Diagnose policy groups with zero healthy exits, active Fail-Closed REJECT blocks, or risk-blocked quarantined nodes.",
 			RequiredScope: auth.ScopeRoutingRead,
 			InputSchema: map[string]any{
@@ -902,7 +902,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_share_audit",
+			Name:          "haomesh_share_audit",
 			Description:   "Inspect recent subscriber access logs and live node diff for a subscription share.",
 			RequiredScope: auth.ScopeSharesRead,
 			InputSchema: map[string]any{
@@ -942,7 +942,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 			},
 		},
 		{
-			Name:          "nodehub_routing_analytics",
+			Name:          "haomesh_routing_analytics",
 			Description:   "Fetch live policy group health, Fail-Closed REJECT status, rule coverage, and risk-blocked node metrics.",
 			RequiredScope: auth.ScopeRoutingRead,
 			InputSchema: map[string]any{

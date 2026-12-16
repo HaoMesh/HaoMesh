@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"nodehub/internal/domain"
-	"nodehub/internal/model"
-	"nodehub/internal/protocol"
+	"haomesh/internal/domain"
+	"haomesh/internal/model"
+	"haomesh/internal/protocol"
 )
 
 func TestEntryFilter(t *testing.T) {

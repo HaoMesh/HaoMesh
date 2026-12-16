@@ -5,9 +5,9 @@ package storeadapter
 import (
 	"context"
 
-	"nodehub/internal/ingest"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/ingest"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
 
 type Adapter struct{ st *store.Store }

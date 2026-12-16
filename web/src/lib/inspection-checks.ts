@@ -10,10 +10,10 @@ export const INSPECTION_CHECKS: ReadonlyArray<{
   label: string
   description: string
 }> = [
-  { id: "ip_properties", label: "IP properties", description: "Reads exit IP, ASN, organization, IP type and threat flags." },
-  { id: "geolocation", label: "Geolocation", description: "Resolves country, region, city, coordinates and timezone." },
-  { id: "multi_geo", label: "Multi-source geo", description: "Compares country results across multiple IP databases." },
-  { id: "local_network", label: "Local network", description: "Echoes client-visible IP, protocol, TLS and Cloudflare information." },
+  { id: "ip_properties", label: "IP properties", description: "Merges exit IP, ASN, ISP, IP type, fraud score and proxy/VPN/Tor flags across multiple providers." },
+  { id: "geolocation", label: "Geolocation", description: "Resolves country, region, city, coordinates and timezone from multiple providers." },
+  { id: "multi_geo", label: "Multi-source geo", description: "Compares country results across ipinfo, IP2Location, DB-IP and ipwho.is." },
+  { id: "local_network", label: "Local network", description: "Echoes client-visible IP, HTTP/TLS, SNI, Cloudflare colo and WARP state." },
   { id: "connectivity", label: "Connectivity", description: "Reaches a set of targets and records status codes and latency." },
   { id: "ai_unlock", label: "AI unlock", description: "Checks whether each AI provider is reachable and reports supported regions." },
   { id: "webrtc_leak", label: "WebRTC leak", description: "Client-side check: compares WebRTC candidate IPs with the exit IP. The server cannot detect a real leak." },

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 func decodeAPIErrorCode(t *testing.T, rec *httptest.ResponseRecorder) string {

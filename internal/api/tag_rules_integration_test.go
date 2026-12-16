@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/store"
+	"haomesh/internal/store"
 )
 
 func TestTagRuleUpdateIntegration(t *testing.T) {

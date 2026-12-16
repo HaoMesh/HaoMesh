@@ -14,9 +14,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"nodehub/internal/config"
-	"nodehub/internal/engine/inspection"
-	"nodehub/internal/store"
+	"haomesh/internal/config"
+	"haomesh/internal/engine/inspection"
+	"haomesh/internal/store"
 )
 
 type inspectionFixture struct {

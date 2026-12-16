@@ -8,15 +8,15 @@ import (
 	"sync"
 	"time"
 
-	"nodehub/internal/config"
-	"nodehub/internal/credential"
-	"nodehub/internal/domain"
-	"nodehub/internal/engine/mihomo"
-	"nodehub/internal/model"
-	"nodehub/internal/probe"
-	"nodehub/internal/sandbox"
-	"nodehub/internal/tenancy"
-	"nodehub/internal/tier"
+	"haomesh/internal/config"
+	"haomesh/internal/credential"
+	"haomesh/internal/domain"
+	"haomesh/internal/engine/mihomo"
+	"haomesh/internal/model"
+	"haomesh/internal/probe"
+	"haomesh/internal/sandbox"
+	"haomesh/internal/tenancy"
+	"haomesh/internal/tier"
 )
 
 // ProbeRunner leases due probe schedules and records L0 entry checks plus

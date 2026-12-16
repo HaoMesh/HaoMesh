@@ -2,32 +2,11 @@ package storeadapter
 
 import (
 	"context"
-	"time"
 
-	"nodehub/internal/detectionplans"
-	"nodehub/internal/store"
-	"nodehub/internal/tenancy"
+	"haomesh/internal/detectionplans"
+	"haomesh/internal/store"
+	"haomesh/internal/tenancy"
 )
-
-type PlanAdapter struct{ st *store.Store }
-
-func NewPlans(st *store.Store) *PlanAdapter { return &PlanAdapter{st: st} }
-
-func (a *PlanAdapter) List(ctx context.Context, scope tenancy.Scope) ([]store.DetectionPlan, error) {
-	return store.NewDetectionPlanRepository(a.st).List(ctx, scope)
-}
-func (a *PlanAdapter) CreatePlanRun(ctx context.Context, scope tenancy.Scope, id string) (*store.DetectionPlan, error) {
-	return store.NewDetectionPlanRepository(a.st).CreatePlanRun(ctx, scope, id)
-}
-func (a *PlanAdapter) ListNodeResults(ctx context.Context, scope tenancy.Scope, nodeID string) ([]store.NodeDetectionResult, error) {
-	return store.NewDetectionPlanRepository(a.st).ListNodeResults(ctx, scope, nodeID)
-}
-func (a *PlanAdapter) ListPlansForNode(ctx context.Context, scope tenancy.Scope, nodeID string) ([]store.NodeDetectionPlanStatus, error) {
-	return store.NewDetectionPlanRepository(a.st).ListPlansForNode(ctx, scope, nodeID)
-}
-func (a *PlanAdapter) ListDue(ctx context.Context, scope tenancy.Scope, now time.Time, limit int) ([]store.DetectionPlan, error) {
-	return store.NewDetectionPlanRepository(a.st).ListDue(ctx, scope, now, limit)
-}
 
 type TargetAdapter struct{ st *store.Store }
 
@@ -55,5 +34,4 @@ func (a *TargetAdapter) ListCustom(ctx context.Context, scope tenancy.Scope) ([]
 	return store.NewDetectionTargetRepository(a.st).ListCustom(ctx, scope)
 }
 
-var _ detectionplans.PlanStore = (*PlanAdapter)(nil)
 var _ detectionplans.TargetStore = (*TargetAdapter)(nil)
