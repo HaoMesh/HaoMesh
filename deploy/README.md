@@ -1,6 +1,6 @@
 # HaoMesh 运维说明
 
-> **一键部署/排错**：见 [nas-agent/README.md](nas-agent/README.md)。通过免费的 GitHub Actions self-hosted runner，在 NAS 本机执行 `pull + up + 健康检查 + 迁移校验`，失败自动回滚并上传脱敏诊断 artifact；智能体可通过 GitHub API 一键触发 `deploy` / `diagnose` / `rollback` 并读取诊断结果继续排错。
+> **一键部署/排错**：见 [nas-agent/README.md](nas-agent/README.md)。架构是**开发机发起、NAS 只拉镜像运行**：GitHub Actions 只做 CI 与镜像构建，开发机用 `bash scripts/haomesh-nas deploy|diagnose|rollback` 通过 SSH 在 NAS 执行 `pull + up + 健康检查 + 迁移校验`，失败自动回滚并把脱敏诊断拉回本地。NAS 不需要安装 runner，也不需要入站端口。
 
 生产部署无需克隆代码库，直接在部署目录放置 `docker-compose.yml` 与 `.env` 拉取 `ghcr.io/haomesh/haomesh:latest` 即可（内容见根目录 [README.md](../README.md)）。
 
@@ -10,7 +10,7 @@
 - `haomesh-worker`：订阅调度、探针、标签规则周期重算、内嵌网关 reconciler（`GATEWAY_ENABLED=true` 时）。
 - `haomesh-probe-sandbox`（镜像已构建，不随 compose 默认启动）：隔离探测服务；要启用 T3/T4 真实探测，需按 `cmd/probe-sandbox` 注释在具备外部出口防火墙的独立网络/主机运行，并配置 `PROBE_SANDBOX_URL` / `PROBE_SANDBOX_TOKEN`、`PROBE_L3_ENABLED=true`。默认容器部署会按设计跳过 T3/T4。
 - `cmd/gateway` 独立网关未打进默认镜像入口；默认使用 worker 内嵌 reconciler。
-- `deploy/nas-agent/nas-deploy.sh` 可脱离 Actions 在本机手动执行 `deploy` / `diagnose` / `rollback`。
+- `deploy/nas-agent/nas-deploy.sh` 由 `scripts/haomesh-nas` 通过 SSH 流式传输到 NAS 执行 `deploy` / `diagnose` / `rollback`。
 
 ## 安装与维护
 

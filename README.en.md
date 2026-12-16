@@ -121,7 +121,7 @@ Open `http://<your-server-ip>:18080` in your browser: **create your administrato
 
 > **Operational notes**: v1 is single-replica (login rate limits, inspection queue and gateway reconciler are in-process); pool listen ports must fall inside `GATEWAY_LISTEN_PORTS`; place `GeoIP.dat` / `GeoSite.dat` in the data volume at `/data/geodata` before using GEOIP/GEOSITE routing; configuration backup excludes nodes, credentials, pools, chains, shares and API tokens. See [deploy/README.md](deploy/README.md) (Chinese) for details.
 >
-> **One-click NAS deploy / diagnose / rollback agent**: install the GitHub Actions self-hosted runner once (outbound HTTPS only), then run `deploy-nas` from the Actions UI or let an AI agent trigger `deploy` / `diagnose` / `rollback` via the GitHub API and read the diagnostics artifact. Setup, repository variables and the agent troubleshooting loop are documented in [deploy/nas-agent/README.md](deploy/nas-agent/README.md).
+> **One-click NAS deploy / diagnose / rollback**: the development host is the only deploy initiator; the NAS just pulls and runs images — no GitHub runner and no inbound port required. GitHub Actions only builds and publishes images; deploy with `bash scripts/haomesh-nas deploy|diagnose|rollback`, which runs `pull → up → health → migration check` on the NAS over SSH, rolls back automatically on failure and copies redacted diagnostics back for an AI agent to read. See [deploy/nas-agent/README.md](deploy/nas-agent/README.md).
 
 ---
 

@@ -1,96 +1,91 @@
-# HaoMesh NAS Agent — 一键部署 / 排错 / 回滚
+# HaoMesh NAS 部署 Agent — 一键部署 / 排错 / 回滚
 
-`deploy-nas.yml` + `deploy/nas-agent/nas-deploy.sh` 让 **GitHub Actions 免费工作流** 在 NAS 本机执行部署；无需公网入站端口，部署/诊断产物全部走 GitHub Actions artifact 和 job summary。任何有仓库权限的智能体（或你用 `gh` / curl 调 GitHub API）都可以一键触发并读取排错结果。
+架构前提：**开发机（本机）是开发与部署发起端，NAS 只是拉取镜像运行的生产环境**。因此不要求在 NAS 上安装 GitHub Actions runner，也不要求 NAS 暴露入站端口。
 
-## 1. 一次性准备（只在 NAS 上做一次）
+- **GitHub Actions（免费额度）**：只负责 CI 与构建多架构镜像推送到 GHCR（`ci.yml`、`docker.yml`）。
+- **部署发起端（开发机 / 智能体 / 你的终端）**：通过 SSH 在 NAS 上执行 `deploy/nas-agent/nas-deploy.sh`，完成 `pull → up → 健康检查 → 迁移校验 → 失败自动回滚 → 诊断收集`。
+- **`deploy-nas.yml`**：可选。仅在你想用 GitHub Actions 记录部署运行/产物时才需要，且必须有一个能访问 NAS 的 runner（自建在局域网机器上，**不要装在 NAS**）。默认不参与日常部署。
 
-1. 确认 NAS 部署目录（包含 `docker-compose.yml` 和 `.env`），例如 `/volume1/docker/haomesh`。
-   建议使用本仓库最新 `docker-compose.yml`（支持 `HAOMESH_IMAGE` 固定标签/回滚）。
-2. 在能运行 `docker` 的 NAS 用户下安装 GitHub Actions self-hosted runner（官方 linux-x64/arm64 runner，仅主动出站 HTTPS）：
+## 1. NAS 侧前置条件（一次性）
 
-   ```bash
-   export GITHUB_TOKEN=<具有 repo/actions 权限的 PAT>   # 不要写进仓库
-   export HAOMESH_NAS_DIR=/volume1/docker/haomesh
-   bash setup-runner.sh
-   ```
+1. 部署目录，例如 `/opt/haomesh`，包含 `docker-compose.yml` 与 `.env`。
+2. 运行用户能执行 `docker`（`docker info` 正常）。
+3. 允许开发机 SSH 登录（推荐密钥登录）。NAS 无需任何入站 Web 端口暴露给公网。
 
-   脚本会从 GitHub 下载官方 runner、注册标签 `haomesh-nas`、配置目录 `~/actions-runner-haomesh`。有 systemd 的 NAS 可装为服务；群晖等无 systemd 的 NAS 用计划任务/`nohup ./run.sh &` 持久化运行（脚本会打印命令）。
-   - runner 用户必须能执行 `docker`（`docker info` 正常）；如权限不足先加入 docker 组。
-   - self-hosted runner 任务 **不消耗 GitHub 托管分钟数**；仓库公开时 GitHub-hosted 的构建/CI 也免费，私有仓库使用 2,000 分钟/月额度。
-3. 在 GitHub 仓库 `Settings → Secrets and variables → Actions → Variables` 设置：
+建议的 compose 关键行（支持固定/回滚镜像）：
 
-   | 变量 | 示例 | 说明 |
-   |---|---|---|
-   | `HAOMESH_NAS_DIR` | `/volume1/docker/haomesh` | NAS 上 compose + .env 所在目录（runner 可读可写） |
-   | `HAOMESH_COMPOSE_FILE` | `docker-compose.yml` | 可选 |
-   | `HAOMESH_ENV_FILE` | `.env` | 可选 |
-   | `HAOMESH_SERVICE` | `haomesh` | 可选，compose 中 app 服务名 |
-   | `HAOMESH_IMAGE` | `ghcr.io/haomesh/haomesh:latest` | 可选，固定镜像；默认最新 latest |
-   | `HAOMESH_AUTO_DEPLOY` | `true` | 可选；`publish-docker` 成功后自动部署 main 最新镜像。不设则仅手动 `workflow_dispatch` |
-
-> 旧版 NAS compose 若仍把 `image:` 写死为 `ghcr.io/haomesh/haomesh:latest` 也可正常工作：agent 会 `docker compose pull` 后 `up -d --no-deps --force-recreate`，并支持回滚到上一个 image ID。建议同步换成带 `${HAOMESH_IMAGE:-ghcr.io/haomesh/haomesh:latest}` 的模板以支持固定 tag。
-
-## 2. 一键操作
-
-GitHub UI：`Actions → deploy-nas → Run workflow`，选择 `action`：
-
-- `deploy`（默认）：`docker compose pull` → 强制重建 app 容器 → 等待 `/healthz` + `/readyz` → 校验 `haomesh-migrate -direction version` 等于仓库最新迁移（且非 dirty）→ 不健康/迁移不匹配时自动回滚到上一镜像并收集诊断。
-- `diagnose`：只读收集容器状态、healthz/readyz、日志、迁移版本、镜像/重启次数、geodata/磁盘信息到 artifact。
-- `rollback`：使用上次 `deploy` 保存的上一镜像 ID 回滚并等待健康。
-
-每次运行 summary 写入 job summary；诊断日志 artifact 名 `nas-diagnostics-<run_id>-<run_attempt>`（保留 14 天）。`deploy` 失败也会上传诊断并自动尝试回滚。
-
-### 智能体 / 脚本一键触发（无需界面）
-
-Agent 需要仓库权限的 token（`actions:write`，不要把 token 写入日志或仓库）：
-
-```bash
-# 触发
-curl -fsSL -X POST \
-  -H "Authorization: Bearer $GITHUB_TOKEN" \
-  -H "Accept: application/vnd.github+json" \
-  -H "X-GitHub-Api-Version: 2022-11-28" \
-  "https://api.github.com/repos/HaoMesh/HaoMesh/actions/workflows/deploy-nas.yml/dispatches" \
-  -d '{"ref":"main","inputs":{"action":"deploy"}}'
-
-# 查看最近一次运行
-curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
-  "https://api.github.com/repos/HaoMesh/HaoMesh/actions/workflows/deploy-nas.yml/runs?per_page=1"
-
-# 下载诊断 artifact（列出后按 archive_download_url 下载 zip）
-curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
-  "https://api.github.com/repos/HaoMesh/HaoMesh/actions/runs/<run_id>/artifacts"
+```yaml
+services:
+  haomesh:
+    image: ${HAOMESH_IMAGE:-ghcr.io/haomesh/haomesh:latest}
 ```
 
-如果安装了 `gh` CLI 则更短：`gh workflow run deploy-nas.yml -f action=deploy`，`gh run watch`，失败时 `gh run download <run_id> -n nas-diagnostics-<run_id>-1`。
+> 旧 compose 把 `image:` 写死也能部署：脚本会 `docker compose pull` 后强制重建，并支持按上一 image ID 回滚。
 
-**智能体排错闭环**：
+## 2. 一键部署（开发机执行）
 
-1. dispatch `action=deploy` → 轮询 workflow run 结论。
-2. 成功：核对 job summary 的 health/migration/image，结束。
-3. 失败：下载 `nas-diagnostics-*` artifact，阅读 `context.txt`（容器状态/日志/health/迁移/最后镜像引用）；按错误修复代码并提交 → 等 `publish-docker` 完成 → 再 dispatch deploy。
-4. 新版本回归且需立即恢复：dispatch `action=rollback`（或重新部署上一个 `ghcr.io/haomesh/haomesh@sha256:...`/tag）；确认 summary 中 `Rollback=succeeded`。
-5. 只需要现场信息时 dispatch `action=diagnose`，读取 artifact 的 `context.txt` + `metadata.txt`。
+```bash
+# 环境变量（或写进 shell profile / CI secret）
+export HAOMESH_NAS_HOST=192.168.5.105
+export HAOMESH_NAS_PORT=56180
+export HAOMESH_NAS_USER=zaoss
+export HAOMESH_NAS_DIR=/opt/haomesh
+export HAOMESH_SSH_KEY=~/.ssh/haomesh_nas        # 私钥路径，勿提交仓库
+export HAOMESH_REGISTRY_PROXY=http://127.0.0.1:7890  # 可选：NAS 上可达的 HTTP 代理
 
-## 3. 本次“更新不能直接应用”的常见原因
+bash scripts/haomesh-nas deploy      # 部署 + 健康检查 + 迁移校验
+bash scripts/haomesh-nas diagnose    # 只读诊断，输出到 ./haomesh-diag-<时间>
+bash scripts/haomesh-nas rollback    # 回滚到上次部署前的镜像
+```
 
-- **GHCR 没有新镜像**：`publish-docker` 只在 `main` push/tag/手动触发时发布；本地未提交/未 push 时 NAS `docker compose pull` 只能拿到旧 `latest`。本仓库修复已提交并触发构建，之后 `deploy-nas` 才可应用新版本。
-- **容器未重建**：仅 `docker compose pull` 不会替换旧容器；agent 使用 `up -d --no-deps --force-recreate`。
-- **迁移/启动失败**：入口脚本自动迁移时若失败容器会反复重启；`diagnose` 会收集 `haomesh-migrate -direction version`、日志和 health，deploy 失败会校验期望迁移号并自动回滚。
-- **旧 compose 硬编码镜像/缺 env**：建议采用新 `docker-compose.yml`（`HAOMESH_IMAGE`、`GATEWAY_GEODATA_DIR`、单实例提示）；临时仍可使用旧 compose，agent 通过本地 image ID 记录回滚。
-- **本地命令直接操作 NAS（不走 GitHub）**：
+`scripts/haomesh-nas` 会把 `deploy/nas-agent/nas-deploy.sh` 通过 SSH 流式传到 NAS 执行，并把诊断产物拉回本地；失败时退出码非 0 且打印可复制的诊断路径。
 
-  ```bash
-  cd /volume1/docker/haomesh
-  export HAOMESH_NAS_DIR=$PWD HAOMESH_EXPECTED_MIGRATION=2
-  GITHUB_TOKEN=... bash nas-deploy.sh deploy      # 或 diagnose / rollback
-  ```
+环境变量：
 
-  该方式需要已在 NAS 上 `docker login ghcr.io`（私有包时）及仓库脚本副本。
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `HAOMESH_NAS_HOST` | 必填 | NAS 地址 |
+| `HAOMESH_NAS_PORT` | `22` | SSH 端口 |
+| `HAOMESH_NAS_USER` | 必填 | SSH 用户（需能跑 docker） |
+| `HAOMESH_SSH_KEY` | — | 私钥路径；不设则用 ssh-agent/默认密钥 |
+| `HAOMESH_NAS_DIR` | `/opt/haomesh` | compose + `.env` 目录 |
+| `HAOMESH_IMAGE` | compose 默认 | 固定镜像 tag（如 `sha-ee7b3ae`） |
+| `HAOMESH_HEALTH_TIMEOUT` | `180` | 部署后健康等待秒数 |
+| `HAOMESH_ROLLBACK_TIMEOUT` | `90` | 回滚后健康等待秒数 |
+| `HAOMESH_REGISTRY_PROXY` | — | 可选 HTTP 代理，如 `http://127.0.0.1:7890`；设置后 `docker compose pull` 经该代理拉取镜像 |
 
-## 4. 安全边界
+### 镜像拉取很慢或卡在 `Pulling fs layer 0B`
 
-- runner 只需出站访问 GitHub/GHCR；不要为 runner 开公网入站端口。
-- 工作流只在 `main` push（`publish-docker` 成功且 `HAOMESH_AUTO_DEPLOY=true`）或人工 `workflow_dispatch` 时执行，不响应 PR。
-- 诊断 artifact 会做基本凭据掩码（DB URL、token/key/password 字段、Authorization），但日志可能含业务信息；artifact 仅仓库成员可见。不要上传 `.env` 或 `docker compose config` 输出。
-- `setup-runner.sh` 使用一次性 registration token 注册，不在磁盘保存 PAT；GitHub token 保存在 `~/.docker/config.json`（若 `docker login`）或 runner 凭据目录，请限制 NAS 文件权限。
+国内网络常见：GHCR 的 manifest API 秒回，但 blob 层（真正的镜像数据）被限速或阻断（`Pulling fs layer 0B` 长时间不动）。Docker CLI 会读取 `HTTPS_PROXY` 环境变量来处理 registry 流量，因此设置：
+
+```bash
+export HAOMESH_REGISTRY_PROXY=http://127.0.0.1:7890
+bash scripts/haomesh-nas deploy
+```
+
+即可经代理拉取。**不需要改 `/etc/docker/daemon.json`，也不需要重启 Docker**，NAS 上其它容器不受影响。
+
+探测可用代理：`ss -ltnp | grep -E ':(7890|1080|8080)'`，或测试 `curl -x http://127.0.0.1:7890 -sS -o /dev/null -w '%{http_code}\n' https://ghcr.io/v2/`（返回 401 即通）。
+
+## 3. 智能体一键闭环
+
+给智能体（Claude Code / Codex / 其他）的固定流程：
+
+1. 修改代码 → 提交推送 `main`。
+2. 等待 `ci` + `publish-docker` 成功（GitHub API 查询 run 状态；`publish-docker` 会产出 `sha-<短sha>` 不可变标签）。
+3. 执行 `bash scripts/haomesh-nas deploy`（可固定 `HAOMESH_IMAGE=ghcr.io/haomesh/haomesh:sha-<短sha>` 保证幂等）。
+4. 失败时读取脚本打印的诊断目录（容器状态、healthz/readyz、迁移版本、日志尾部），定位后修复并重跑步骤 1–3。
+5. 无法修复则 `bash scripts/haomesh-nas rollback`。
+
+诊断与凭据：脚本对日志做基本掩码（数据库 URL 密码、`*_KEY`、token）；诊断目录默认不写入仓库，请勿提交。
+
+## 4. 可选的 GitHub Actions 记录（非必需）
+
+`deploy-nas.yml` 保留给“想在 GitHub 上留部署记录”的场景。它要求 `runs-on: [self-hosted, haomesh-nas]` 的 runner，且该 runner **必须能访问 NAS 与 Docker**——通常放在局域网内的开发机/跳板机，而不是 NAS 本身。未配置 `HAOMESH_AUTO_DEPLOY=true` 时它不会自动运行。
+
+## 5. 常见问题
+
+- **`haomesh-migrate` 报 `TENANT_IDENTITY_KEY is required`**：镜像内密钥持久化在 `/data/.haomesh-secrets`；脚本已自动 source 该文件再执行迁移查询。
+- **拉取镜像慢**：GHCR 通常可用；如超时可在 NAS 配置 registry mirror 或提前 `docker pull` 目标 tag。
+- **端口映射**：代理池端口必须落在 `GATEWAY_LISTEN_PORTS` 映射范围内（默认 `10800-10820`）。
+- **GEOIP/GEOSITE 规则预检失败**：把 `GeoIP.dat` / `GeoSite.dat` 放进数据卷 `/data/geodata`。

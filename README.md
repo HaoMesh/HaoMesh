@@ -121,7 +121,7 @@ docker compose up -d
 
 > **运维提示**：默认单副本部署（登录限流/检查队列/网关 reconciler 为进程内状态）；池监听端口须落在 `GATEWAY_LISTEN_PORTS` 映射范围内；使用 GEOIP/GEOSITE 分流规则前在数据卷 `/data/geodata` 放入 `GeoIP.dat` / `GeoSite.dat`；配置备份不包含节点/凭据/代理池/分享/Token。完整说明见 [deploy/README.md](deploy/README.md)。
 >
-> **NAS 一键部署 / 排错 / 回滚 Agent**：把本仓库接入一次 GitHub Actions self-hosted runner（仅出站 HTTPS），之后可在 Actions 手动触发 `deploy-nas`，或让 AI Agent 通过 GitHub API 一键触发 `deploy` / `diagnose` / `rollback` 并下载诊断 artifact 自动定位问题。安装步骤、仓库 Variables 与智能体触发/排错闭环见 [deploy/nas-agent/README.md](deploy/nas-agent/README.md)。
+> **NAS 一键部署 / 排错 / 回滚**：开发机（本机）是唯一部署发起端，NAS 只负责拉取镜像运行，无需安装 GitHub Actions runner、无需入站端口。GitHub Actions 只做 CI 与镜像构建；部署用 `bash scripts/haomesh-nas deploy|diagnose|rollback` 通过 SSH 在 NAS 上执行 `pull → up → 健康检查 → 迁移校验`，失败自动回滚并把脱敏诊断拉回本地，供智能体读取排错。详见 [deploy/nas-agent/README.md](deploy/nas-agent/README.md)。
 
 
 ---

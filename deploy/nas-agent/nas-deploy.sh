@@ -136,7 +136,11 @@ health_json() {
 }
 
 migration_version() {
-  run_compose exec -T "$SERVICE" haomesh-migrate -direction version 2>&1 | tr -d '\r' | tail -n 1 || true
+  # haomesh-migrate requires the same secrets the API uses; the container
+  # persists them in /data/.haomesh-secrets when they were not supplied via env.
+  run_compose exec -T "$SERVICE" sh -lc \
+    'if [ -z "${TENANT_IDENTITY_KEY:-}" ] && [ -f /data/.haomesh-secrets ]; then set -a; . /data/.haomesh-secrets; set +a; fi; haomesh-migrate -direction version' \
+    2>&1 | tr -d '\r' | tail -n 1 || true
 }
 
 verify_migration() {
@@ -240,6 +244,23 @@ run_compose() {
   (cd "$DEPLOY_DIR" && "${DC[@]}" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@")
 }
 
+# pull_image pulls the service image. Registry blob downloads are frequently
+# throttled or blocked while manifest requests still succeed; the Docker CLI
+# honors HTTPS_PROXY for registry traffic, so a reachable local proxy is enough
+# and no daemon restart or /etc/docker/daemon.json change is required.
+pull_image() {
+  if [ -z "${HAOMESH_REGISTRY_PROXY:-}" ]; then
+    run_compose pull "$SERVICE"
+    return $?
+  fi
+  log "pulling $SERVICE through $HAOMESH_REGISTRY_PROXY"
+  HTTPS_PROXY="$HAOMESH_REGISTRY_PROXY" \
+  HTTP_PROXY="$HAOMESH_REGISTRY_PROXY" \
+  https_proxy="$HAOMESH_REGISTRY_PROXY" \
+  http_proxy="$HAOMESH_REGISTRY_PROXY" \
+    run_compose pull "$SERVICE"
+}
+
 fail_and_collect() {
   local reason=$1 message=$2
   log "ERROR: $message"
@@ -328,7 +349,7 @@ case "$ACTION" in
     fi
 
     log "pulling $SERVICE"
-    if ! run_compose pull "$SERVICE"; then
+    if ! pull_image; then
       fail_and_collect "pull-failed" "docker compose pull failed"
     fi
     log "recreating $SERVICE"

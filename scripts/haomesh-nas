@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# HaoMesh NAS deploy wrapper, run from the development host.
+#
+# Architecture: the dev host builds/publishes images via GitHub Actions, then
+# pushes deployment commands to the NAS over SSH. The NAS only pulls images;
+# it needs no GitHub runner and no inbound port.
+#
+# Usage:
+#   bash scripts/haomesh-nas deploy|diagnose|rollback [-- image-override]
+#
+# Environment:
+#   HAOMESH_NAS_HOST     NAS host/IP (required)
+#   HAOMESH_NAS_PORT     SSH port (default 22)
+#   HAOMESH_NAS_USER     SSH user that can run docker (required)
+#   HAOMESH_SSH_KEY      private key path (optional; default ssh agent/config)
+#   HAOMESH_NAS_DIR      deploy dir on NAS (default /opt/haomesh)
+#   HAOMESH_IMAGE        image ref override (e.g. ghcr.io/haomesh/haomesh:sha-abc1234)
+#   HAOMESH_EXPECTED_MIGRATION  expected schema version (default: highest local migration)
+#   HAOMESH_HEALTH_TIMEOUT / HAOMESH_ROLLBACK_TIMEOUT
+#   HAOMESH_REGISTRY_PROXY      optional HTTP proxy on the NAS for GHCR fallback
+set -uo pipefail
+
+ACTION=${1:-deploy}
+case "$ACTION" in
+  deploy|diagnose|rollback) ;;
+  *) echo "usage: $0 deploy|diagnose|rollback" >&2; exit 2 ;;
+esac
+
+REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+AGENT="$REPO_ROOT/deploy/nas-agent/nas-deploy.sh"
+[ -f "$AGENT" ] || { echo "missing $AGENT" >&2; exit 1; }
+
+NAS_HOST=${HAOMESH_NAS_HOST:?HAOMESH_NAS_HOST is required}
+NAS_PORT=${HAOMESH_NAS_PORT:-22}
+NAS_USER=${HAOMESH_NAS_USER:?HAOMESH_NAS_USER is required}
+NAS_DIR=${HAOMESH_NAS_DIR:-/opt/haomesh}
+
+SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=20)
+if [ -n "${HAOMESH_SSH_KEY:-}" ]; then
+  SSH_OPTS+=(-o IdentitiesOnly=yes -i "$HAOMESH_SSH_KEY")
+fi
+
+if [ -z "${HAOMESH_EXPECTED_MIGRATION:-}" ]; then
+  latest=$(ls "$REPO_ROOT"/migrations/*.up.sql 2>/dev/null | sed -E 's#.*/([0-9]+)_.*#\1#' | sort -n | tail -n 1)
+  [ -n "$latest" ] && HAOMESH_EXPECTED_MIGRATION=$((10#$latest))
+fi
+
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+LOCAL_DIAG="$REPO_ROOT/.haomesh-diag/$STAMP-$ACTION"
+mkdir -p "$LOCAL_DIAG"
+
+REMOTE_ENV=$(printf '%s\n' \
+  "export HAOMESH_NAS_DIR=$(printf '%q' "$NAS_DIR")" \
+  "export HAOMESH_EXPECTED_MIGRATION=$(printf '%q' "${HAOMESH_EXPECTED_MIGRATION:-}")" \
+  "export HAOMESH_DIAG_OUT=$(printf '%q' "$NAS_DIR/.haomesh-diagnostics/$STAMP-$ACTION")")
+if [ -n "${HAOMESH_IMAGE:-}" ]; then
+  REMOTE_ENV+=$'\n'"export HAOMESH_IMAGE=$(printf '%q' "$HAOMESH_IMAGE")"
+fi
+if [ -n "${HAOMESH_HEALTH_TIMEOUT:-}" ]; then
+  REMOTE_ENV+=$'\n'"export HAOMESH_HEALTH_TIMEOUT=$(printf '%q' "$HAOMESH_HEALTH_TIMEOUT")"
+fi
+if [ -n "${HAOMESH_ROLLBACK_TIMEOUT:-}" ]; then
+  REMOTE_ENV+=$'\n'"export HAOMESH_ROLLBACK_TIMEOUT=$(printf '%q' "$HAOMESH_ROLLBACK_TIMEOUT")"
+fi
+if [ -n "${HAOMESH_REGISTRY_PROXY:-}" ]; then
+  REMOTE_ENV+=$'\n'"export HAOMESH_REGISTRY_PROXY=$(printf '%q' "$HAOMESH_REGISTRY_PROXY")"
+fi
+
+echo "[haomesh] $ACTION on ${NAS_USER}@${NAS_HOST}:${NAS_PORT} dir=$NAS_DIR"
+{ printf '%s\n' "$REMOTE_ENV"; cat "$AGENT"; } | \
+  ssh "${SSH_OPTS[@]}" -p "$NAS_PORT" "${NAS_USER}@${NAS_HOST}" "bash -s -- $ACTION"
+status=$?
+
+# Pull diagnostics back so the agent can read them locally.
+scp -q "${SSH_OPTS[@]}" -P "$NAS_PORT" -r \
+  "${NAS_USER}@${NAS_HOST}:$NAS_DIR/.haomesh-diagnostics/$STAMP-$ACTION/." "$LOCAL_DIAG/" 2>/dev/null || true
+echo "[haomesh] exit=$status diagnostics=$LOCAL_DIAG"
+exit "$status"
