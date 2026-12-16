@@ -30,10 +30,10 @@ var (
 	ErrUnknownKeyVersion = errors.New("secret: unknown key version")
 )
 
-// derivationLabel is part of the on-disk encryption domain, not branding: it
-// feeds HKDF key derivation, so changing it makes every stored envelope
-// undecryptable. It must stay "nodehub/node-secret" for existing databases.
-const derivationLabel = "nodehub/node-secret"
+// derivationLabel is part of the on-disk encryption domain: it feeds HKDF key
+// derivation, so every stored envelope is bound to it. Renaming it requires
+// re-sealing existing ciphertext (see the rekey step in migrations/README.md).
+const derivationLabel = "haomesh/node-secret"
 
 // Box encrypts and decrypts credential envelopes. It is safe for concurrent
 // use.
@@ -46,6 +46,28 @@ type Box struct {
 // New builds a Box with key version 1.
 func New(keyMaterial []byte) (*Box, error) {
 	return NewWithKeyVersion(keyMaterial, 1)
+}
+
+// NewLabeled builds a Box with an explicit derivation label. It exists only for
+// the one-shot rekey migration that must open envelopes sealed under the
+// pre-rename label; production code always uses New.
+func NewLabeled(keyMaterial []byte, label string, version int) (*Box, error) {
+	if len(keyMaterial) == 0 {
+		return nil, fmt.Errorf("secret: key material is required")
+	}
+	if version <= 0 {
+		return nil, fmt.Errorf("secret: key version must be positive")
+	}
+	return &Box{
+		primaryVersion: version,
+		keys:           map[int][]byte{version: deriveKeyLabeled(keyMaterial, label, version)},
+	}, nil
+}
+
+func deriveKeyLabeled(material []byte, label string, version int) []byte {
+	h := hmac.New(sha256.New, material)
+	_, _ = fmt.Fprintf(h, "%s/v%d", label, version)
+	return h.Sum(nil)
 }
 
 // NewWithKeyVersion builds a Box whose Seal output uses version. Use
@@ -169,9 +191,7 @@ func CredentialAssociatedData(tenantID, fingerprint string) []byte {
 // ciphertext cannot be moved to another tenant or version even by someone who
 // can write config_versions. It deliberately contains no credential values.
 func ConfigVersionAssociatedData(tenantID, versionID string) []byte {
-	// AAD labels are immutable for the same reason: they bind existing
-	// ciphertext and cannot follow a product rename.
-	return []byte("nodehub/config-version/v1\x00tenant=" + tenantID + "\x00version=" + versionID)
+	return []byte("haomesh/config-version/v1\x00tenant=" + tenantID + "\x00version=" + versionID)
 }
 
 // PoolPasswordAssociatedData binds a sealed pool inbound password envelope to
@@ -179,14 +199,14 @@ func ConfigVersionAssociatedData(tenantID, versionID string) []byte {
 // ciphertext cannot be moved to another pool or tenant even by someone who can
 // write the pools table.
 func PoolPasswordAssociatedData(tenantID, poolID string) []byte {
-	return []byte("nodehub/pool-password/v1\x00tenant=" + tenantID + "\x00pool=" + poolID)
+	return []byte("haomesh/pool-password/v1\x00tenant=" + tenantID + "\x00pool=" + poolID)
 }
 
 // SnapshotAssociatedData binds a sealed source_snapshots envelope to one
 // tenant and snapshot id. Raw subscription payloads contain node credentials,
 // so at-rest storage is encrypted instead of plaintext text.
 func SnapshotAssociatedData(tenantID, snapshotID string) []byte {
-	return []byte("nodehub/snapshot/v1\x00tenant=" + tenantID + "\x00snapshot=" + snapshotID)
+	return []byte("haomesh/snapshot/v1\x00tenant=" + tenantID + "\x00snapshot=" + snapshotID)
 }
 
 // deriveKey turns arbitrarily shaped configured material into a 32-byte key

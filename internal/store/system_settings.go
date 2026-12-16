@@ -13,10 +13,10 @@ import (
 	"haomesh/internal/auth"
 )
 
-// totpAssociatedData binds the encrypted TOTP secret. Like the other crypto
-// domain labels it is immutable across the product rename: existing rows were
-// sealed with this exact value.
-const totpAssociatedData = "nodehub/system/totp"
+// totpAssociatedData binds the encrypted TOTP secret to this domain. Renaming
+// it requires re-sealing the stored secret (see `haomesh-migrate -direction
+// rekey`); otherwise TOTP verification fails to decrypt.
+const totpAssociatedData = "haomesh/system/totp"
 
 // SystemSettings stores single-instance branding, session lifetime, and 2FA state.
 type SystemSettings struct {

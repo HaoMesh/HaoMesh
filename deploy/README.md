@@ -52,8 +52,19 @@ volumes:
 - `publish-docker` 成功只代表 GHCR 有了新镜像；NAS 需重新 `pull` 并重建容器。`nas-deploy.sh` 使用 `docker compose pull` + `up -d --no-deps --force-recreate`，并校验 `/healthz`、`/readyz` 与最新迁移版本。
 - `docker-compose.yml` 支持 `${HAOMESH_IMAGE:-ghcr.io/haomesh/haomesh:latest}`；可固定到 `sha-<短sha>` 或版本 tag，回滚时 agent 会把上一镜像重新打 tag 并重建，不触碰 PostgreSQL 容器与数据卷。
 
-## 正式更名 HaoMesh 的兼容性说明
+## 正式更名 HaoMesh
 
-- 二进制/镜像名、Go module、MCP server 名与工具前缀（`haomesh_*`）、Prometheus 指标（`haomesh_*`）、响应头 `X-HaoMesh-Client`/`X-HaoMesh-Signature`、User-Agent、会话 Cookie `haomesh_session`、前端本地存储键（`haomesh-*`）均已切换到 HaoMesh；旧会话会被登出，主题/语言/列偏好恢复默认。
-- 旧的 `nodehub_*` 指标、`nodehub_*` MCP 工具名、`nodehub_session` Cookie、`X-NodeHub-*` 响应头不再保留别名；如有外部监控/集成请同步更新。
-- 数据库表名/环境变量 `TENANT_IDENTITY_KEY`/`NODE_SECRET_KEY`/`DATABASE_URL` 不变；已配置的密钥与数据可原位升级。
+仓库内已无 `nodehub` 残留：Go module、二进制/镜像名、MCP server 与工具前缀（`haomesh_*`）、Prometheus 指标（`haomesh_*`）、响应头 `X-HaoMesh-Client`/`X-HaoMesh-Signature`、User-Agent、会话 Cookie `haomesh_session`、前端本地存储键（`haomesh-*`）、数据库名与角色全部为 HaoMesh。
+
+不保留任何 `nodehub_*` 别名。升级时需要处理两件事：
+
+1. **重新登录**：旧 Cookie 与会话失效，主题/语言/列偏好恢复默认（本地存储键已改名）。
+2. **加密域迁移**：改名同时把信封加密的派生标签与 AAD 从 `nodehub/*` 换到 `haomesh/*`。用旧标签封存的密文（节点凭据、配置版本、池密码、订阅快照、TOTP 密钥）必须先重加密：
+
+   ```bash
+   docker compose exec -T haomesh haomesh-migrate -direction rekey
+   ```
+
+   输出形如 `rekey: node_secrets=120 ... already_current=0 undecryptable=0`。`undecryptable>0` 时命令以退出码 2 结束并列出对象 ID；这些行是用更早的密钥封存的，需要在 UI 中重新导入订阅或重新设置 TOTP。
+
+   **不执行 rekey 的后果**：所有节点凭据无法解密，节点检查会以 `node_credentials_unavailable: no usable nodes in scope` 失败，节点详情页显示不出 IP/ASN/地理位置。
