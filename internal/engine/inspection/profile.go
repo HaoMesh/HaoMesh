@@ -603,6 +603,13 @@ func mergeIPProfiles(profiles []ipProviderProfile) mergedIPProfile {
 			m.IPType = "datacenter"
 		case m.Hosting != nil && *m.Hosting:
 			m.IPType = "datacenter"
+		case m.IsDatacenter != nil && !*m.IsDatacenter:
+			m.IPType = "residential"
+		case m.Hosting != nil && !*m.Hosting:
+			// A provider that explicitly reports "not hosting" is describing a
+			// consumer/residential address; without this the panel shows no IP
+			// type even though the provider answered the question.
+			m.IPType = "residential"
 		}
 	}
 	if m.Proxy == nil {

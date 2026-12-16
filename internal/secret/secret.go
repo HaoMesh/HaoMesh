@@ -30,7 +30,10 @@ var (
 	ErrUnknownKeyVersion = errors.New("secret: unknown key version")
 )
 
-const derivationLabel = "haomesh/node-secret"
+// derivationLabel is part of the on-disk encryption domain, not branding: it
+// feeds HKDF key derivation, so changing it makes every stored envelope
+// undecryptable. It must stay "nodehub/node-secret" for existing databases.
+const derivationLabel = "nodehub/node-secret"
 
 // Box encrypts and decrypts credential envelopes. It is safe for concurrent
 // use.
@@ -166,7 +169,9 @@ func CredentialAssociatedData(tenantID, fingerprint string) []byte {
 // ciphertext cannot be moved to another tenant or version even by someone who
 // can write config_versions. It deliberately contains no credential values.
 func ConfigVersionAssociatedData(tenantID, versionID string) []byte {
-	return []byte("haomesh/config-version/v1\x00tenant=" + tenantID + "\x00version=" + versionID)
+	// AAD labels are immutable for the same reason: they bind existing
+	// ciphertext and cannot follow a product rename.
+	return []byte("nodehub/config-version/v1\x00tenant=" + tenantID + "\x00version=" + versionID)
 }
 
 // PoolPasswordAssociatedData binds a sealed pool inbound password envelope to
@@ -174,14 +179,14 @@ func ConfigVersionAssociatedData(tenantID, versionID string) []byte {
 // ciphertext cannot be moved to another pool or tenant even by someone who can
 // write the pools table.
 func PoolPasswordAssociatedData(tenantID, poolID string) []byte {
-	return []byte("haomesh/pool-password/v1\x00tenant=" + tenantID + "\x00pool=" + poolID)
+	return []byte("nodehub/pool-password/v1\x00tenant=" + tenantID + "\x00pool=" + poolID)
 }
 
 // SnapshotAssociatedData binds a sealed source_snapshots envelope to one
 // tenant and snapshot id. Raw subscription payloads contain node credentials,
 // so at-rest storage is encrypted instead of plaintext text.
 func SnapshotAssociatedData(tenantID, snapshotID string) []byte {
-	return []byte("haomesh/snapshot/v1\x00tenant=" + tenantID + "\x00snapshot=" + snapshotID)
+	return []byte("nodehub/snapshot/v1\x00tenant=" + tenantID + "\x00snapshot=" + snapshotID)
 }
 
 // deriveKey turns arbitrarily shaped configured material into a 32-byte key

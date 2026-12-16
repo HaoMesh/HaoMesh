@@ -13,6 +13,11 @@ import (
 	"haomesh/internal/auth"
 )
 
+// totpAssociatedData binds the encrypted TOTP secret. Like the other crypto
+// domain labels it is immutable across the product rename: existing rows were
+// sealed with this exact value.
+const totpAssociatedData = "nodehub/system/totp"
+
 // SystemSettings stores single-instance branding, session lifetime, and 2FA state.
 type SystemSettings struct {
 	SiteName        string    `json:"siteName"`
@@ -115,7 +120,7 @@ func (r *SystemSettingsRepository) SetTOTP(ctx context.Context, enabled bool, pl
 		if box == nil {
 			return errors.New("secret box not configured")
 		}
-		ct, nonce, kv, err := box.Seal([]byte(plainSecret), []byte("haomesh/system/totp"))
+		ct, nonce, kv, err := box.Seal([]byte(plainSecret), []byte(totpAssociatedData))
 		if err != nil {
 			return err
 		}
@@ -187,7 +192,7 @@ func (r *SystemSettingsRepository) VerifyTOTPCode(ctx context.Context, code stri
 	if box == nil {
 		return false, errors.New("secret box not configured")
 	}
-	plain, err := box.Open(ct, nonce, []byte("haomesh/system/totp"), payload.V)
+	plain, err := box.Open(ct, nonce, []byte(totpAssociatedData), payload.V)
 	if err != nil {
 		return false, fmt.Errorf("open totp secret: %w", err)
 	}

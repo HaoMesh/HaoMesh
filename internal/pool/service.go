@@ -8,10 +8,10 @@
 //
 //	username = "pool-" + first 8 hex characters of the pool UUID
 //	password = base64url(HMAC-SHA256(poolCredentialKey,
-//	           "haomesh/pool-credential/v1\x00tenant=<tenant>\x00pool=<pool>"))
+//	           "nodehub/pool-credential/v1\x00tenant=<tenant>\x00pool=<pool>"))
 //
 // where poolCredentialKey is itself HMAC-SHA256(NODE_SECRET_KEY,
-// "haomesh/pool-credential-key/v1"). The password is 43 base64url characters,
+// "nodehub/pool-credential-key/v1"). The password is 43 base64url characters,
 // well above Mihomo's minimum, and is safe for the "user:pass" YAML scalar.
 // Neither value is ever logged.
 //
@@ -56,8 +56,12 @@ var ErrRouteTargetEmpty = errors.New("pool: route target has no renderable nodes
 var ErrNotConfigured = errors.New("pool: node secret key is not configured")
 
 const (
-	credentialLabel    = "haomesh/pool-credential/v1"
-	credentialKeyLabel = "haomesh/pool-credential-key/v1"
+	// These labels are part of the stored ciphertext domain (they derive the
+	// pool password key and bind the AAD), so they keep their original values
+	// across the product rename. Changing them makes stored pool passwords
+	// undecryptable.
+	credentialLabel    = "nodehub/pool-credential/v1"
+	credentialKeyLabel = "nodehub/pool-credential-key/v1"
 	credentialUserPref = "pool-"
 )
 
