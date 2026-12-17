@@ -93,7 +93,7 @@ func (s *Server) seedRouteRules(ctx context.Context, scope tenancy.Scope) {
 		setID = created.ID
 	}
 
-	for _, in := range builtinMetaRulesDat() {
+	for _, in := range builtinCategoryRules() {
 		in.RuleSetID = setID
 		if _, err := s.routing.Create(ctx, scope, in); err != nil {
 			s.logger.Warn("bootstrap route rule",

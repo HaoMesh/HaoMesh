@@ -222,6 +222,18 @@ func BuiltinPolicyGroups() []PolicyGroupSpec {
 			FallbackTarget: "DIRECT",
 		},
 		{
+			ID: "shopping", Name: "海外购物", Category: "custom", Type: PolicyGroupTypeSelect,
+			NodeMode:       PolicyNodeModeGroups,
+			GroupRefs:      []string{"US", "JP", "HK", "SG", "PROXY"},
+			FallbackTarget: "PROXY",
+		},
+		{
+			ID: "news", Name: "国际资讯", Category: "custom", Type: PolicyGroupTypeSelect,
+			NodeMode:       PolicyNodeModeGroups,
+			GroupRefs:      []string{"PROXY", "AUTO", "US", "HK", "JP"},
+			FallbackTarget: "PROXY",
+		},
+		{
 			ID: "direct", Name: "国内直连", Category: "direct", Type: PolicyGroupTypeSelect,
 			NodeMode:       PolicyNodeModeGroups,
 			GroupRefs:      []string{"DIRECT", "PROXY"},
