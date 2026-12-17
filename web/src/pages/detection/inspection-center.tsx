@@ -74,6 +74,7 @@ import {
 import { formatDateTime } from "@/lib/format"
 import { t } from "@/lib/i18n"
 import { useInspectionEvents } from "@/lib/use-inspection-events"
+import { useProgressiveCount } from "@/lib/use-progressive-count"
 import { buildHash } from "@/lib/use-url-state"
 import { cn } from "@/lib/utils"
 import { JobCreateDialog, ScheduleDialog } from "./inspection-dialogs"
@@ -893,6 +894,7 @@ export function InspectionCenter({
         job.id.toLocaleLowerCase().includes(needle),
     )
   }, [jobs, logQuery])
+  const visibleJobCount = useProgressiveCount(visibleJobs.length)
   const [detail, setDetail] = useState<InspectionJobDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [itemsLoadingMore, setItemsLoadingMore] = useState(false)
@@ -1266,6 +1268,9 @@ export function InspectionCenter({
   // Render and act only on a detail that belongs to the batch selected in the
   // URL, even during the render before the effect above runs.
   const selectedDetail = detail && detail.id === jobId ? detail : null
+  // A page of results is 100 rows across ten columns; painting the first screen
+  // and appending the rest keeps the batch switch responsive.
+  const visibleItemCount = useProgressiveCount(selectedDetail?.items.length ?? 0)
   const selectedDetailError =
     detailError && detailError.jobId === jobId ? detailError.message : null
   // The strip always reflects the unfiltered active snapshot, never the
@@ -2039,7 +2044,7 @@ export function InspectionCenter({
                   aria-label={t("Batches")}
                   className="divide-y divide-border/60 border-y border-border/70"
                 >
-                  {visibleJobs.map((job) => {
+                  {visibleJobs.slice(0, visibleJobCount).map((job) => {
                     const selected = job.id === jobId
                     const canDelete = !isActiveJob(job)
                     return (
@@ -2308,7 +2313,7 @@ export function InspectionCenter({
                         </tr>
                       </thead>
                       <tbody>
-                        {selectedDetail.items.map((item) => (
+                        {selectedDetail.items.slice(0, visibleItemCount).map((item) => (
                           <tr
                             key={item.id}
                             className="nh-table-row border-b border-hairline align-top last:border-0 t-color"
