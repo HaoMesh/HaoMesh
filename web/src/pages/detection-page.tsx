@@ -1,11 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
-import {
-  ClipboardCheck,
-  FileText,
-  RefreshCw,
-  SlidersHorizontal,
-  Tags,
-} from "lucide-react"
+import { ClipboardCheck, RefreshCw, Tags } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { PageHeader } from "@/components/ui/page-header"
@@ -16,7 +10,12 @@ import {
   listInspectionSchedules,
 } from "@/lib/api"
 import { useI18n } from "@/lib/i18n"
-import { choiceParam, textParam, useUrlState } from "@/lib/use-url-state"
+import {
+  buildHash,
+  choiceParam,
+  textParam,
+  useUrlState,
+} from "@/lib/use-url-state"
 import { cn } from "@/lib/utils"
 
 const InspectionCenter = lazy(() =>
@@ -44,7 +43,7 @@ function DetectionTabFallback() {
   )
 }
 
-const DETECTION_TABS = ["tasks", "tags", "logs", "targets"] as const
+const DETECTION_TABS = ["tasks", "tags"] as const
 type DetectionTab = (typeof DETECTION_TABS)[number]
 
 interface DetectionOverviewStats {
@@ -55,6 +54,7 @@ interface DetectionOverviewStats {
   totalTargets: number
 }
 
+/** Detection management: schedules, ad-hoc runs and classification tags. */
 export function DetectionPage() {
   const { t } = useI18n()
   const [urlState, setUrlState] = useUrlState("detection", {
@@ -136,7 +136,6 @@ export function DetectionPage() {
     label: string
     icon: typeof ClipboardCheck
     count?: number
-    highlight?: boolean
   }> = [
     {
       id: "tasks",
@@ -149,27 +148,14 @@ export function DetectionPage() {
       label: "Classification & tags",
       icon: Tags,
     },
-    {
-      id: "logs",
-      label: "Detection logs",
-      icon: FileText,
-      count: stats.activeJobs > 0 ? stats.activeJobs : stats.totalJobs || undefined,
-      highlight: stats.activeJobs > 0,
-    },
-    {
-      id: "targets",
-      label: "Detection targets",
-      icon: SlidersHorizontal,
-      count: stats.totalTargets > 0 ? stats.totalTargets : undefined,
-    },
   ]
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t("Detection")}
+        title={t("Management")}
         description={t(
-          "Run one-click speed, IP, and unlock checks, schedule auto-detection policies, and review execution logs.",
+          "Schedule auto-detection policies and manage the classification tags applied to nodes.",
         )}
         actions={
           <Button
@@ -279,11 +265,9 @@ export function DetectionPage() {
                   <span
                     className={cn(
                       "rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none tabular-nums",
-                      tab.highlight
-                        ? "badge-info"
-                        : active
-                          ? "bg-primary/10 text-primary"
-                          : "bg-muted text-muted-foreground",
+                      active
+                        ? "bg-primary/10 text-primary"
+                        : "bg-muted text-muted-foreground",
                     )}
                   >
                     {tab.count}
@@ -313,28 +297,64 @@ export function DetectionPage() {
               jobId={urlState.job}
               active
               onSelectJob={(job) => setUrlState({ job })}
-              onOpenLogs={(job) => setUrlState({ dtab: "logs", job })}
+              onOpenLogs={(job) => {
+                window.location.hash = buildHash("detection-logs", { job })
+              }}
               initialCreateOpen={urlState.new === "1"}
               initialScope={urlState.draftQ}
               onMutated={() => void loadSummary()}
             />
-          ) : urlState.dtab === "logs" ? (
-            <InspectionCenter
-              section="logs"
-              jobId={urlState.job}
-              active
-              onSelectJob={(job) => setUrlState({ job })}
-              initialCreateOpen={urlState.new === "1"}
-              initialScope={urlState.draftQ}
-              onMutated={() => void loadSummary()}
-            />
-          ) : urlState.dtab === "tags" ? (
-            <TagRulesPage embedded />
           ) : (
-            <DetectionTargetsPanel />
+            <TagRulesPage embedded />
           )}
         </Suspense>
       </div>
+    </div>
+  )
+}
+
+/** Detection logs: every batch, its per-node results and retry actions. */
+export function DetectionLogsPage() {
+  const { t } = useI18n()
+  const [urlState, setUrlState] = useUrlState("detection-logs", {
+    job: textParam(),
+  })
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={t("Detection logs")}
+        description={t(
+          "Every detection run is logged here with per-node status, error details, and retry actions.",
+        )}
+      />
+      <Suspense fallback={<DetectionTabFallback />}>
+        <InspectionCenter
+          section="logs"
+          jobId={urlState.job}
+          active
+          onSelectJob={(job) => setUrlState({ job })}
+        />
+      </Suspense>
+    </div>
+  )
+}
+
+/** Detection targets: the endpoints each check category resolves against. */
+export function DetectionTargetsPage() {
+  const { t } = useI18n()
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={t("Detection targets")}
+        description={t(
+          "Manage the unlock, region, IP profile and latency endpoints that detection checks resolve against.",
+        )}
+      />
+      <Suspense fallback={<DetectionTabFallback />}>
+        <DetectionTargetsPanel />
+      </Suspense>
     </div>
   )
 }

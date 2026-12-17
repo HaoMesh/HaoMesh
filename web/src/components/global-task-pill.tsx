@@ -108,7 +108,7 @@ export function GlobalTaskPill() {
   const { activeJob, activeCount, scheduleCount } = snapshot
   // The batch list and its detail live in the detection log tab.
   const href = activeJob
-    ? buildHash("detection", { dtab: "logs", job: activeJob.id })
+    ? buildHash("detection-logs", { job: activeJob.id })
     : "#detection?dtab=tasks"
 
   if (activeJob) {

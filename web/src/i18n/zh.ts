@@ -2061,6 +2061,12 @@ export const zh: Record<string, string> = {
   // Shared routing rules banner
 
   // Detection Center overhaul (Tasks / Logs / Targets)
+  Management: "管理",
+  Logs: "日志",
+  "Schedule auto-detection policies and manage the classification tags applied to nodes.":
+    "配置自动定时检测策略，管理应用到节点的分类标签。",
+  "Manage the unlock, region, IP profile and latency endpoints that detection checks resolve against.":
+    "管理解锁、地区、IP 画像与延迟检测所使用的目标端点。",
   "Detection tasks": "检测任务",
   "Detection logs": "检测日志",
   "Search batches…": "搜索检测批次…",

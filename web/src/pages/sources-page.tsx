@@ -698,7 +698,7 @@ export function SourcesPage() {
                 </a>
               </Button>
               <Button variant="outline" size="sm" asChild>
-                <a href={buildHash("detection", { dtab: "nodes", new: "1", draftQ: "srccat:public_free OR srccat:wild" })}>
+                <a href={buildHash("detection", { dtab: "tasks", new: "1", draftQ: "srccat:public_free OR srccat:wild" })}>
                   <Radar className="size-4" />
                   {t("Inspect free nodes")}
                 </a>

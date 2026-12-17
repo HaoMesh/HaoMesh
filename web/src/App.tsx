@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Database,
   FileCode2,
+  FileText,
   GitBranch,
   Globe2,
   KeyRound,
@@ -16,6 +17,7 @@ import {
   Search,
   Settings,
   Share2,
+  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react"
 
@@ -52,6 +54,12 @@ const loadChainsPage = () =>
   import("@/pages/chains-page").then((m) => ({ default: m.ChainsPage }))
 const loadDetectionPage = () =>
   import("@/pages/detection-page").then((m) => ({ default: m.DetectionPage }))
+const loadDetectionLogsPage = () =>
+  import("@/pages/detection-page").then((m) => ({ default: m.DetectionLogsPage }))
+const loadDetectionTargetsPage = () =>
+  import("@/pages/detection-page").then((m) => ({
+    default: m.DetectionTargetsPage,
+  }))
 const loadHostsPage = () =>
   import("@/pages/hosts-page").then((m) => ({ default: m.HostsPage }))
 const loadNodesPage = () =>
@@ -75,6 +83,8 @@ const loadSettingsPage = () =>
 
 const ChainsPage = memo(lazy(loadChainsPage))
 const DetectionPage = memo(lazy(loadDetectionPage))
+const DetectionLogsPage = memo(lazy(loadDetectionLogsPage))
+const DetectionTargetsPage = memo(lazy(loadDetectionTargetsPage))
 const HostsPage = memo(lazy(loadHostsPage))
 const NodesPage = memo(lazy(loadNodesPage))
 const OverviewPage = memo(lazy(loadOverviewPage))
@@ -107,6 +117,8 @@ type View =
   | "nodes"
   | "chains"
   | "detection"
+  | "detection-logs"
+  | "detection-targets"
   | "templates"
   | "shares"
   | "pools"
@@ -166,8 +178,18 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         view: "detection",
-        label: "Detection",
+        label: "Management",
         icon: ScanSearch,
+      },
+      {
+        view: "detection-logs",
+        label: "Logs",
+        icon: FileText,
+      },
+      {
+        view: "detection-targets",
+        label: "Targets",
+        icon: SlidersHorizontal,
       },
     ],
   },
@@ -237,6 +259,8 @@ const PAGE_LOADERS: Record<View, () => Promise<unknown>> = {
   nodes: loadNodesPage,
   chains: loadChainsPage,
   detection: loadDetectionPage,
+  "detection-logs": loadDetectionLogsPage,
+  "detection-targets": loadDetectionTargetsPage,
   templates: loadTemplatesPage,
   shares: loadSharesPage,
   pools: loadPoolsPage,
@@ -589,6 +613,10 @@ function App() {
         return <NodesPage />
       case "detection":
         return <DetectionPage />
+      case "detection-logs":
+        return <DetectionLogsPage />
+      case "detection-targets":
+        return <DetectionTargetsPage />
       case "templates":
         return <TemplatesPage />
       case "shares":

@@ -279,7 +279,7 @@ export function OverviewPage() {
         key: "active-inspections",
         tone: "info",
         label: t("{count} inspection batches active", { count: stats.activeInspections }),
-        href: "#detection?dtab=logs",
+        href: "#detection-logs",
       })
     }
     return items
@@ -361,7 +361,7 @@ export function OverviewPage() {
             )}
           </div>
           <div className="flex items-center gap-3 text-muted-foreground">
-            <a href="#detection?dtab=nodes" className="hover:text-foreground hover:underline">
+            <a href="#detection?dtab=tasks" className="hover:text-foreground hover:underline">
               {t("Run node inspection")}
             </a>
             <a href="#delivery?tab=shares" className="hover:text-foreground hover:underline">

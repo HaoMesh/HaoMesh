@@ -1665,10 +1665,7 @@ export function InspectionCenter({
   return (
     <div className="min-w-0 space-y-5">
       {showLogs ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-ink-2">
-            {t("Every detection run is logged here with per-node status, error details, and retry actions.")}
-          </p>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"

@@ -781,7 +781,7 @@ function InspectionReadOnlyPanel({ controller }: { controller: InspectionReadSta
             {running ? t("Inspecting…") : t("Run inspection")}
           </Button>
           <Button asChild variant="outline" size="sm">
-            <a href={runJobId ? buildHash("detection", { dtab: "logs", job: runJobId }) : "#detection?dtab=tasks"}>
+            <a href={runJobId ? buildHash("detection-logs", { job: runJobId }) : "#detection?dtab=tasks"}>
               {runJobId ? t("View batch") : t("Inspection center")}
             </a>
           </Button>
