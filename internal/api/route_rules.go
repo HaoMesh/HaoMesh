@@ -140,6 +140,7 @@ func (s *Server) handleListRouteRules(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
 		return
 	}
+	s.ensureBuiltinDefaults(r.Context(), scope)
 	ruleSetID := strings.TrimSpace(r.URL.Query().Get("ruleSetId"))
 	rules, err := s.routing.ListByRuleSet(r.Context(), scope, ruleSetID)
 	if err != nil {

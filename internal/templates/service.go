@@ -16,6 +16,7 @@ type Repository interface {
 	Delete(ctx context.Context, scope tenancy.Scope, id string) error
 	Upsert(ctx context.Context, scope tenancy.Scope, in model.UpsertDeliveryTemplateInput) (model.DeliveryTemplate, error)
 	UpsertByName(ctx context.Context, scope tenancy.Scope, in model.UpsertDeliveryTemplateInput) (model.DeliveryTemplate, bool, error)
+	CountStored(ctx context.Context, scope tenancy.Scope) (int, error)
 }
 
 type Service struct {
@@ -24,6 +25,12 @@ type Service struct {
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// CountStored reports how many templates are persisted. List cannot be used for
+// emptiness checks because it substitutes a built-in default when empty.
+func (s *Service) CountStored(ctx context.Context, scope tenancy.Scope) (int, error) {
+	return s.repo.CountStored(ctx, scope)
 }
 
 func (s *Service) List(ctx context.Context, scope tenancy.Scope) ([]model.DeliveryTemplate, error) {

@@ -144,6 +144,7 @@ func (s *Server) handleListDeliveryTemplates(w http.ResponseWriter, r *http.Requ
 		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
 		return
 	}
+	s.ensureBuiltinDefaults(r.Context(), scope)
 	list, err := s.templates.List(r.Context(), scope)
 	if err != nil {
 		s.writeStoreError(w, r, err)

@@ -55,6 +55,7 @@ func (s *Server) handleListHosts(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
 		return
 	}
+	s.ensureBuiltinDefaults(r.Context(), scope)
 	entries, err := s.hosts.List(r.Context(), scope)
 	if err != nil {
 		s.logger.Error("list host entries", "error", err, "request_id", requestIDFrom(r.Context()))

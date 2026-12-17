@@ -149,6 +149,25 @@ func (r *DeliveryTemplateRepository) List(ctx context.Context, scope TenantScope
 	return list, nil
 }
 
+// CountStored reports how many templates are actually persisted for the tenant.
+//
+// List cannot be used for this: it substitutes DefaultDeliveryTemplate when the
+// table is empty, so a caller cannot tell "no rows" from "one saved row".
+func (r *DeliveryTemplateRepository) CountStored(ctx context.Context, scope TenantScope) (int, error) {
+	if r == nil || r.store == nil || r.store.pool == nil {
+		return 0, fmt.Errorf("store is not configured")
+	}
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	var n int
+	err := r.store.pool.QueryRow(ctx, `SELECT COUNT(*)::int FROM delivery_templates WHERE tenant_id = $1`, scope.TenantID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count delivery templates: %w", err)
+	}
+	return n, nil
+}
+
 // Get returns the tenant's default template (or the first saved template),
 // falling back to DefaultDeliveryTemplate when none are stored.
 func (r *DeliveryTemplateRepository) Get(ctx context.Context, scope TenantScope) (DeliveryTemplate, error) {

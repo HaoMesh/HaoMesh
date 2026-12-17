@@ -35,4 +35,8 @@ func (a *Adapter) UpsertByName(ctx context.Context, scope tenancy.Scope, in mode
 	return store.NewDeliveryTemplateRepository(a.st).UpsertByName(ctx, scope, in)
 }
 
+func (a *Adapter) CountStored(ctx context.Context, scope tenancy.Scope) (int, error) {
+	return store.NewDeliveryTemplateRepository(a.st).CountStored(ctx, scope)
+}
+
 var _ templates.Repository = (*Adapter)(nil)
