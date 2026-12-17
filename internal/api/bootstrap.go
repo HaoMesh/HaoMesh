@@ -11,10 +11,13 @@ import (
 
 // bootstrapMu serialises first-run seeding per tenant so concurrent page loads
 // (the dashboard fires several list requests at once) cannot insert the same
-// builtin rows twice.
+// builtin rows twice. bootstrapInflight is closed when the running seed
+// finishes, which lets the other requests wait for it instead of either
+// duplicating the work or returning before the rows exist.
 var (
-	bootstrapMu    sync.Mutex
-	bootstrapReady = map[string]bool{}
+	bootstrapMu       sync.Mutex
+	bootstrapReady    = map[string]bool{}
+	bootstrapInflight = map[string]chan struct{}{}
 )
 
 // ensureBuiltinDefaults seeds a tenant that has no delivery template, routing
@@ -33,7 +36,27 @@ func (s *Server) ensureBuiltinDefaults(ctx context.Context, scope tenancy.Scope)
 		bootstrapMu.Unlock()
 		return
 	}
+	if wait, running := bootstrapInflight[scope.TenantID]; running {
+		bootstrapMu.Unlock()
+		// Another request is already seeding this tenant. Wait for it so the
+		// caller reads the seeded rows instead of racing an empty table, and
+		// give up when the caller's own deadline passes.
+		select {
+		case <-wait:
+		case <-ctx.Done():
+		}
+		return
+	}
+	done := make(chan struct{})
+	bootstrapInflight[scope.TenantID] = done
 	bootstrapMu.Unlock()
+
+	defer func() {
+		bootstrapMu.Lock()
+		delete(bootstrapInflight, scope.TenantID)
+		bootstrapMu.Unlock()
+		close(done)
+	}()
 
 	// Detach from the request context: the seeding must finish even after the
 	// triggering response has been written and r.Context() is cancelled.
@@ -93,13 +116,18 @@ func (s *Server) seedRouteRules(ctx context.Context, scope tenancy.Scope) {
 		setID = created.ID
 	}
 
-	for _, in := range builtinCategoryRules() {
-		in.RuleSetID = setID
-		if _, err := s.routing.Create(ctx, scope, in); err != nil {
-			s.logger.Warn("bootstrap route rule",
-				"tenant_id", scope.TenantID, "rule", in.Name, "error", err)
-		}
+	catalogue := builtinCategoryRules()
+	for i := range catalogue {
+		catalogue[i].RuleSetID = setID
 	}
+	// One batch instead of one statement per rule: the catalogue is 350+
+	// entries, and a per-rule round trip is what made the first load stall.
+	written, err := s.routing.CreateBatch(ctx, scope, catalogue)
+	if err != nil {
+		s.logger.Warn("bootstrap route rules", "tenant_id", scope.TenantID, "error", err)
+	}
+	s.logger.Info("bootstrap route rules seeded",
+		"tenant_id", scope.TenantID, "written", written, "total", len(catalogue))
 }
 
 func (s *Server) seedHosts(ctx context.Context, scope tenancy.Scope) {

@@ -34,6 +34,10 @@ func (a *Adapter) Create(ctx context.Context, scope tenancy.Scope, in model.Crea
 	return store.NewRouteRuleRepository(a.st).Create(ctx, scope, in)
 }
 
+func (a *Adapter) CreateBatch(ctx context.Context, scope tenancy.Scope, in []model.CreateRouteRuleInput) (int, error) {
+	return store.NewRouteRuleRepository(a.st).CreateBatch(ctx, scope, in)
+}
+
 func (a *Adapter) Update(ctx context.Context, scope tenancy.Scope, id string, in model.UpdateRouteRuleInput) (*model.RouteRule, error) {
 	return store.NewRouteRuleRepository(a.st).Update(ctx, scope, id, in)
 }

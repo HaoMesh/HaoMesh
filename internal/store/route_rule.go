@@ -1445,3 +1445,90 @@ func TrustRank(class string) (int, bool) {
 		return 0, false
 	}
 }
+
+// CreateBatch inserts many rules in one transaction.
+//
+// Seeding a fresh tenant writes the whole built-in catalogue at once. Doing
+// that through Create would cost one rule-set lookup and one round trip per
+// rule, which is hundreds of statements on a slow disk. This shares the
+// rule-set resolution and the normalisation, then sends the rows with a single
+// COPY-style batch.
+//
+// Inputs that fail validation are skipped rather than aborting the batch: the
+// catalogue is built-in data, so one bad entry must not leave a tenant with no
+// rules at all. The number actually written is returned.
+func (r *RouteRuleRepository) CreateBatch(ctx context.Context, scope TenantScope, inputs []CreateRouteRuleInput) (int, error) {
+	if err := scope.Validate(); err != nil {
+		return 0, err
+	}
+	if len(inputs) == 0 {
+		return 0, nil
+	}
+	set, err := r.EnsureDefaultRuleSet(ctx, scope)
+	if err != nil {
+		return 0, err
+	}
+
+	type row struct {
+		rule      *RouteRule
+		matchJSON []byte
+	}
+	rows := make([]row, 0, len(inputs))
+	for _, in := range inputs {
+		in.RuleSetID = set.ID
+		rule, err := normalizeCreateRouteRuleInput(scope.TenantID, in)
+		if err != nil {
+			continue
+		}
+		rule.RuleSetID = set.ID
+		switch rule.TargetType {
+		case RouteTargetGroup:
+			rule.TargetName = rule.TargetGroup
+		case RouteTargetTag:
+			rule.TargetName = rule.TargetTag
+		}
+		if rule.TargetNodeIDs == nil {
+			rule.TargetNodeIDs = []string{}
+		}
+		matchJSON, err := json.Marshal(rule.Match)
+		if err != nil {
+			continue
+		}
+		rows = append(rows, row{rule: rule, matchJSON: matchJSON})
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+
+	batch := &pgx.Batch{}
+	for _, item := range rows {
+		rule := item.rule
+		batch.Queue(
+			`INSERT INTO route_rules
+			 (id, tenant_id, rule_set_id, name, priority, "match", target_type, target_id, target_group,
+			  target_node_ids, target_tag, target_strategy, min_trust_class, enabled, version, source_label, source_url, source_synced_at)
+			 VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10::uuid[],$11,$12,$13,$14,$15,$16,$17,$18)
+			 ON CONFLICT DO NOTHING`,
+			rule.ID, rule.TenantID, rule.RuleSetID, rule.Name, rule.Priority, string(item.matchJSON),
+			rule.TargetType, nil, rule.TargetGroup, rule.TargetNodeIDs, rule.TargetTag,
+			rule.TargetStrategy, rule.MinTrustClass, rule.Enabled, rule.Version,
+			rule.SourceLabel, rule.SourceURL, rule.SourceSyncedAt)
+	}
+
+	results := r.store.pool.SendBatch(ctx, batch)
+	defer results.Close()
+	written := 0
+	for range rows {
+		tag, err := results.Exec()
+		if err != nil {
+			if isRouteRuleNameUniqueViolation(err) {
+				continue
+			}
+			return written, fmt.Errorf("create route rule batch: %w", err)
+		}
+		// ON CONFLICT DO NOTHING reports success with zero rows affected, so
+		// counting Exec successes would claim rows the table never received.
+		written += int(tag.RowsAffected())
+	}
+	return written, nil
+}

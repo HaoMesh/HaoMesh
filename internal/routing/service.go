@@ -25,6 +25,7 @@ type RecordStore interface {
 	List(ctx context.Context, scope tenancy.Scope) ([]model.RouteRule, error)
 	Get(ctx context.Context, scope tenancy.Scope, id string) (*model.RouteRule, error)
 	Create(ctx context.Context, scope tenancy.Scope, in model.CreateRouteRuleInput) (*model.RouteRule, error)
+	CreateBatch(ctx context.Context, scope tenancy.Scope, in []model.CreateRouteRuleInput) (int, error)
 	Update(ctx context.Context, scope tenancy.Scope, id string, in model.UpdateRouteRuleInput) (*model.RouteRule, error)
 	Reorder(ctx context.Context, scope tenancy.Scope, items []model.RouteRulePriority) ([]model.RouteRule, error)
 	Delete(ctx context.Context, scope tenancy.Scope, id string) error
@@ -75,6 +76,14 @@ func (s *Service) Create(ctx context.Context, scope tenancy.Scope, in model.Crea
 		return nil, ErrInvalidInput
 	}
 	return s.records.Create(ctx, scope, in)
+}
+
+// CreateBatch writes many rules in one transaction; see RecordStore.
+func (s *Service) CreateBatch(ctx context.Context, scope tenancy.Scope, in []model.CreateRouteRuleInput) (int, error) {
+	if s == nil || s.records == nil {
+		return 0, ErrInvalidInput
+	}
+	return s.records.CreateBatch(ctx, scope, in)
 }
 
 func (s *Service) Update(ctx context.Context, scope tenancy.Scope, id string, in model.UpdateRouteRuleInput) (*model.RouteRule, error) {

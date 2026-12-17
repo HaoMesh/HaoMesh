@@ -90,3 +90,15 @@ func TestPrioritiesAreUnique(t *testing.T) {
 		seen[p] = rule.Name
 	}
 }
+
+// TestCatalogueNamesAreUnique keeps CreateBatch from silently dropping a rule
+// on the name conflict it tolerates.
+func TestCatalogueNamesAreUnique(t *testing.T) {
+	seen := make(map[string]bool)
+	for _, rule := range builtinCategoryRules() {
+		if seen[rule.Name] {
+			t.Errorf("duplicate rule name %q", rule.Name)
+		}
+		seen[rule.Name] = true
+	}
+}
