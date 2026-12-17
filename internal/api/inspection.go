@@ -45,7 +45,6 @@ func newInspectionCenterService(st *store.Store) *inspectioncenter.Service {
 	return inspectioncenter.NewService(
 		inspectioncenterstore.NewJobs(st),
 		inspectioncenterstore.NewSchedules(st),
-		inspectioncenterstore.NewPolicies(st),
 		inspectioncenterstore.NewInspections(st),
 		inspectioncenterstore.NewTenants(st),
 	)
@@ -132,8 +131,8 @@ func (e *inspectionExecutor) get() (*inspection.Engine, error) {
 	return engine, nil
 }
 
-func (e *inspectionExecutor) forScopeWithPolicy(ctx context.Context, scope tenancy.Scope, policy model.InspectionPolicy, isPaid bool) (*inspection.Engine, error) {
-	engine, _, err := e.forScopeWithUnlockTargets(ctx, scope, policy, isPaid, nil)
+func (e *inspectionExecutor) forScope(ctx context.Context, scope tenancy.Scope) (*inspection.Engine, error) {
+	engine, _, err := e.forScopeWithUnlockTargets(ctx, scope, nil)
 	return engine, err
 }
 
@@ -164,7 +163,7 @@ func (e *inspectionExecutor) filterAIProviders(candidates []inspection.AIProvide
 	return selected, nil
 }
 
-func (e *inspectionExecutor) forScopeWithUnlockTargets(ctx context.Context, scope tenancy.Scope, policy model.InspectionPolicy, isPaid bool, requestedTargets []string) (*inspection.Engine, []inspection.AIProviderTarget, error) {
+func (e *inspectionExecutor) forScopeWithUnlockTargets(ctx context.Context, scope tenancy.Scope, requestedTargets []string) (*inspection.Engine, []inspection.AIProviderTarget, error) {
 	if e.testEngine != nil {
 		candidates := inspection.DefaultAIProviders
 		if len(requestedTargets) > 0 {
@@ -185,21 +184,17 @@ func (e *inspectionExecutor) forScopeWithUnlockTargets(ctx context.Context, scop
 		engine, err := e.get()
 		return engine, inspection.DefaultAIProviders, err
 	}
+	// Per-node check concurrency: how many requests one node's inspection may
+	// issue at once. This is independent of how many nodes run in parallel.
 	nodeCheckConcurrency := e.cfg.InspectionConcurrency
 	if nodeCheckConcurrency <= 0 || nodeCheckConcurrency > 4 {
 		nodeCheckConcurrency = 4
 	}
-	if isPaid {
-		// Paid airport subscriptions run per-check requests strictly serially to
-		// prevent triggering simultaneous connection bursts on a single node.
-		nodeCheckConcurrency = 1
-	}
 	cfg := inspection.Config{
-		Timeout:            e.cfg.InspectionTimeout,
-		Concurrency:        nodeCheckConcurrency,
-		MaxBodyBytes:       detection.DefaultMaxBodyBytes,
-		StrictConnectivity: policy.StrictConnectivity,
-		Targets:            map[string][]string{},
+		Timeout:      e.cfg.InspectionTimeout,
+		Concurrency:  nodeCheckConcurrency,
+		MaxBodyBytes: detection.DefaultMaxBodyBytes,
+		Targets:      map[string][]string{},
 	}
 	if raw := strings.TrimSpace(e.cfg.InspectionTargetConfig); raw != "" {
 		_ = json.Unmarshal([]byte(raw), &cfg.Targets)
@@ -266,10 +261,6 @@ func (e *inspectionExecutor) forScopeWithUnlockTargets(ctx context.Context, scop
 			}
 		}
 	}
-	if policy.StrictConnectivity {
-		addConnURL(policy.GoogleVerifyURL)
-		addConnURL(policy.PayloadVerifyURL)
-	}
 	if len(connURLs) > 0 {
 		cfg.Targets[inspection.CheckConnectivity] = connURLs
 	}
@@ -307,8 +298,7 @@ func (s *Server) handleRunNodeUnlockCheck(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_request", "node id is required")
 		return
 	}
-	node, err := s.catalog.GetNode(r.Context(), scope, nodeID)
-	if err != nil {
+	if _, err := s.catalog.GetNode(r.Context(), scope, nodeID); err != nil {
 		if errors.Is(err, store.ErrNotFound) || errors.Is(err, model.ErrNotFound) {
 			writeAPIError(w, r, http.StatusNotFound, "not_found", "node not found")
 			return
@@ -332,10 +322,6 @@ func (s *Server) handleRunNodeUnlockCheck(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	policy, err := s.inspectCenter.GetPolicy(r.Context(), scope)
-	if err != nil {
-		policy = model.DefaultInspectionPolicy(scope.TenantID)
-	}
 	execTimeout := s.cfg.InspectionExecTimeout
 	if execTimeout <= 0 {
 		execTimeout = 2 * time.Minute
@@ -343,8 +329,7 @@ func (s *Server) handleRunNodeUnlockCheck(w http.ResponseWriter, r *http.Request
 	execCtx, cancel := context.WithTimeout(r.Context(), execTimeout)
 	defer cancel()
 
-	isPaid := node.SourceCategory == model.SourceCategoryPaidSubscription
-	engine, selectedTargets, err := s.inspectionExec.forScopeWithUnlockTargets(execCtx, scope, policy, isPaid, reqBody.Targets)
+	engine, selectedTargets, err := s.inspectionExec.forScopeWithUnlockTargets(execCtx, scope, reqBody.Targets)
 	if err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_targets", err.Error())
 		return

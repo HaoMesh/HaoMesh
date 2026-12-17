@@ -43,7 +43,6 @@ import {
 import { IconTooltip } from "@/components/ui/icon-tooltip"
 import { Input } from "@/components/ui/input"
 import { DetectionScopePicker } from "@/components/detection-scope-picker"
-import { InspectionPolicyBar } from "@/components/inspection-policy-bar"
 import { InspectionStatusBadge } from "@/components/ui/inspection-status-badge"
 import {
   cancelInspectionJob,
@@ -78,7 +77,8 @@ import { useInspectionEvents } from "@/lib/use-inspection-events"
 import { useProgressiveCount } from "@/lib/use-progressive-count"
 import { buildHash } from "@/lib/use-url-state"
 import { cn } from "@/lib/utils"
-import { JobCreateDialog, ScheduleDialog } from "./inspection-dialogs"
+import { JobCreateDialog } from "./inspection-dialogs"
+import { ScheduleEditor } from "./schedule-editor"
 import { defaultBatchTime, inspectionErrorMessage } from "./inspection-helpers"
 
 const AUTO_REFRESH_MS = 3000
@@ -962,6 +962,7 @@ export function InspectionCenter({
   const detailTitleRef = useRef<HTMLHeadingElement | null>(null)
   const stripTitleRef = useRef<HTMLDivElement | null>(null)
   const newScheduleButtonRef = useRef<HTMLButtonElement | null>(null)
+  const scheduleSectionRef = useRef<HTMLElement | null>(null)
   const jobButtonRefs = useRef(new Map<string, HTMLButtonElement>())
 
   // Independent of the Batches status filter: the running strip and polling
@@ -1662,12 +1663,24 @@ export function InspectionCenter({
     setEditingSchedule(null)
     setScheduleInitialScope(prefillScope)
     setScheduleEditorOpen(true)
+    requestAnimationFrame(() => {
+      scheduleSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      })
+    })
   }
 
   const openEditSchedule = (schedule: InspectionSchedule) => {
     setEditingSchedule(schedule)
     setScheduleInitialScope("")
     setScheduleEditorOpen(true)
+    requestAnimationFrame(() => {
+      scheduleSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      })
+    })
   }
 
   const handleScheduleSaved = (
@@ -1897,7 +1910,6 @@ export function InspectionCenter({
                 </Button>
               </div>
 
-              <InspectionPolicyBar />
             </div>
           </details>
         </section>
@@ -2464,7 +2476,7 @@ export function InspectionCenter({
       ) : null}
 
       {showTasks ? (
-        <section className="space-y-3">
+        <section ref={scheduleSectionRef} className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-2.5">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -2483,11 +2495,26 @@ export function InspectionCenter({
               size="sm"
               variant="outline"
               onClick={() => openCreateSchedule()}
+              disabled={scheduleEditorOpen}
             >
               <Plus className="size-4" />
               {t("New schedule")}
             </Button>
           </div>
+
+          {scheduleEditorOpen ? (
+            <ScheduleEditor
+              key={editingSchedule?.id ?? "new-schedule"}
+              schedule={editingSchedule}
+              initialScope={scheduleInitialScope}
+              onCancel={() => {
+                setScheduleEditorOpen(false)
+                setEditingSchedule(null)
+                setScheduleInitialScope("")
+              }}
+              onSaved={handleScheduleSaved}
+            />
+          ) : null}
 
           {schedulesLoading ? (
             <p role="status" className="py-6 text-sm text-ink-2">
@@ -2625,20 +2652,6 @@ export function InspectionCenter({
           if (!next) setCreateInitialScope("")
         }}
         onCreated={handleJobCreated}
-      />
-      <ScheduleDialog
-        key={editingSchedule?.id ?? "new-schedule"}
-        schedule={editingSchedule}
-        initialScope={scheduleInitialScope}
-        open={scheduleEditorOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            setScheduleEditorOpen(false)
-            setEditingSchedule(null)
-            setScheduleInitialScope("")
-          }
-        }}
-        onSaved={handleScheduleSaved}
       />
       <ConfirmDialog
         request={confirmRequest}

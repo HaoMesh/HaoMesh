@@ -145,7 +145,6 @@ type Config struct {
 	Timeout            time.Duration
 	MaxBodyBytes       int64
 	Concurrency        int
-	StrictConnectivity bool
 	AllowPrivateURLs   bool // test-only; never bound to an environment variable
 }
 

@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -309,7 +308,7 @@ func TestInspectionQueueSchedulesSingleFlightIntegration(t *testing.T) {
 	}
 }
 
-func TestInspectionQueuePaidSerialVsFreeConcurrentIntegration(t *testing.T) {
+func TestInspectionQueueRunsNodesConcurrentlyIntegration(t *testing.T) {
 	f := newInspectionFixture(t)
 	defer f.cleanup()
 
@@ -317,42 +316,37 @@ func TestInspectionQueuePaidSerialVsFreeConcurrentIntegration(t *testing.T) {
 	defer cancel()
 	scope := store.TenantScope{TenantID: f.tenantID}
 
-	// Create 3 paid_subscription nodes from the same subscription source and
-	// verify the queue runs them strictly serially (maxSeen == 1) for anti-risk-control.
-	paidNodes := make([]string, 3)
-	for i := range paidNodes {
-		paidNodes[i] = f.insertNode(t, f.tenantID, "paid-serial.example.com")
-	}
-	if _, err := f.st.Pool().Exec(ctx,
-		`UPDATE nodes SET source_category = 'paid_subscription' WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
-		f.tenantID, paidNodes); err != nil {
-		t.Fatal(err)
+	// Every node is treated alike: three nodes on a batch whose concurrency is
+	// 3 must actually run three sessions at the same time.
+	nodes := make([]string, 3)
+	for i := range nodes {
+		nodes[i] = f.insertNode(t, f.tenantID, "parallel.example.com")
 	}
 
-	var paidActive, paidMax int32
-	paidEngine := inspection.New(inspection.Config{
+	var active, maxSeen int32
+	engine := inspection.New(inspection.Config{
 		Targets:     map[string][]string{"ip_properties": {"https://example.invalid/json"}},
 		Concurrency: 1,
 	}, func(context.Context, store.TenantScope, string) (inspection.Provider, error) {
-		return slowTrackingProvider{delay: 80 * time.Millisecond, active: &paidActive, maxSeen: &paidMax}, nil
+		return slowTrackingProvider{delay: 120 * time.Millisecond, active: &active, maxSeen: &maxSeen}, nil
 	})
 
 	repo := store.NewInspectionJobRepository(f.st)
-	paidJob, err := repo.CreateInspectionJob(ctx, scope, store.CreateInspectionJobInput{
-		Name: "paid-serial", NodeIDs: paidNodes, Checks: []string{"ip_properties"},
+	job, err := repo.CreateInspectionJob(ctx, scope, store.CreateInspectionJobInput{
+		Name: "parallel", NodeIDs: nodes, Checks: []string{"ip_properties"},
+		Concurrency: 3,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.server.cfg.InspectionConcurrency = 8
-	q := f.newTestQueue(paidEngine)
-	q.disableCooldown = true
+	q := f.newTestQueue(engine)
 
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		q.runItemsOnce(ctx)
 		q.wait()
-		cur, _, err := repo.GetInspectionJob(ctx, scope, paidJob.ID, 100, 0)
+		cur, _, err := repo.GetInspectionJob(ctx, scope, job.ID, 100, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -360,49 +354,11 @@ func TestInspectionQueuePaidSerialVsFreeConcurrentIntegration(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("paid job did not finish: %+v", cur)
+			t.Fatalf("job did not finish: %+v", cur)
 		}
 	}
-	if got := atomic.LoadInt32(&paidMax); got != 1 {
-		t.Fatalf("paid subscription max concurrent sessions = %d, want strictly 1", got)
-	}
-
-	// Now create 3 public_free nodes and verify they run concurrently (maxSeen >= 2).
-	freeNodes := make([]string, 3)
-	for i := range freeNodes {
-		freeNodes[i] = f.insertNode(t, f.tenantID, "free-parallel.example.com")
-	}
-	if _, err := f.st.Pool().Exec(ctx,
-		`UPDATE nodes SET source_category = 'public_free' WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
-		f.tenantID, freeNodes); err != nil {
-		t.Fatal(err)
-	}
-	var freeActive, freeMax int32
-	freeEngine := inspection.New(inspection.Config{
-		Targets:     map[string][]string{"ip_properties": {"https://example.invalid/json"}},
-		Concurrency: 1,
-	}, func(context.Context, store.TenantScope, string) (inspection.Provider, error) {
-		return slowTrackingProvider{delay: 120 * time.Millisecond, active: &freeActive, maxSeen: &freeMax}, nil
-	})
-	freeJob, err := repo.CreateInspectionJob(ctx, scope, store.CreateInspectionJobInput{
-		Name: "free-parallel", NodeIDs: freeNodes, Checks: []string{"ip_properties"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	qFree := f.newTestQueue(freeEngine)
-	qFree.disableCooldown = true
-	qFree.runItemsOnce(ctx)
-	qFree.wait()
-	curFree, _, err := repo.GetInspectionJob(ctx, scope, freeJob.ID, 100, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if curFree.Status != store.InspectionJobStatusCompleted {
-		t.Fatalf("free job did not complete: %+v", curFree)
-	}
-	if got := atomic.LoadInt32(&freeMax); got < 2 {
-		t.Fatalf("free/wild max concurrent sessions = %d, want >= 2", got)
+	if got := atomic.LoadInt32(&maxSeen); got != 3 {
+		t.Fatalf("max concurrent sessions = %d, want 3 (the batch concurrency)", got)
 	}
 }
 
@@ -433,37 +389,3 @@ func (p slowTrackingProvider) Fetch(ctx context.Context, _ string, _ int64) (*ht
 	}, nil
 }
 func (p slowTrackingProvider) Close() {}
-
-func TestInspectionPolicyAPIIntegration(t *testing.T) {
-	f := newPoolHTTPFixture(t)
-
-	rec := f.do(t, http.MethodGet, "/api/v1/inspection-policy", f.tenantID, "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET inspection-policy = %d: %s", rec.Code, rec.Body.String())
-	}
-	var got struct {
-		Policy  inspectionPolicyResponse         `json:"policy"`
-		Presets []inspectionPolicyPresetResponse `json:"presets"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.Policy.PaidConcurrency != 1 || got.Policy.FreeConcurrency != 8 || !got.Policy.StrictConnectivity {
-		t.Fatalf("unexpected default inspection policy: %+v", got.Policy)
-	}
-	if len(got.Presets) < 3 {
-		t.Fatalf("expected >= 3 curated GitHub presets, got %d", len(got.Presets))
-	}
-
-	// Switch to subs-check-fast preset via PUT.
-	rec = f.do(t, http.MethodPut, "/api/v1/inspection-policy", f.tenantID, `{"presetId":"subs-check-fast"}`)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("PUT inspection-policy preset = %d: %s", rec.Code, rec.Body.String())
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.Policy.PaidConcurrency != 1 || got.Policy.FreeConcurrency != 20 || got.Policy.PresetID != "subs-check-fast" {
-		t.Fatalf("unexpected updated inspection policy: %+v", got.Policy)
-	}
-}

@@ -85,62 +85,11 @@ func NormalizeInspectionChecks(ids []string, allowed map[string]struct{}) ([]str
 // finishing a large batch in reasonable time.
 const DefaultConcurrency = 2
 
-// DefaultInspectionPolicy returns the tenant default: one concurrency limit for
-// every node, plus strict real-connectivity verification.
+// DefaultInspectionPolicy returns the tenant default concurrency.
 func DefaultInspectionPolicy(tenantID string) InspectionPolicy {
 	return InspectionPolicy{
-		TenantID:           tenantID,
-		Concurrency:        DefaultConcurrency,
-		NodeIntervalMs:     0,
-		StrictConnectivity: true,
-		GoogleVerifyURL:    "https://www.google.com/generate_204",
-		PayloadVerifyURL:   "https://www.cloudflare.com/cdn-cgi/trace",
-		PresetID:           "balanced-anti-risk",
-		SourceLabel:        "beck-8/subs-check",
-		SourceURL:          "https://github.com/beck-8/subs-check",
+		TenantID:    tenantID,
+		Concurrency: DefaultConcurrency,
 	}
 }
 
-// BuiltinInspectionPolicyPresets returns recommended concurrency profiles. All
-// nodes are treated alike; the presets differ only in how many run at once and
-// how long they wait between runs.
-func BuiltinInspectionPolicyPresets() []InspectionPolicyPreset {
-	return []InspectionPolicyPreset{
-		{
-			ID:                 "balanced-anti-risk",
-			Name:               "推荐 · 统一 2 并发 + Google 防假阳性",
-			Description:        "所有节点一视同仁，同时检测 2 个，节点间不额外等待。适合日常维护：既能较快出结果，又不会对订阅源造成突发流量。",
-			Concurrency:        2,
-			NodeIntervalMs:     0,
-			StrictConnectivity: true,
-			GoogleVerifyURL:    "https://www.google.com/generate_204",
-			PayloadVerifyURL:   "https://www.cloudflare.com/cdn-cgi/trace",
-			SourceLabel:        "beck-8/subs-check",
-			SourceURL:          "https://github.com/beck-8/subs-check",
-		},
-		{
-			ID:                 "subs-check-fast",
-			Name:               "高速 · 统一 8 并发",
-			Description:        "适合大批量公开池快速筛活：同时检测 8 个节点。订阅源较多或节点量很大时使用，注意个别机场可能对并发敏感。",
-			Concurrency:        8,
-			NodeIntervalMs:     0,
-			StrictConnectivity: true,
-			GoogleVerifyURL:    "https://www.google.com/generate_204",
-			PayloadVerifyURL:   "https://www.cloudflare.com/cdn-cgi/trace",
-			SourceLabel:        "beck-8/subs-check",
-			SourceURL:          "https://github.com/beck-8/subs-check",
-		},
-		{
-			ID:                 "sublinkpro-conservative",
-			Name:               "保守 · 统一 1 并发（1s 间隔）",
-			Description:        "面向严格审计或限设备数的机场：同一时间只检测 1 个节点，且每次之间冷却 1000ms。最慢，但最不容易触发风控。",
-			Concurrency:        1,
-			NodeIntervalMs:     1000,
-			StrictConnectivity: true,
-			GoogleVerifyURL:    "https://www.google.com/generate_204",
-			PayloadVerifyURL:   "https://www.cloudflare.com/cdn-cgi/trace",
-			SourceLabel:        "ZeroDeng01/sublinkPro",
-			SourceURL:          "https://github.com/ZeroDeng01/sublinkPro",
-		},
-	}
-}

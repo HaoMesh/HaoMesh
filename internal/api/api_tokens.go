@@ -218,7 +218,6 @@ func requiredScopeForRequest(method, path string) string {
 	case path == "/api/v1/events" ||
 		path == "/api/v1/inspection-jobs" || strings.HasPrefix(path, "/api/v1/inspection-jobs/") ||
 		path == "/api/v1/inspection-schedules" || strings.HasPrefix(path, "/api/v1/inspection-schedules/") ||
-		path == "/api/v1/inspection-policy" ||
 		path == "/api/v1/probes" || strings.HasPrefix(path, "/api/v1/probes/") ||
 		path == "/api/v1/detection-targets" || strings.HasPrefix(path, "/api/v1/detection-targets/"):
 		if isWrite {

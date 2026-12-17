@@ -38,12 +38,8 @@ type InspectionQueue struct {
 	// integration tests set it so parallel package test runs cannot claim each
 	// other's jobs.
 	tenantID string
-	// disableCooldown skips the inter-node sleep on paid sources in unit tests.
-	disableCooldown bool
-	paidMu          sync.Mutex
-	paidSourceSems  map[string]chan struct{}
-	freeMu          sync.Mutex
-	freeTenantSems  map[string]chan struct{}
+	freeMu         sync.Mutex
+	freeTenantSems map[string]chan struct{}
 	wg              sync.WaitGroup
 	taggedMu        sync.Mutex
 	taggedJobs      map[string]time.Time
@@ -79,7 +75,6 @@ func newInspectionQueue(cfg config.Config, st *store.Store, logger *slog.Logger)
 		sem:            make(chan struct{}, cfg.InspectionConcurrency),
 		itemTick:       2 * time.Second,
 		dueTick:        30 * time.Second,
-		paidSourceSems: make(map[string]chan struct{}),
 		freeTenantSems: make(map[string]chan struct{}),
 	}
 	if st != nil {
@@ -177,19 +172,10 @@ func (q *InspectionQueue) runItemsOnce(ctx context.Context) {
 		if available <= 0 {
 			continue
 		}
-		policy := model.DefaultInspectionPolicy(tenant.ID)
-		if loaded, err := q.center.GetPolicy(ctx, scope); err == nil {
-			policy = loaded
-		}
-		// Claim only as many rows as the tenant budget and the process
-		// semaphore allow; the store additionally caps each batch at its own
-		// concurrency so a queued item is never marked running before it can
-		// start.
-		claimLimit := available
-		if policy.Concurrency > 0 && policy.Concurrency < claimLimit {
-			claimLimit = policy.Concurrency
-		}
-		items, err := q.center.ClaimItems(ctx, scope, claimLimit)
+		// Claim only as many rows as the process semaphore allows; the store
+		// additionally caps each batch at its own concurrency so a queued item
+		// is never marked running before it can start.
+		items, err := q.center.ClaimItems(ctx, scope, available)
 		if err != nil {
 			q.logger.Error("inspection queue claim", "tenant_id", tenant.ID, "error", err)
 			continue
@@ -206,12 +192,12 @@ func (q *InspectionQueue) runItemsOnce(ctx context.Context) {
 				continue
 			}
 			q.wg.Add(1)
-			go func(scope tenancy.Scope, item model.ClaimedInspectionItem, policy model.InspectionPolicy) {
+			go func(scope tenancy.Scope, item model.ClaimedInspectionItem) {
 				defer q.wg.Done()
 				defer func() { <-q.sem }()
-				// One limit for every node. A batch may raise or lower it for
-				// its own run without touching the tenant default.
-				limit := policy.Concurrency
+				// One limit for every node; a batch may override it for its own
+				// run without touching the tenant default.
+				limit := model.DefaultConcurrency
 				if item.JobConcurrency > 0 {
 					limit = item.JobConcurrency
 				}
@@ -223,20 +209,9 @@ func (q *InspectionQueue) runItemsOnce(ctx context.Context) {
 						"queue_stopped", "inspection queue stopped before execution")
 					return
 				}
-				defer func() {
-					if !q.disableCooldown && policy.NodeIntervalMs > 0 {
-						timer := time.NewTimer(time.Duration(policy.NodeIntervalMs) * time.Millisecond)
-						select {
-						case <-timer.C:
-						case <-ctx.Done():
-							timer.Stop()
-						}
-					}
-					<-tenantSem
-				}()
-				isPaid := item.SourceCategory == model.SourceCategoryPaidSubscription
-				q.executeItem(ctx, scope, item, policy, isPaid)
-			}(scope, item, policy)
+				defer func() { <-tenantSem }()
+				q.executeItem(ctx, scope, item)
+			}(scope, item)
 		}
 	}
 }
@@ -291,7 +266,7 @@ func (q *InspectionQueue) runSchedulesOnce(ctx context.Context) {
 // executeItem runs one claimed item through the inspector. Every path stores a
 // terminal item state; node_inspections is marked failed whenever the run
 // created a pending row but could not complete it.
-func (q *InspectionQueue) executeItem(ctx context.Context, scope tenancy.Scope, item model.ClaimedInspectionItem, policy model.InspectionPolicy, isPaid bool) {
+func (q *InspectionQueue) executeItem(ctx context.Context, scope tenancy.Scope, item model.ClaimedInspectionItem) {
 	execCtx, cancel := context.WithTimeout(ctx, q.cfg.InspectionExecTimeout)
 	defer cancel()
 
@@ -325,7 +300,7 @@ func (q *InspectionQueue) executeItem(ctx context.Context, scope tenancy.Scope, 
 		return
 	}
 
-	engine, err := q.exec.forScopeWithPolicy(execCtx, scope, policy, isPaid)
+	engine, err := q.exec.forScope(execCtx, scope)
 	if err != nil {
 		q.failNodeInspection(scope, created, "engine_unavailable", err)
 		q.finishItem(scope, item, model.InspectionItemStatusFailed, created.ID, created.RunID,

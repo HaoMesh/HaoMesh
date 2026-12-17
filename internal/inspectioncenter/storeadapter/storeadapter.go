@@ -65,20 +65,8 @@ func (a *ScheduleAdapter) RunDueInspectionSchedules(ctx context.Context, scope t
 	return store.NewInspectionScheduleRepository(a.st).RunDueInspectionSchedules(ctx, scope, now, limit)
 }
 
-type PolicyAdapter struct{ st *store.Store }
-
-func NewPolicies(st *store.Store) *PolicyAdapter { return &PolicyAdapter{st: st} }
-
-func (a *PolicyAdapter) Get(ctx context.Context, scope tenancy.Scope) (store.InspectionPolicy, error) {
-	return store.NewInspectionPolicyRepository(a.st).Get(ctx, scope)
-}
-func (a *PolicyAdapter) Upsert(ctx context.Context, scope tenancy.Scope, in store.UpsertInspectionPolicyInput) (store.InspectionPolicy, error) {
-	return store.NewInspectionPolicyRepository(a.st).Upsert(ctx, scope, in)
-}
-
 var _ inspectioncenter.JobStore = (*JobAdapter)(nil)
 var _ inspectioncenter.ScheduleStore = (*ScheduleAdapter)(nil)
-var _ inspectioncenter.PolicyStore = (*PolicyAdapter)(nil)
 
 type InspectionAdapter struct{ st *store.Store }
 

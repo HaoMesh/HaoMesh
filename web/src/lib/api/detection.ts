@@ -479,62 +479,20 @@ export function diffUpstreamPresets(
 
 export interface InspectionPolicy {
   concurrency: number
-  nodeIntervalMs: number
-  paidConcurrency: number
-  paidIntervalMs: number
-  freeConcurrency: number
-  strictConnectivity: boolean
-  googleVerifyUrl: string
-  payloadVerifyUrl: string
-  presetId: string
-  sourceLabel?: string
-  sourceUrl?: string
   updatedAt?: string
 }
 
-export interface InspectionPolicyPreset {
-  id: string
-  name: string
-  description: string
-  concurrency: number
-  nodeIntervalMs: number
-  paidConcurrency: number
-  paidIntervalMs: number
-  freeConcurrency: number
-  strictConnectivity: boolean
-  googleVerifyUrl: string
-  payloadVerifyUrl: string
-  sourceLabel: string
-  sourceUrl: string
-}
-
 export interface UpdateInspectionPolicyInput {
-  presetId?: string
   concurrency?: number
-  nodeIntervalMs?: number
-  paidConcurrency?: number
-  paidIntervalMs?: number
-  freeConcurrency?: number
-  strictConnectivity?: boolean
-  googleVerifyUrl?: string
-  payloadVerifyUrl?: string
-  sourceLabel?: string
-  sourceUrl?: string
 }
 
-export function getInspectionPolicy(): Promise<{
-  policy: InspectionPolicy
-  presets: InspectionPolicyPreset[]
-}> {
+export function getInspectionPolicy(): Promise<{ policy: InspectionPolicy }> {
   return request("/api/v1/inspection-policy")
 }
 
 export function updateInspectionPolicy(
   input: UpdateInspectionPolicyInput,
-): Promise<{
-  policy: InspectionPolicy
-  presets: InspectionPolicyPreset[]
-}> {
+): Promise<{ policy: InspectionPolicy }> {
   return request("/api/v1/inspection-policy", {
     method: "PUT",
     body: JSON.stringify(input),

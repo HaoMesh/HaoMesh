@@ -130,54 +130,15 @@ type DueInspectionScheduleRun struct {
 	Err      error
 }
 
-// InspectionPolicy controls tenant-level anti-risk-control concurrency and
-// strict real-usability connectivity checks (avoiding false-positive latency).
+// InspectionPolicy is the tenant-wide inspection default: how many nodes run
+// at once. A batch or a schedule may override the count for its own run.
 type InspectionPolicy struct {
-	TenantID string
-	// Concurrency is the tenant-wide limit applied to every node alike; the
-	// per-source paid/free tiers are gone.
-	Concurrency        int
-	NodeIntervalMs     int
-	PaidConcurrency    int
-	PaidIntervalMs     int
-	FreeConcurrency    int
-	StrictConnectivity bool
-	GoogleVerifyURL    string
-	PayloadVerifyURL   string
-	PresetID           string
-	SourceLabel        string
-	SourceURL          string
-	UpdatedAt          time.Time
-}
-
-// InspectionPolicyPreset is a curated concurrency configuration profile.
-type InspectionPolicyPreset struct {
-	ID                 string
-	Name               string
-	Description        string
-	Concurrency        int
-	NodeIntervalMs     int
-	PaidConcurrency    int
-	PaidIntervalMs     int
-	FreeConcurrency    int
-	StrictConnectivity bool
-	GoogleVerifyURL    string
-	PayloadVerifyURL   string
-	SourceLabel        string
-	SourceURL          string
+	TenantID    string
+	Concurrency int
+	UpdatedAt   time.Time
 }
 
 // UpsertInspectionPolicyInput carries the tenant-level policy write request.
 type UpsertInspectionPolicyInput struct {
-	Concurrency        int
-	NodeIntervalMs     int
-	PaidConcurrency    int
-	PaidIntervalMs     int
-	FreeConcurrency    int
-	StrictConnectivity bool
-	GoogleVerifyURL    string
-	PayloadVerifyURL   string
-	PresetID           string
-	SourceLabel        string
-	SourceURL          string
+	Concurrency int
 }

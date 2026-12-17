@@ -45,21 +45,15 @@ type TenantStore interface {
 	ListActive(ctx context.Context) ([]model.Tenant, error)
 }
 
-type PolicyStore interface {
-	Get(ctx context.Context, scope tenancy.Scope) (model.InspectionPolicy, error)
-	Upsert(ctx context.Context, scope tenancy.Scope, in model.UpsertInspectionPolicyInput) (model.InspectionPolicy, error)
-}
-
 type Service struct {
 	jobs        JobStore
 	schedules   ScheduleStore
-	policies    PolicyStore
 	inspections InspectionStore
 	tenants     TenantStore
 }
 
-func NewService(jobs JobStore, schedules ScheduleStore, policies PolicyStore, inspections InspectionStore, tenants TenantStore) *Service {
-	return &Service{jobs: jobs, schedules: schedules, policies: policies, inspections: inspections, tenants: tenants}
+func NewService(jobs JobStore, schedules ScheduleStore, inspections InspectionStore, tenants TenantStore) *Service {
+	return &Service{jobs: jobs, schedules: schedules, inspections: inspections, tenants: tenants}
 }
 
 func (s *Service) ListActiveTenants(ctx context.Context) ([]model.Tenant, error) {
@@ -112,13 +106,6 @@ func (s *Service) DeleteSchedule(ctx context.Context, scope tenancy.Scope, id st
 }
 func (s *Service) RunSchedule(ctx context.Context, scope tenancy.Scope, id string) (*model.InspectionJob, *model.InspectionSchedule, error) {
 	return s.schedules.RunInspectionScheduleNow(ctx, scope, id)
-}
-
-func (s *Service) GetPolicy(ctx context.Context, scope tenancy.Scope) (model.InspectionPolicy, error) {
-	return s.policies.Get(ctx, scope)
-}
-func (s *Service) UpsertPolicy(ctx context.Context, scope tenancy.Scope, in model.UpsertInspectionPolicyInput) (model.InspectionPolicy, error) {
-	return s.policies.Upsert(ctx, scope, in)
 }
 
 func (s *Service) CreateInspection(ctx context.Context, scope tenancy.Scope, nodeID string, checks []string, staleAfter time.Duration) (*model.Inspection, error) {

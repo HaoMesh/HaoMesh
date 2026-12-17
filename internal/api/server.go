@@ -289,8 +289,6 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PATCH /api/v1/inspection-schedules/{id}", s.handleUpdateInspectionSchedule)
 	mux.HandleFunc("DELETE /api/v1/inspection-schedules/{id}", s.handleDeleteInspectionSchedule)
 	mux.HandleFunc("POST /api/v1/inspection-schedules/{id}/run", s.handleRunInspectionSchedule)
-	mux.HandleFunc("GET /api/v1/inspection-policy", s.handleGetInspectionPolicy)
-	mux.HandleFunc("PUT /api/v1/inspection-policy", s.handleUpdateInspectionPolicy)
 	mux.HandleFunc("POST /api/v1/nodes/tags", s.handleBulkTagNodes)
 	mux.HandleFunc("GET /api/v1/ingest-errors", s.handleListIngestErrors)
 	mux.HandleFunc("GET /api/v1/probes/overview", s.handleProbeOverview)

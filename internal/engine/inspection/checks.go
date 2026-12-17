@@ -250,55 +250,54 @@ func (e *Engine) checkConnectivity(ctx context.Context, session Provider) Respon
 
 		targetState := statusFromHTTP(status)
 		reason := "ok"
-		if e.cfg.StrictConnectivity {
+		// Connectivity is always verified strictly: a plain 2xx is not proof
+		// that the exit really reaches the internet, so a hijacked 200 page, a
+		// /sorry redirect, or a trace without ip= all count as blocked.
+		switch {
+		case is204:
 			switch {
-			case is204:
-				switch {
-				case status == http.StatusNoContent && len(body) == 0:
-					targetState = StatusOK
-					reason = "strict_204_ok"
-				case status >= 300 && status < 400:
-					targetState = StatusBlocked
-					loc := strings.ToLower(headers.Get("Location"))
-					if strings.Contains(loc, "/sorry") || strings.Contains(loc, "captcha") {
-						reason = "google_sorry_captcha"
-					} else {
-						reason = "redirected_non_204"
-					}
-				case status == http.StatusForbidden || status == http.StatusTooManyRequests:
-					targetState = StatusBlocked
-					reason = "rate_limited_or_blocked"
-				case status == http.StatusOK:
-					targetState = StatusBlocked
-					reason = "hijacked_200_non_204"
-				default:
-					targetState = StatusUnknown
-					reason = fmt.Sprintf("unexpected_http_%d", status)
-				}
-			case isTrace:
-				if status == http.StatusOK && strings.Contains(string(body), "ip=") {
-					targetState = StatusOK
-					reason = "payload_verified"
-				} else if status == http.StatusForbidden || status == http.StatusTooManyRequests {
-					targetState = StatusBlocked
-					reason = "cloudflare_blocked"
+			case status == http.StatusNoContent && len(body) == 0:
+				targetState = StatusOK
+				reason = "strict_204_ok"
+			case status >= 300 && status < 400:
+				targetState = StatusBlocked
+				loc := strings.ToLower(headers.Get("Location"))
+				if strings.Contains(loc, "/sorry") || strings.Contains(loc, "captcha") {
+					reason = "google_sorry_captcha"
 				} else {
-					targetState = StatusBlocked
-					reason = "invalid_trace_payload"
+					reason = "redirected_non_204"
 				}
+			case status == http.StatusForbidden || status == http.StatusTooManyRequests:
+				targetState = StatusBlocked
+				reason = "rate_limited_or_blocked"
+			case status == http.StatusOK:
+				targetState = StatusBlocked
+				reason = "hijacked_200_non_204"
 			default:
-				if status >= 200 && status < 300 {
-					targetState = StatusOK
-				} else if status == http.StatusForbidden || status == http.StatusTooManyRequests {
-					targetState = StatusBlocked
-					reason = "http_blocked"
-				} else {
-					targetState = StatusUnknown
-					reason = fmt.Sprintf("http_%d", status)
-				}
+				targetState = StatusUnknown
+				reason = fmt.Sprintf("unexpected_http_%d", status)
 			}
-		} else if status >= 200 && status < 400 {
-			targetState = StatusOK
+		case isTrace:
+			if status == http.StatusOK && strings.Contains(string(body), "ip=") {
+				targetState = StatusOK
+				reason = "payload_verified"
+			} else if status == http.StatusForbidden || status == http.StatusTooManyRequests {
+				targetState = StatusBlocked
+				reason = "cloudflare_blocked"
+			} else {
+				targetState = StatusBlocked
+				reason = "invalid_trace_payload"
+			}
+		default:
+			if status >= 200 && status < 300 {
+				targetState = StatusOK
+			} else if status == http.StatusForbidden || status == http.StatusTooManyRequests {
+				targetState = StatusBlocked
+				reason = "http_blocked"
+			} else {
+				targetState = StatusUnknown
+				reason = fmt.Sprintf("http_%d", status)
+			}
 		}
 
 		if targetState == StatusOK {
@@ -341,7 +340,6 @@ func (e *Engine) checkConnectivity(ctx context.Context, session Provider) Respon
 		"perTarget":            perTarget,
 		"reachable":            ok,
 		"total":                len(targets),
-		"strict":               e.cfg.StrictConnectivity,
 		"usable":               state == StatusOK,
 		"falsePositiveLatency": falsePositiveLatency,
 	}

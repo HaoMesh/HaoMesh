@@ -344,7 +344,7 @@ func TestLeakChecksAreAlwaysUnknown(t *testing.T) {
 	}
 }
 
-func TestStrictConnectivityDetectsFalsePositiveAndRedirects(t *testing.T) {
+func TestConnectivityDetectsFalsePositiveAndRedirects(t *testing.T) {
 	// 1. All three checks genuinely pass (strict 204 + Cloudflare trace payload).
 	okServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -362,7 +362,6 @@ func TestStrictConnectivityDetectsFalsePositiveAndRedirects(t *testing.T) {
 	}
 	okEng := New(Config{
 		AllowPrivateURLs:   true,
-		StrictConnectivity: true,
 		Concurrency:        1,
 		Timeout:            2 * time.Second,
 		Targets: map[string][]string{
@@ -397,7 +396,6 @@ func TestStrictConnectivityDetectsFalsePositiveAndRedirects(t *testing.T) {
 
 	fakeEng := New(Config{
 		AllowPrivateURLs:   true,
-		StrictConnectivity: true,
 		Concurrency:        1,
 		Timeout:            2 * time.Second,
 		Targets: map[string][]string{
@@ -423,7 +421,6 @@ func TestStrictConnectivityDetectsFalsePositiveAndRedirects(t *testing.T) {
 	defer hijackServer.Close()
 	hijackEng := New(Config{
 		AllowPrivateURLs:   true,
-		StrictConnectivity: true,
 		Concurrency:        1,
 		Timeout:            2 * time.Second,
 		Targets: map[string][]string{
