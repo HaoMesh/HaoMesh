@@ -3103,4 +3103,6 @@ export const zh: Record<string, string> = {
   "Custom interval in hours": "自定义间隔（小时）",
   "Enter a whole number of hours.": "请输入整数小时。",
   "Name, scope, at least one check, and an interval are required.": "请填写名称、范围、至少一项检测，并设置运行周期。",
+  "Any tag": "任意标签",
+  "Run a batch of checks across the nodes in scope, or schedule them to repeat.": "对范围内的节点跑一次检测，或设置周期自动重复。",
 }

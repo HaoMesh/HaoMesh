@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState } from "react"
-import { Filter, RotateCcw } from "lucide-react"
+import { ChevronDown, Filter, RotateCcw } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Field } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -65,7 +70,7 @@ interface ParsedScope {
   group: string
   sourceId: string
   country: string
-  tag: string
+  tags: string[]
 }
 
 function parseScopeSelection(expr: string): ParsedScope {
@@ -81,13 +86,30 @@ function parseScopeSelection(expr: string): ParsedScope {
 
   const srcMatch = trimmed.match(/\b(?:src|source):([0-9a-f-]{36})\b/i)
   const countryMatch = trimmed.match(/\bcountry:([a-z]{2})\b/i)
-  const tagMatch = trimmed.match(/\btag:([^\s()]+)/i)
+
+  // Tags are written as bare `namespace:value` terms (the backend splits on the
+  // first colon and looks the pair up in tag_keys), so collect every `a:b` term
+  // that is not a field the picker owns itself.
+  const owned: Record<string, true> = {
+    enabled: true,
+    src: true,
+    source: true,
+    country: true,
+    srccat: true,
+    tier: true,
+  }
+  const tags = new Set<string>()
+  for (const match of trimmed.matchAll(/(?:^|[\s(])([a-z][a-z0-9_-]*:[^\s()]+)/gi)) {
+    const term = match[1]
+    if (owned[term.slice(0, term.indexOf(":")).toLowerCase()]) continue
+    tags.add(term)
+  }
 
   return {
     group,
     sourceId: srcMatch ? srcMatch[1] : ANY_VALUE,
     country: countryMatch ? countryMatch[1].toUpperCase() : ANY_VALUE,
-    tag: tagMatch ? tagMatch[1] : "",
+    tags: [...tags],
   }
 }
 
@@ -105,9 +127,9 @@ function composeScopeSelection(state: ParsedScope): string {
   if (state.country !== ANY_VALUE) {
     parts.push(`country:${state.country}`)
   }
-  const tag = state.tag.trim()
-  if (tag) {
-    parts.push(tag.includes(":") ? tag : `tag:${tag}`)
+  // Bare `namespace:value` terms; the backend matches them against tag_keys.
+  for (const tag of state.tags) {
+    parts.push(tag)
   }
   return parts.join(" AND ")
 }
@@ -173,7 +195,7 @@ export function DetectionScopePicker({
     parsed.group !== ANY_VALUE ||
     parsed.sourceId !== ANY_VALUE ||
     parsed.country !== ANY_VALUE ||
-    parsed.tag.trim() !== ""
+    parsed.tags.length > 0
 
   return (
     <div
@@ -264,25 +286,47 @@ export function DetectionScopePicker({
           </Select>
         </Field>
 
-        <Field label={t("Tag")} htmlFor="scope-picker-tag">
-          <Input
-            id="scope-picker-tag"
-            list="scope-picker-tag-options"
-            value={parsed.tag}
-            onChange={(event) => updateSelection({ tag: event.target.value })}
-            placeholder={t("Any tag (e.g. streaming)")}
-            disabled={disabled}
-            className="h-9 bg-surface"
-          />
-          {ruleTags.length > 0 ? (
-            <datalist id="scope-picker-tag-options">
+        <Field label={t("Tags")} htmlFor="scope-picker-tag">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild disabled={disabled}>
+              <Button
+                id="scope-picker-tag"
+                type="button"
+                variant="outline"
+                className="h-9 w-full justify-between bg-surface font-normal"
+                disabled={disabled}
+              >
+                <span className="truncate text-left">
+                  {parsed.tags.length === 0
+                    ? t("Any tag")
+                    : parsed.tags.map((tag) => formatTagLabel(tag)).join("、")}
+                </span>
+                <ChevronDown className="size-4 opacity-50" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="max-h-[min(50vh,22rem)] w-[var(--radix-dropdown-menu-trigger-width)] min-w-56 overflow-y-auto"
+            >
               {ruleTags.map((tagKey) => (
-                <option key={tagKey} value={tagKey}>
+                <DropdownMenuCheckboxItem
+                  key={tagKey}
+                  checked={parsed.tags.includes(tagKey)}
+                  onCheckedChange={(checked) =>
+                    updateSelection({
+                      tags:
+                        checked === true
+                          ? [...parsed.tags, tagKey]
+                          : parsed.tags.filter((item) => item !== tagKey),
+                    })
+                  }
+                  onSelect={(event) => event.preventDefault()}
+                >
                   {formatTagLabel(tagKey)}
-                </option>
+                </DropdownMenuCheckboxItem>
               ))}
-            </datalist>
-          ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </Field>
       </div>
     </div>

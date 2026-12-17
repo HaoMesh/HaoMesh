@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   CalendarClock,
   Clock3,
-  Gauge,
   Loader2,
   Pencil,
   Play,
@@ -19,9 +18,7 @@ import {
   RefreshCw,
   Search,
   RotateCcw,
-  ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
   XCircle,
 } from "lucide-react"
@@ -59,7 +56,6 @@ import {
   runInspectionSchedule,
   updateInspectionSchedule,
   type Inspection,
-  type InspectionCheckId,
   type InspectionItemStatus,
   type InspectionJob,
   type InspectionJobDetail,
@@ -79,7 +75,7 @@ import { buildHash } from "@/lib/use-url-state"
 import { cn } from "@/lib/utils"
 import { JobCreateDialog } from "./inspection-dialogs"
 import { ScheduleEditor } from "./schedule-editor"
-import { defaultBatchTime, inspectionErrorMessage } from "./inspection-helpers"
+import { inspectionErrorMessage } from "./inspection-helpers"
 
 const AUTO_REFRESH_MS = 3000
 const ITEM_PAGE_SIZE = 100
@@ -104,51 +100,6 @@ const JOB_STATUS_FILTERS = [
 type JobStatusFilter = (typeof JOB_STATUS_FILTERS)[number]
 
 type InspectionStatusValue = InspectionJobStatus | InspectionItemStatus
-
-type QuickProfile = "full" | "speed" | "unlock"
-
-// One definition drives the mode pills, their check counts and the job payload,
-// so a mode can never advertise a count it does not run.
-const QUICK_PROFILES: ReadonlyArray<{
-  id: QuickProfile
-  label: string
-  description: string
-  checks: InspectionCheckId[]
-}> = [
-  {
-    id: "full",
-    label: "Full check",
-    description:
-      "Latency, exit geo, IP fraud/residential profile, and AI/streaming unlocks.",
-    checks: [
-      "connectivity",
-      "geolocation",
-      "ip_properties",
-      "ai_unlock",
-      "multi_geo",
-      "cloudflare",
-    ],
-  },
-  {
-    id: "speed",
-    label: "Latency & region check",
-    description:
-      "Quick real-traffic latency measurement and exit country/city lookup.",
-    checks: ["connectivity", "geolocation"],
-  },
-  {
-    id: "unlock",
-    label: "Unlock & IP quality check",
-    description: "Verify OpenAI/Netflix/Claude unlock status and IP purity score.",
-    checks: ["ai_unlock", "ip_properties", "geolocation"],
-  },
-]
-
-const QUICK_PROFILE_ICONS: Record<QuickProfile, typeof Sparkles> = {
-  full: Sparkles,
-  speed: Gauge,
-  unlock: ShieldCheck,
-}
 
 const STATUS_META: Record<
   InspectionStatusValue,
@@ -910,8 +861,6 @@ export function InspectionCenter({
   const [actionError, setActionError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(initialCreateOpen)
   const [createInitialScope, setCreateInitialScope] = useState(initialScope)
-  const [quickProfile, setQuickProfile] = useState<"full" | "speed" | "unlock">("full")
-  const [quickRunning, setQuickRunning] = useState(false)
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false)
   const [scheduleInitialScope, setScheduleInitialScope] = useState("")
   const [editingSchedule, setEditingSchedule] =
@@ -1713,26 +1662,6 @@ export function InspectionCenter({
     void loadMoreDetail(current.id)
   }
 
-  const handleQuickRun = async () => {
-    const scopeExpr = "enabled:true"
-    const profile = QUICK_PROFILES.find((item) => item.id === quickProfile) ?? QUICK_PROFILES[0]
-    setQuickRunning(true)
-    setActionError(null)
-    setNotice(null)
-    try {
-      const created = await createInspectionJob({
-        name: `${t(profile.label)} · ${defaultBatchTime()}`,
-        scope: scopeExpr,
-        checks: profile.checks,
-      })
-      handleJobCreated(created)
-    } catch (err) {
-      setActionError(inspectionErrorMessage(err, t("Failed to create batch")))
-    } finally {
-      setQuickRunning(false)
-    }
-  }
-
   return (
     <div className="min-w-0 space-y-5">
       {showLogs ? (
@@ -1760,91 +1689,34 @@ export function InspectionCenter({
       ) : null}
 
       {showTasks ? (
-        <section className="space-y-3 border-b border-border/70 pb-5">
-          {/* Primary CTA and mode pills front-and-center */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Sparkles className="size-4 text-primary" aria-hidden="true" />
-                {t("One-click node check")}
-              </h2>
-              <div
-                role="group"
-                aria-label={t("Check mode:")}
-                className="inline-flex flex-wrap items-center rounded-lg bg-muted/60 p-0.5 text-xs"
-              >
-                {QUICK_PROFILES.map((mode) => {
-                  const ModeIcon = QUICK_PROFILE_ICONS[mode.id]
-                  const activeMode = quickProfile === mode.id
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      aria-pressed={activeMode}
-                      onClick={() => setQuickProfile(mode.id)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium transition-colors",
-                        activeMode
-                          ? "bg-background text-foreground shadow-[var(--shadow-sm)]"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <ModeIcon
-                        className={cn(
-                          "size-3.5",
-                          activeMode ? "text-primary" : "text-muted-foreground",
-                        )}
-                        aria-hidden="true"
-                      />
-                      <span>{t(mode.label)}</span>
-                      <span className="font-mono text-[10px] opacity-65">
-                        ({mode.checks.length})
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-              <Button
-                type="button"
-                size="default"
-                className="h-9 px-4 font-semibold"
-                disabled={quickRunning}
-                aria-busy={quickRunning}
-                onClick={() => void handleQuickRun()}
-              >
-                {quickRunning ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Play className="size-4" />
-                )}
-                {t("Start check now")}
-              </Button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setCreateInitialScope("enabled:true")
-                  setCreateOpen(true)
-                }}
-              >
-                <SlidersHorizontal className="size-4" />
-                {t("Custom checks")}
-              </Button>
-            </div>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            {t(
-              (QUICK_PROFILES.find((item) => item.id === quickProfile) ?? QUICK_PROFILES[0])
-                .description,
-            )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-ink-2">
+            {t("Run a batch of checks across the nodes in scope, or schedule them to repeat.")}
           </p>
-
-        </section>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setCreateInitialScope("enabled:true")
+                setCreateOpen(true)
+              }}
+            >
+              <SlidersHorizontal className="size-4" />
+              {t("Custom checks")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="size-4" />
+              {t("Run detection")}
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       {actionError ? (
