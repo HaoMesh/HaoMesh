@@ -3090,8 +3090,7 @@ export const zh: Record<string, string> = {
   "Extra cooldown after each node finishes. 0 disables it.": "每个节点结束后额外等待的时间，0 表示不等待。",
   "Concurrency for this batch": "本次批次并发数",
   "Concurrency for this schedule": "该定时任务的并发数",
-  "Leave blank to use the detection policy default.": "留空则使用检测策略的默认值。",
-  "Policy default": "跟随策略默认",
+  "Leave blank to use the default of 2.": "留空则使用默认值 2。",
   "Every {count} {unit}": "每 {count} {unit}",
   "({count} of {total} selected)": "（已选 {count}/{total}）",
 }

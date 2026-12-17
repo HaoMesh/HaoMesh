@@ -195,9 +195,7 @@ export function DetectionScopePicker({
   return (
     <div
       className={cn(
-        flat
-          ? "space-y-2.5"
-          : "space-y-3 rounded-lg border border-border bg-muted/20 p-3",
+        flat ? "space-y-2.5" : "space-y-3 rounded-lg border border-hairline bg-inset/40 p-3",
         className,
       )}
     >
@@ -239,7 +237,7 @@ export function DetectionScopePicker({
             onValueChange={(next) => updateSelection({ group: next })}
             disabled={disabled}
           >
-            <SelectTrigger id="scope-picker-group" className="h-9 w-full bg-background">
+            <SelectTrigger id="scope-picker-group" className="h-9 w-full bg-surface">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -258,7 +256,7 @@ export function DetectionScopePicker({
             onValueChange={(next) => updateSelection({ sourceId: next })}
             disabled={disabled}
           >
-            <SelectTrigger id="scope-picker-source" className="h-9 w-full bg-background">
+            <SelectTrigger id="scope-picker-source" className="h-9 w-full bg-surface">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -278,7 +276,7 @@ export function DetectionScopePicker({
             onValueChange={(next) => updateSelection({ country: next })}
             disabled={disabled}
           >
-            <SelectTrigger id="scope-picker-country" className="h-9 w-full bg-background">
+            <SelectTrigger id="scope-picker-country" className="h-9 w-full bg-surface">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -303,7 +301,7 @@ export function DetectionScopePicker({
             onChange={(event) => updateSelection({ tag: event.target.value })}
             placeholder={t("Any tag (e.g. streaming)")}
             disabled={disabled}
-            className="h-9 bg-background"
+            className="h-9 bg-surface"
           />
           {ruleTags.length > 0 ? (
             <datalist id="scope-picker-tag-options">

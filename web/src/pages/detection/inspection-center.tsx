@@ -2408,7 +2408,10 @@ export function InspectionCenter({
       ) : null}
 
       {showTasks ? (
-        <section ref={scheduleSectionRef} className="space-y-3">
+        <section
+          ref={scheduleSectionRef}
+          className="space-y-3 rounded-xl border border-line bg-inset p-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-2.5">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">

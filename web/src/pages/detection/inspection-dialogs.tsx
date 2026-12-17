@@ -20,7 +20,6 @@ import {
   type InspectionCheckId,
   type InspectionJob,
 } from "@/lib/api"
-import { ALL_INSPECTION_CHECK_IDS } from "@/lib/inspection-checks"
 import { t } from "@/lib/i18n"
 import {
   MAX_NAME_LENGTH,
@@ -45,9 +44,7 @@ export function JobCreateDialog({
   const fixedNodes = Boolean(nodeIds && nodeIds.length > 0)
   const [name, setName] = useState("")
   const [scope, setScope] = useState("")
-  const [checks, setChecks] = useState<InspectionCheckId[]>([
-    ...ALL_INSPECTION_CHECK_IDS,
-  ])
+  const [checks, setChecks] = useState<InspectionCheckId[]>([])
   const [concurrency, setConcurrency] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -69,7 +66,7 @@ export function JobCreateDialog({
           : t("Inspection batch {time}", { time }),
       )
       setScope(initialScope)
-      setChecks([...ALL_INSPECTION_CHECK_IDS])
+      setChecks([])
       setConcurrency("")
       setSaving(false)
       setError(null)
@@ -194,14 +191,14 @@ export function JobCreateDialog({
           <Field
             label={t("Concurrency for this batch")}
             htmlFor={`${idBase}-concurrency`}
-            hint={t("Leave blank to use the detection policy default.")}
+            hint={t("Leave blank to use the default of 2.")}
           >
             <Input
               id={`${idBase}-concurrency`}
               type="number"
               min={1}
               max={32}
-              placeholder={t("Policy default")}
+              placeholder="2"
               value={concurrency}
               onChange={(event) => setConcurrency(event.target.value)}
               className="min-h-11"

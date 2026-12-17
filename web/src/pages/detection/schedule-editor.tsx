@@ -22,7 +22,6 @@ import {
   type InspectionSchedule,
   type UpdateInspectionScheduleInput,
 } from "@/lib/api"
-import { ALL_INSPECTION_CHECK_IDS } from "@/lib/inspection-checks"
 import { t } from "@/lib/i18n"
 import {
   MAX_NAME_LENGTH,
@@ -66,7 +65,7 @@ export function ScheduleEditor({
     schedule?.scopeExpression ?? (initialScope || "enabled:true"),
   )
   const [checks, setChecks] = useState<InspectionCheckId[]>(
-    schedule ? [...schedule.checks] : [...ALL_INSPECTION_CHECK_IDS],
+    schedule ? [...schedule.checks] : [],
   )
   const [intervalAmount, setIntervalAmount] = useState(
     String(seedInterval.amount),
@@ -130,10 +129,10 @@ export function ScheduleEditor({
   return (
     <form
       onSubmit={(event) => void submit(event)}
-      className="space-y-4 border-y border-border/70 bg-muted/15 px-3 py-4"
+      className="space-y-4 rounded-lg border border-hairline bg-surface p-4 shadow-[var(--shadow-sm)]"
     >
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-foreground">
+        <h3 className="text-sm font-semibold text-fg">
           {editing ? t("Edit inspection schedule") : t("New inspection schedule")}
         </h3>
         <Button
@@ -155,7 +154,7 @@ export function ScheduleEditor({
             value={name}
             maxLength={MAX_NAME_LENGTH}
             onChange={(event) => setName(event.target.value)}
-            className="min-h-11"
+            className="h-9"
             required
           />
         </Field>
@@ -172,7 +171,7 @@ export function ScheduleEditor({
             placeholder="2"
             value={concurrency}
             onChange={(event) => setConcurrency(event.target.value)}
-            className="min-h-11"
+            className="h-9"
           />
         </Field>
       </div>
@@ -198,7 +197,7 @@ export function ScheduleEditor({
               inputMode="numeric"
               value={intervalAmount}
               onChange={(event) => setIntervalAmount(event.target.value)}
-              className="min-h-11 w-24"
+              className="h-9 w-24"
               required
             />
           </Field>
@@ -208,7 +207,7 @@ export function ScheduleEditor({
               onValueChange={(next) => setIntervalUnit(next as ScheduleIntervalUnit)}
               disabled={saving}
             >
-              <SelectTrigger id={`${idBase}-interval-unit`} className="min-h-11 w-32">
+              <SelectTrigger id={`${idBase}-interval-unit`} className="h-9 w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -220,7 +219,7 @@ export function ScheduleEditor({
               </SelectContent>
             </Select>
           </Field>
-          <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+          <label className="flex h-9 items-center gap-2 text-sm font-medium">
             <Checkbox
               checked={enabled}
               onCheckedChange={(checked) => setEnabled(checked === true)}
@@ -229,7 +228,7 @@ export function ScheduleEditor({
             {t("Enabled")}
           </label>
         </div>
-        <p className="text-xs text-ink-2">
+        <p className="text-xs text-fg-secondary">
           {intervalValid
             ? describeInterval(intervalSec)
             : t("Minimum interval is 300 seconds (5 minutes).")}
@@ -237,7 +236,7 @@ export function ScheduleEditor({
       </fieldset>
 
       {!valid ? (
-        <p className="text-xs text-ink-2">
+        <p className="text-xs text-fg-secondary">
           {t(
             "Name, scope, at least one check, and a 300-second minimum interval are required.",
           )}
