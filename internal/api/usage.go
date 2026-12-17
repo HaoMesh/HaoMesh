@@ -101,7 +101,7 @@ func buildPoolUsageResponse(p *model.Pool, rows []model.UsageRow, active int64) 
 // previously issued 2 requests per pool; this endpoint returns all of them at
 // once.
 type poolOverviewResponse struct {
-	Pool    *poolResponse         `json:"pool"`
+	Pool    *poolResponse          `json:"pool"`
 	Runtime *runtimeStatusResponse `json:"runtime"`
 	Usage   *poolUsageResponse     `json:"usage"`
 }
