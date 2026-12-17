@@ -477,28 +477,6 @@ export function diffUpstreamPresets(
   })
 }
 
-export interface InspectionPolicy {
-  concurrency: number
-  updatedAt?: string
-}
-
-export interface UpdateInspectionPolicyInput {
-  concurrency?: number
-}
-
-export function getInspectionPolicy(): Promise<{ policy: InspectionPolicy }> {
-  return request("/api/v1/inspection-policy")
-}
-
-export function updateInspectionPolicy(
-  input: UpdateInspectionPolicyInput,
-): Promise<{ policy: InspectionPolicy }> {
-  return request("/api/v1/inspection-policy", {
-    method: "PUT",
-    body: JSON.stringify(input),
-  })
-}
-
 export interface NodeUnlockCheckResult {
   inspection: unknown
   checkedTargets: string[]

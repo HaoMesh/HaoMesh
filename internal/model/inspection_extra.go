@@ -46,13 +46,12 @@ const DefaultInspectionStaleAfter = 15 * time.Minute
 // Sentinel errors let the API map validation and conflict failures to stable
 // HTTP codes instead of exposing SQL text.
 var (
-	ErrInvalidInspectionPolicy = errors.New("invalid inspection policy")
-	ErrInvalidJob              = errors.New("invalid inspection job")
-	ErrInvalidSchedule         = errors.New("invalid inspection schedule")
-	ErrInvalidScope            = errors.New("invalid inspection scope")
-	ErrInvalidNodes            = errors.New("invalid inspection nodes")
-	ErrTooManyNodes            = errors.New("too many inspection nodes")
-	ErrJobLimit                = errors.New("inspection job limit reached")
+	ErrInvalidJob      = errors.New("invalid inspection job")
+	ErrInvalidSchedule = errors.New("invalid inspection schedule")
+	ErrInvalidScope    = errors.New("invalid inspection scope")
+	ErrInvalidNodes    = errors.New("invalid inspection nodes")
+	ErrTooManyNodes    = errors.New("too many inspection nodes")
+	ErrJobLimit        = errors.New("inspection job limit reached")
 )
 
 // NormalizeInspectionChecks validates and de-duplicates check ids while
@@ -84,11 +83,3 @@ func NormalizeInspectionChecks(ids []string, allowed map[string]struct{}) ([]str
 // else is configured. Two keeps a subscription from seeing a burst while still
 // finishing a large batch in reasonable time.
 const DefaultConcurrency = 2
-
-// DefaultInspectionPolicy returns the tenant default concurrency.
-func DefaultInspectionPolicy(tenantID string) InspectionPolicy {
-	return InspectionPolicy{
-		TenantID:    tenantID,
-		Concurrency: DefaultConcurrency,
-	}
-}

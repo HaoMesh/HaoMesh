@@ -19,9 +19,6 @@ export const SCHEDULE_INTERVAL_PRESETS = [
   { seconds: 300, label: "Every 5 minutes" },
 ] as const
 
-export type ScheduleIntervalPresetSeconds =
-  (typeof SCHEDULE_INTERVAL_PRESETS)[number]["seconds"]
-
 const UNIT_SECONDS = [
   { seconds: 604_800, one: "Week", many: "Weeks" },
   { seconds: 86_400, one: "Day", many: "Days" },

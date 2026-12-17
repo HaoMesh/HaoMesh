@@ -129,16 +129,3 @@ type DueInspectionScheduleRun struct {
 	Job      *InspectionJob
 	Err      error
 }
-
-// InspectionPolicy is the tenant-wide inspection default: how many nodes run
-// at once. A batch or a schedule may override the count for its own run.
-type InspectionPolicy struct {
-	TenantID    string
-	Concurrency int
-	UpdatedAt   time.Time
-}
-
-// UpsertInspectionPolicyInput carries the tenant-level policy write request.
-type UpsertInspectionPolicyInput struct {
-	Concurrency int
-}

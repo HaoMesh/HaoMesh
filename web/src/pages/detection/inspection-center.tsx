@@ -807,7 +807,7 @@ function scheduleIntervalLabel(intervalSec: number) {
 export function InspectionCenter({
   jobId,
   active,
-  section = "all",
+  section,
   onSelectJob,
   onOpenLogs,
   initialCreateOpen = false,
@@ -816,15 +816,15 @@ export function InspectionCenter({
 }: {
   jobId: string
   active: boolean
-  section?: "tasks" | "logs" | "all"
+  section: "tasks" | "logs"
   onSelectJob: (id: string) => void
   onOpenLogs?: (id: string) => void
   initialCreateOpen?: boolean
   initialScope?: string
   onMutated?: () => void
 }) {
-  const showTasks = section === "all" || section === "tasks"
-  const showLogs = section === "all" || section === "logs"
+  const showTasks = section === "tasks"
+  const showLogs = section === "logs"
   const [jobs, setJobs] = useState<InspectionJob[]>([])
   const [jobsLoading, setJobsLoading] = useState(true)
   const [jobsLoadingMore, setJobsLoadingMore] = useState(false)
@@ -1727,7 +1727,7 @@ export function InspectionCenter({
         </p>
       ) : null}
 
-      {!(showTasks && !showLogs) || activeJobs.length > 0 ? (
+      {showLogs || activeJobs.length > 0 ? (
         <RunningBatchStrip
           jobs={activeJobs}
           lastFinishedAt={lastFinishedAt}

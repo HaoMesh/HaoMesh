@@ -50,7 +50,7 @@ import (
 	workspacestore "haomesh/internal/workspace/storeadapter"
 )
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 type Server struct {
 	cfg            config.Config
