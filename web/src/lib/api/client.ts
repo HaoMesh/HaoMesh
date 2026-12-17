@@ -1,4 +1,5 @@
 import { coalesce, dedupeKey } from "./coalesce"
+import { invalidateCache, readCache, writeCache } from "./cache"
 
 const rawBase = import.meta.env.VITE_API_BASE ?? ""
 export const API_BASE = rawBase.replace(/\/$/, "")
@@ -118,8 +119,33 @@ function parseApiError(status: number, text: string): ApiError {
 // otherwise be its own database read.
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const key = dedupeKey(path, init)
-  if (key) return coalesce(key, () => requestOnce<T>(path, init))
-  return requestOnce<T>(path, init)
+  if (!key) return requestOnce<T>(path, init)
+
+  // A cached GET answers immediately; the caller may then revalidate.
+  const cached = readCache<T>(key)
+  if (cached !== undefined) return cached
+
+  return coalesce(key, async () => {
+    const value = await requestOnce<T>(path, init)
+    writeCache(key, value)
+    return value
+  })
+}
+
+/**
+ * Requests a GET and stores the payload, bypassing the read cache.
+ *
+ * Pages that paint a stale entry first call this to revalidate: they must see
+ * the server's current answer, not the copy they just rendered.
+ */
+export async function requestFresh<T>(path: string, init?: RequestInit): Promise<T> {
+  const key = dedupeKey(path, init)
+  if (!key) return requestOnce<T>(path, init)
+  return coalesce(key, async () => {
+    const value = await requestOnce<T>(path, init)
+    writeCache(key, value)
+    return value
+  })
 }
 
 async function requestOnce<T>(path: string, init?: RequestInit): Promise<T> {
@@ -137,6 +163,17 @@ async function requestOnce<T>(path: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     throw parseApiError(response.status, text)
+  }
+
+  // A successful write makes every cached list of that resource stale. The
+  // path's first two segments name the resource ("/api/v1/route-rules/abc" ->
+  // "/api/v1/route-rules"), so a single edit clears the list it belongs to.
+  const method = (init?.method ?? "GET").toUpperCase()
+  if (method !== "GET" && method !== "HEAD") {
+    const segments = path.split("?")[0].split("/").filter(Boolean)
+    if (segments.length >= 2) {
+      invalidateCache("/" + segments.slice(0, 2).join("/"))
+    }
   }
 
   if (!text) {

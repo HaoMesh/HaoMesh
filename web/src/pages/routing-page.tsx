@@ -96,6 +96,8 @@ import {
   type TrustClass,
   type UpdateRouteRuleInput,
 } from "@/lib/api"
+import { readCacheStale } from "@/lib/api/cache"
+import { useProgressiveCount } from "@/lib/use-progressive-count"
 
 const TARGET_STRATEGY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "__default", label: "Auto lowest latency (url-test)" },
@@ -496,6 +498,16 @@ export function RoutingPage({
       }
       setActiveRuleSetId(targetId)
       if (targetId) {
+        // Paint the previous payload for this rule set first, then revalidate,
+        // so returning to the page never shows an empty table while the list
+        // is in flight.
+        const cached = readCacheStale<{ rules: RouteRule[] }>(
+          `/api/v1/route-rules?ruleSetId=${encodeURIComponent(targetId)}`,
+        )
+        if (cached?.rules?.length) {
+          setRules(cached.rules)
+          setLoading(false)
+        }
         const data = await listRouteRules(targetId)
         setRules(data.rules ?? [])
       } else {
@@ -784,6 +796,11 @@ export function RoutingPage({
       return true
     })
   }, [sortedRules, stageFilter, urlState.q, urlState.status])
+
+  // Paint a first screen, then append the rest on animation frames. The data
+  // arrives in one 160KB response in a few milliseconds; it is the DOM for 350
+  // rows of twenty elements that stalls the first paint.
+  const visibleRuleCount = useProgressiveCount(filteredRules.length)
 
   const ruleChainStages = useMemo(() => {
     const stages = new Map<string, { label: string; count: number }>()
@@ -1685,7 +1702,7 @@ export function RoutingPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {filteredRules.map((rule, index) => {
+                {filteredRules.slice(0, visibleRuleCount).map((rule, index) => {
                   const highlighted = highlightRuleId === rule.id
                   const deleting = deletingId === rule.id
                   const toggling = togglingId === rule.id
