@@ -47,6 +47,36 @@ const RISK_LABELS_ZH: Record<string, string> = {
   high: "高风险 IP",
 }
 
+const HINT_LABELS_ZH: Record<string, string> = {
+  ai: "AI 服务",
+  openai: "OpenAI / ChatGPT",
+  chatgpt: "ChatGPT",
+  claude: "Claude",
+  gemini: "Gemini",
+  copilot: "Copilot",
+  grok: "Grok",
+  streaming: "流媒体",
+  netflix: "Netflix",
+  disney: "Disney+",
+  youtube: "YouTube",
+  tiktok: "TikTok",
+  spotify: "Spotify",
+}
+
+const IPTYPE_LABELS_ZH: Record<string, string> = {
+  residential: "住宅 IP",
+  business: "商业 IP",
+  datacenter: "机房 IP",
+  hosting: "托管 IP",
+  mobile: "移动 IP",
+  education: "教育网 IP",
+  government: "政府 IP",
+  military: "军事 IP",
+  library: "图书馆 IP",
+  cdn: "CDN IP",
+  anycast: "任播 IP",
+}
+
 const VIS_LABELS_ZH: Record<string, string> = {
   private: "私有节点",
   public: "公开节点",
@@ -113,6 +143,16 @@ export function formatTagLabel(tag: string, lang = getActiveLanguage()): string 
 
   if (ns === "risk") {
     if (lang === "zh") return RISK_LABELS_ZH[valLower] ?? val
+    return val
+  }
+
+  if (ns === "hint") {
+    if (lang === "zh") return HINT_LABELS_ZH[valLower] ?? val
+    return val
+  }
+
+  if (ns === "iptype") {
+    if (lang === "zh") return IPTYPE_LABELS_ZH[valLower] ?? val
     return val
   }
 

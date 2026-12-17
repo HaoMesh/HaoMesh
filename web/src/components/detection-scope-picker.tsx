@@ -21,6 +21,7 @@ import {
 } from "@/lib/api"
 import { t } from "@/lib/i18n"
 import { countryLabel } from "@/lib/node-format"
+import { formatTagLabel } from "@/lib/tag-labels"
 import { cn } from "@/lib/utils"
 
 const ANY_VALUE = "__any"
@@ -276,7 +277,9 @@ export function DetectionScopePicker({
           {ruleTags.length > 0 ? (
             <datalist id="scope-picker-tag-options">
               {ruleTags.map((tagKey) => (
-                <option key={tagKey} value={tagKey} />
+                <option key={tagKey} value={tagKey}>
+                  {formatTagLabel(tagKey)}
+                </option>
               ))}
             </datalist>
           ) : null}

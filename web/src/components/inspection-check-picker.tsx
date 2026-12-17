@@ -83,7 +83,7 @@ export function InspectionCheckPicker({
               checked={value.includes(item.id)}
               onCheckedChange={(checked) => toggle(item.id, checked === true)}
               onSelect={(event) => event.preventDefault()}
-              className="items-start"
+              className="items-start border-b border-hairline/60 pb-2 last:border-b-0"
             >
               <span className="min-w-0">
                 <span className="font-medium">{t(item.label)}</span>
