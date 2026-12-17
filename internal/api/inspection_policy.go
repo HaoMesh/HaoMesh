@@ -9,6 +9,8 @@ import (
 )
 
 type inspectionPolicyResponse struct {
+	Concurrency        int    `json:"concurrency"`
+	NodeIntervalMs     int    `json:"nodeIntervalMs"`
 	PaidConcurrency    int    `json:"paidConcurrency"`
 	PaidIntervalMs     int    `json:"paidIntervalMs"`
 	FreeConcurrency    int    `json:"freeConcurrency"`
@@ -25,6 +27,8 @@ type inspectionPolicyPresetResponse struct {
 	ID                 string `json:"id"`
 	Name               string `json:"name"`
 	Description        string `json:"description"`
+	Concurrency        int    `json:"concurrency"`
+	NodeIntervalMs     int    `json:"nodeIntervalMs"`
 	PaidConcurrency    int    `json:"paidConcurrency"`
 	PaidIntervalMs     int    `json:"paidIntervalMs"`
 	FreeConcurrency    int    `json:"freeConcurrency"`
@@ -37,6 +41,8 @@ type inspectionPolicyPresetResponse struct {
 
 type updateInspectionPolicyRequest struct {
 	PresetID           string  `json:"presetId"`
+	Concurrency        *int    `json:"concurrency"`
+	NodeIntervalMs     *int    `json:"nodeIntervalMs"`
 	PaidConcurrency    *int    `json:"paidConcurrency"`
 	PaidIntervalMs     *int    `json:"paidIntervalMs"`
 	FreeConcurrency    *int    `json:"freeConcurrency"`
@@ -49,6 +55,8 @@ type updateInspectionPolicyRequest struct {
 
 func toInspectionPolicyResponse(p model.InspectionPolicy) inspectionPolicyResponse {
 	resp := inspectionPolicyResponse{
+		Concurrency:        p.Concurrency,
+		NodeIntervalMs:     p.NodeIntervalMs,
 		PaidConcurrency:    p.PaidConcurrency,
 		PaidIntervalMs:     p.PaidIntervalMs,
 		FreeConcurrency:    p.FreeConcurrency,
@@ -73,6 +81,8 @@ func toInspectionPolicyPresetsResponse() []inspectionPolicyPresetResponse {
 			ID:                 item.ID,
 			Name:               item.Name,
 			Description:        item.Description,
+			Concurrency:        item.Concurrency,
+			NodeIntervalMs:     item.NodeIntervalMs,
 			PaidConcurrency:    item.PaidConcurrency,
 			PaidIntervalMs:     item.PaidIntervalMs,
 			FreeConcurrency:    item.FreeConcurrency,
@@ -120,6 +130,8 @@ func (s *Server) handleUpdateInspectionPolicy(w http.ResponseWriter, r *http.Req
 		return
 	}
 	in := model.UpsertInspectionPolicyInput{
+		Concurrency:        cur.Concurrency,
+		NodeIntervalMs:     cur.NodeIntervalMs,
 		PaidConcurrency:    cur.PaidConcurrency,
 		PaidIntervalMs:     cur.PaidIntervalMs,
 		FreeConcurrency:    cur.FreeConcurrency,
@@ -135,6 +147,8 @@ func (s *Server) handleUpdateInspectionPolicy(w http.ResponseWriter, r *http.Req
 		in.PresetID = pid
 		for _, preset := range model.BuiltinInspectionPolicyPresets() {
 			if preset.ID == pid {
+				in.Concurrency = preset.Concurrency
+				in.NodeIntervalMs = preset.NodeIntervalMs
 				in.PaidConcurrency = preset.PaidConcurrency
 				in.PaidIntervalMs = preset.PaidIntervalMs
 				in.FreeConcurrency = preset.FreeConcurrency
@@ -146,6 +160,12 @@ func (s *Server) handleUpdateInspectionPolicy(w http.ResponseWriter, r *http.Req
 				break
 			}
 		}
+	}
+	if req.Concurrency != nil {
+		in.Concurrency = *req.Concurrency
+	}
+	if req.NodeIntervalMs != nil {
+		in.NodeIntervalMs = *req.NodeIntervalMs
 	}
 	if req.PaidConcurrency != nil {
 		in.PaidConcurrency = *req.PaidConcurrency

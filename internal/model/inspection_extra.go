@@ -80,13 +80,18 @@ func NormalizeInspectionChecks(ids []string, allowed map[string]struct{}) ([]str
 	return out, nil
 }
 
-// DefaultInspectionPolicy returns the balanced anti-risk tenant default.
+// DefaultConcurrency is how many nodes a tenant checks at once when nothing
+// else is configured. Two keeps a subscription from seeing a burst while still
+// finishing a large batch in reasonable time.
+const DefaultConcurrency = 2
+
+// DefaultInspectionPolicy returns the tenant default: one concurrency limit for
+// every node, plus strict real-connectivity verification.
 func DefaultInspectionPolicy(tenantID string) InspectionPolicy {
 	return InspectionPolicy{
 		TenantID:           tenantID,
-		PaidConcurrency:    1,
-		PaidIntervalMs:     800,
-		FreeConcurrency:    8,
+		Concurrency:        DefaultConcurrency,
+		NodeIntervalMs:     0,
 		StrictConnectivity: true,
 		GoogleVerifyURL:    "https://www.google.com/generate_204",
 		PayloadVerifyURL:   "https://www.cloudflare.com/cdn-cgi/trace",
@@ -96,17 +101,17 @@ func DefaultInspectionPolicy(tenantID string) InspectionPolicy {
 	}
 }
 
-// BuiltinInspectionPolicyPresets returns recommended profiles synthesized from
-// active open-source proxy checker repositories (subs-check, sublinkPro, Mihomo).
+// BuiltinInspectionPolicyPresets returns recommended concurrency profiles. All
+// nodes are treated alike; the presets differ only in how many run at once and
+// how long they wait between runs.
 func BuiltinInspectionPolicyPresets() []InspectionPolicyPreset {
 	return []InspectionPolicyPreset{
 		{
 			ID:                 "balanced-anti-risk",
-			Name:               "推荐 · 订阅单节点防风控 + 免费并发 + Google 防假阳性",
-			Description:        "付费机场订阅同源严格单节点串行（间隔 800ms）防封号限流；免费/打野节点 8 并发快速筛活；严格校验 204 状态码 + Google 真实 HTTPS + Cloudflare 载荷。",
-			PaidConcurrency:    1,
-			PaidIntervalMs:     800,
-			FreeConcurrency:    8,
+			Name:               "推荐 · 统一 2 并发 + Google 防假阳性",
+			Description:        "所有节点一视同仁，同时检测 2 个，节点间不额外等待。适合日常维护：既能较快出结果，又不会对订阅源造成突发流量。",
+			Concurrency:        2,
+			NodeIntervalMs:     0,
 			StrictConnectivity: true,
 			GoogleVerifyURL:    "https://www.google.com/generate_204",
 			PayloadVerifyURL:   "https://www.cloudflare.com/cdn-cgi/trace",
@@ -115,11 +120,10 @@ func BuiltinInspectionPolicyPresets() []InspectionPolicyPreset {
 		},
 		{
 			ID:                 "subs-check-fast",
-			Name:               "subs-check · 免费/打野高速洗池（20 并发）",
-			Description:        "适合大批量免费公开池与野生节点快速测活，免费/打野提升至 20 并发；付费订阅依然保持同源单节点串行（间隔 500ms）防风控。",
-			PaidConcurrency:    1,
-			PaidIntervalMs:     500,
-			FreeConcurrency:    20,
+			Name:               "高速 · 统一 8 并发",
+			Description:        "适合大批量公开池快速筛活：同时检测 8 个节点。订阅源较多或节点量很大时使用，注意个别机场可能对并发敏感。",
+			Concurrency:        8,
+			NodeIntervalMs:     0,
 			StrictConnectivity: true,
 			GoogleVerifyURL:    "https://www.google.com/generate_204",
 			PayloadVerifyURL:   "https://www.cloudflare.com/cdn-cgi/trace",
@@ -128,11 +132,10 @@ func BuiltinInspectionPolicyPresets() []InspectionPolicyPreset {
 		},
 		{
 			ID:                 "sublinkpro-conservative",
-			Name:               "sublinkPro · 高敏机场保守防风控（1.5s 间隔）",
-			Description:        "面向严格审计/限设备数机场：付费订阅同源单节点串行且节点间冷却 1500ms，免费/打野 6 并发，全程开启 Google 真实连通性校验。",
-			PaidConcurrency:    1,
-			PaidIntervalMs:     1500,
-			FreeConcurrency:    6,
+			Name:               "保守 · 统一 1 并发（1s 间隔）",
+			Description:        "面向严格审计或限设备数的机场：同一时间只检测 1 个节点，且每次之间冷却 1000ms。最慢，但最不容易触发风控。",
+			Concurrency:        1,
+			NodeIntervalMs:     1000,
 			StrictConnectivity: true,
 			GoogleVerifyURL:    "https://www.google.com/generate_204",
 			PayloadVerifyURL:   "https://www.cloudflare.com/cdn-cgi/trace",

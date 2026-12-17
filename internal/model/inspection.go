@@ -70,6 +70,8 @@ type ClaimedInspectionItem struct {
 	Checks         []string
 	SourceID       string
 	SourceCategory string
+	// JobConcurrency is the batch's own limit; zero means use the tenant policy.
+	JobConcurrency int
 }
 
 // InspectionSchedule is a recurring batch definition. Names are unique per
@@ -81,6 +83,7 @@ type InspectionSchedule struct {
 	ScopeExpression string
 	Checks          []string
 	IntervalSec     int
+	Concurrency     int
 	Enabled         bool
 	LastRunAt       *time.Time
 	NextRunAt       *time.Time
@@ -94,6 +97,8 @@ type CreateInspectionJobInput struct {
 	Scope   string
 	NodeIDs []string
 	Checks  []string
+	// Concurrency overrides the tenant policy for this batch only.
+	Concurrency int
 }
 
 // CreateInspectionScheduleInput carries the recurring-schedule creation request.
@@ -102,6 +107,7 @@ type CreateInspectionScheduleInput struct {
 	ScopeExpression string
 	Checks          []string
 	IntervalSec     int
+	Concurrency     int
 	Enabled         bool
 }
 
@@ -111,6 +117,7 @@ type UpdateInspectionScheduleInput struct {
 	ScopeExpression *string
 	Checks          *[]string
 	IntervalSec     *int
+	Concurrency     *int
 	Enabled         *bool
 }
 
@@ -126,7 +133,11 @@ type DueInspectionScheduleRun struct {
 // InspectionPolicy controls tenant-level anti-risk-control concurrency and
 // strict real-usability connectivity checks (avoiding false-positive latency).
 type InspectionPolicy struct {
-	TenantID           string
+	TenantID string
+	// Concurrency is the tenant-wide limit applied to every node alike; the
+	// per-source paid/free tiers are gone.
+	Concurrency        int
+	NodeIntervalMs     int
 	PaidConcurrency    int
 	PaidIntervalMs     int
 	FreeConcurrency    int
@@ -139,11 +150,13 @@ type InspectionPolicy struct {
 	UpdatedAt          time.Time
 }
 
-// InspectionPolicyPreset is a curated GitHub-recommended configuration profile.
+// InspectionPolicyPreset is a curated concurrency configuration profile.
 type InspectionPolicyPreset struct {
 	ID                 string
 	Name               string
 	Description        string
+	Concurrency        int
+	NodeIntervalMs     int
 	PaidConcurrency    int
 	PaidIntervalMs     int
 	FreeConcurrency    int
@@ -156,6 +169,8 @@ type InspectionPolicyPreset struct {
 
 // UpsertInspectionPolicyInput carries the tenant-level policy write request.
 type UpsertInspectionPolicyInput struct {
+	Concurrency        int
+	NodeIntervalMs     int
 	PaidConcurrency    int
 	PaidIntervalMs     int
 	FreeConcurrency    int

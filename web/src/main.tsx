@@ -9,6 +9,7 @@ import { I18nProvider } from "./lib/i18n"
 import { AuthProvider } from "./lib/auth-context"
 import { ErrorBoundary } from "./components/error-boundary.tsx"
 import App from "./App.tsx"
+import { Toaster } from "./components/ui/toaster"
 import { TooltipProvider } from "./components/ui/tooltip"
 
 const THEME_KEY = "haomesh-theme"
@@ -38,6 +39,7 @@ createRoot(document.getElementById("root")!).render(
         <TooltipProvider>
           <AuthProvider>
             <App />
+            <Toaster />
           </AuthProvider>
         </TooltipProvider>
       </ErrorBoundary>

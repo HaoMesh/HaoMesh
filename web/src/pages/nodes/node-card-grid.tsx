@@ -20,6 +20,7 @@ import { t } from "@/lib/i18n"
 import {
   countryLabel,
   formatLatency,
+  ipTypeLabel,
   isPastDate,
   sourceCategoryLabel,
 } from "@/lib/node-format"
@@ -260,6 +261,21 @@ export function NodeCardGrid({
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <ProtocolTag protocol={node.protocol} />
                       <TrustBadge value={node.trustClass} />
+                      {node.ipType ? (
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center rounded-full border px-1.5 leading-4",
+                            node.ipType === "residential"
+                              ? "badge-success"
+                              : node.ipType === "mobile"
+                                ? "badge-info"
+                                : "badge-warning",
+                          )}
+                          title={t("IP type")}
+                        >
+                          {ipTypeLabel(node.ipType)}
+                        </span>
+                      ) : null}
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         <span className={cn("size-1.5 shrink-0 rounded-full", probeDot)} aria-hidden="true" />
                         {probeLabel}

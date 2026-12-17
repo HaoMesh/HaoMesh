@@ -3015,14 +3015,7 @@ export function NodesPage() {
             label={t("Healthy nodes")}
             value={statValue(nodeStats?.healthy)}
             hint={t("Last probe OK")}
-            active={filters.reachability === "ok"}
             compact
-            onClick={() =>
-              handleFilterChange(
-                "reachability",
-                filters.reachability === "ok" ? "" : "ok",
-              )
-            }
           />
           <StatCard
             icon={AlertTriangle}

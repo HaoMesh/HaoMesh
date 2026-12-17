@@ -43,13 +43,15 @@ func (r *InspectionPolicyRepository) Get(ctx context.Context, scope TenantScope)
 	}
 	var out InspectionPolicy
 	err := r.store.pool.QueryRow(ctx, `
-		SELECT tenant_id::text, paid_concurrency, paid_interval_ms, free_concurrency,
+		SELECT tenant_id::text, concurrency, node_interval_ms,
+		       paid_concurrency, paid_interval_ms, free_concurrency,
 		       strict_connectivity, google_verify_url, payload_verify_url,
 		       preset_id, source_label, source_url, updated_at
 		FROM inspection_policies
 		WHERE tenant_id = $1
 	`, scope.TenantID).Scan(
-		&out.TenantID, &out.PaidConcurrency, &out.PaidIntervalMs, &out.FreeConcurrency,
+		&out.TenantID, &out.Concurrency, &out.NodeIntervalMs,
+		&out.PaidConcurrency, &out.PaidIntervalMs, &out.FreeConcurrency,
 		&out.StrictConnectivity, &out.GoogleVerifyURL, &out.PayloadVerifyURL,
 		&out.PresetID, &out.SourceLabel, &out.SourceURL, &out.UpdatedAt,
 	)
@@ -111,11 +113,14 @@ func (r *InspectionPolicyRepository) Upsert(ctx context.Context, scope TenantSco
 	var out InspectionPolicy
 	err = r.store.pool.QueryRow(ctx, `
 		INSERT INTO inspection_policies (
-			tenant_id, paid_concurrency, paid_interval_ms, free_concurrency,
+			tenant_id, concurrency, node_interval_ms,
+			paid_concurrency, paid_interval_ms, free_concurrency,
 			strict_connectivity, google_verify_url, payload_verify_url,
 			preset_id, source_label, source_url, updated_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now())
 		ON CONFLICT (tenant_id) DO UPDATE SET
+			concurrency = EXCLUDED.concurrency,
+			node_interval_ms = EXCLUDED.node_interval_ms,
 			paid_concurrency = EXCLUDED.paid_concurrency,
 			paid_interval_ms = EXCLUDED.paid_interval_ms,
 			free_concurrency = EXCLUDED.free_concurrency,
@@ -126,12 +131,15 @@ func (r *InspectionPolicyRepository) Upsert(ctx context.Context, scope TenantSco
 			source_label = EXCLUDED.source_label,
 			source_url = EXCLUDED.source_url,
 			updated_at = now()
-		RETURNING tenant_id::text, paid_concurrency, paid_interval_ms, free_concurrency,
+		RETURNING tenant_id::text, concurrency, node_interval_ms,
+		          paid_concurrency, paid_interval_ms, free_concurrency,
 		          strict_connectivity, google_verify_url, payload_verify_url,
 		          preset_id, source_label, source_url, updated_at
-	`, scope.TenantID, in.PaidConcurrency, in.PaidIntervalMs, in.FreeConcurrency,
+	`, scope.TenantID, in.Concurrency, in.NodeIntervalMs,
+		in.PaidConcurrency, in.PaidIntervalMs, in.FreeConcurrency,
 		in.StrictConnectivity, googleURL, payloadURL, presetID, sourceLabel, sourceURL).Scan(
-		&out.TenantID, &out.PaidConcurrency, &out.PaidIntervalMs, &out.FreeConcurrency,
+		&out.TenantID, &out.Concurrency, &out.NodeIntervalMs,
+		&out.PaidConcurrency, &out.PaidIntervalMs, &out.FreeConcurrency,
 		&out.StrictConnectivity, &out.GoogleVerifyURL, &out.PayloadVerifyURL,
 		&out.PresetID, &out.SourceLabel, &out.SourceURL, &out.UpdatedAt,
 	)

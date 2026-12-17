@@ -1,7 +1,12 @@
-import { coalesce, dedupeKey } from "./coalesce"
-import { invalidateCache, readCache, writeCache } from "./cache"
+import { coalesce, dedupeKey } from "./coalesce.ts"
+import { invalidateCache, readCache, writeCache } from "./cache.ts"
 
-const rawBase = import.meta.env.VITE_API_BASE ?? ""
+// `import.meta.env` exists only under Vite; reading it unguarded would throw
+// when the module is loaded by `node --test`.
+const rawBase =
+  "env" in import.meta && typeof import.meta.env === "object"
+    ? (import.meta.env.VITE_API_BASE ?? "")
+    : ""
 export const API_BASE = rawBase.replace(/\/$/, "")
 
 // The admin API authenticates with an HttpOnly session cookie. The browser
@@ -78,7 +83,7 @@ async function fetchWithTimeout(
     }
   }
 
-  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const timer = globalThis.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
     return await fetch(input, {
       ...init,
@@ -92,7 +97,7 @@ async function fetchWithTimeout(
     }
     throw error
   } finally {
-    window.clearTimeout(timer)
+    globalThis.clearTimeout(timer)
     detachExternal?.()
   }
 }

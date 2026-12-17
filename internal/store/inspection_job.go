@@ -247,7 +247,7 @@ func (r *InspectionJobRepository) CreateInspectionJob(ctx context.Context, scope
 	if err := lockInspectionTenantTx(ctx, tx, scope); err != nil {
 		return nil, err
 	}
-	job, err := createInspectionJobTx(ctx, tx, scope, name, expression, checks, nodeIDs)
+	job, err := createInspectionJobTx(ctx, tx, scope, name, expression, checks, nodeIDs, in.Concurrency)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func lockInspectionTenantTx(ctx context.Context, tx pgx.Tx, scope TenantScope) e
 // createInspectionJobTx enforces the active-job cap, expands the node set and
 // inserts the job plus its queued items. The caller owns the transaction and
 // must already hold the tenant row lock.
-func createInspectionJobTx(ctx context.Context, tx pgx.Tx, scope TenantScope, name, expression string, checks, nodeIDs []string) (*InspectionJob, error) {
+func createInspectionJobTx(ctx context.Context, tx pgx.Tx, scope TenantScope, name, expression string, checks, nodeIDs []string, concurrency int) (*InspectionJob, error) {
 	var active int
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*)::int FROM inspection_jobs
@@ -303,11 +303,12 @@ func createInspectionJobTx(ctx context.Context, tx pgx.Tx, scope TenantScope, na
 	}
 	row := tx.QueryRow(ctx,
 		`INSERT INTO inspection_jobs
-		 (id, tenant_id, name, scope_expression, checks, total, status, started_at, finished_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		 (id, tenant_id, name, scope_expression, checks, total, status, concurrency, started_at, finished_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		 RETURNING id::text, tenant_id::text, name, scope_expression, checks, total, status,
 		           created_at, started_at, finished_at`,
-		jobID, scope.TenantID, name, expression, checks, len(nodes), status, startedAt, finishedAt)
+		jobID, scope.TenantID, name, expression, checks, len(nodes), status,
+		nullableConcurrency(concurrency), startedAt, finishedAt)
 	job, err := scanInspectionJobBase(row)
 	if err != nil {
 		return nil, fmt.Errorf("create inspection job: %w", err)
@@ -682,10 +683,34 @@ func (r *InspectionJobRepository) ClaimInspectionJobItems(ctx context.Context, s
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Capacity is enforced per batch: a job may only have as many items in
+	// flight as its own concurrency (or the tenant default). Without this the
+	// claim marks every queued item running before it can start, which makes
+	// the batch look like it ran everything at once and leaves those rows
+	// uncancellable (only queued items can be cancelled).
 	rows, err := tx.Query(ctx,
-		`SELECT i.id, i.job_id::text, i.node_id::text, j.checks,
-		        COALESCE(owner.source_id::text, ''), COALESCE(n.source_category, 'unclassified')
+		`WITH capacity AS (
+		   SELECT j.id AS job_id,
+		          COALESCE(j.concurrency, $3) AS lim,
+		          (SELECT count(*) FROM inspection_job_items r
+		            WHERE r.tenant_id=j.tenant_id AND r.job_id=j.id
+		              AND r.status='running') AS inflight
+		   FROM inspection_jobs j
+		   WHERE j.tenant_id=$1 AND j.status IN ('queued','running')
+		 ),
+		 claimable AS (
+		   SELECT i.id,
+		          ROW_NUMBER() OVER (PARTITION BY i.job_id ORDER BY i.id) AS rn,
+		          GREATEST(c.lim - c.inflight, 0) AS free
+		   FROM inspection_job_items i
+		   JOIN capacity c ON c.job_id=i.job_id
+		   WHERE i.tenant_id=$1 AND i.status='queued'
+		 )
+		 SELECT i.id, i.job_id::text, i.node_id::text, j.checks,
+		        COALESCE(owner.source_id::text, ''), COALESCE(n.source_category, 'unclassified'),
+		        COALESCE(j.concurrency, 0)
 		 FROM inspection_job_items i
+		 JOIN claimable cl ON cl.id=i.id AND cl.rn <= cl.free
 		 JOIN inspection_jobs j ON j.tenant_id=i.tenant_id AND j.id=i.job_id
 		 LEFT JOIN nodes n ON n.tenant_id=i.tenant_id AND n.id=i.node_id
 		 LEFT JOIN LATERAL (
@@ -695,11 +720,10 @@ func (r *InspectionJobRepository) ClaimInspectionJobItems(ctx context.Context, s
 		   ORDER BY sg.first_seen_at ASC, sg.source_id ASC
 		   LIMIT 1
 		 ) owner ON true
-		 WHERE i.tenant_id=$1 AND i.status='queued'
 		 ORDER BY i.id ASC
 		 LIMIT $2
 		 FOR UPDATE OF i SKIP LOCKED`,
-		scope.TenantID, limit)
+		scope.TenantID, limit, model.DefaultConcurrency)
 	if err != nil {
 		return nil, fmt.Errorf("claim inspection items: %w", err)
 	}
@@ -708,7 +732,7 @@ func (r *InspectionJobRepository) ClaimInspectionJobItems(ctx context.Context, s
 	jobSet := make(map[string]struct{})
 	for rows.Next() {
 		var item ClaimedInspectionItem
-		if err := rows.Scan(&item.ID, &item.JobID, &item.NodeID, &item.Checks, &item.SourceID, &item.SourceCategory); err != nil {
+		if err := rows.Scan(&item.ID, &item.JobID, &item.NodeID, &item.Checks, &item.SourceID, &item.SourceCategory, &item.JobConcurrency); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan claimed inspection item: %w", err)
 		}
@@ -1000,10 +1024,11 @@ func (r *InspectionScheduleRepository) CreateInspectionSchedule(ctx context.Cont
 	}
 	row := r.store.pool.QueryRow(ctx,
 		`INSERT INTO inspection_schedules
-		 (id, tenant_id, name, scope_expression, checks, interval_sec, enabled, next_run_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		 (id, tenant_id, name, scope_expression, checks, interval_sec, concurrency, enabled, next_run_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		 RETURNING `+inspectionScheduleColumns,
-		uuid.NewString(), scope.TenantID, name, expression, checks, interval, in.Enabled, nextRun)
+		uuid.NewString(), scope.TenantID, name, expression, checks, interval,
+		nullableConcurrency(in.Concurrency), in.Enabled, nextRun)
 	schedule, err := scanInspectionSchedule(row)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -1095,6 +1120,10 @@ func (r *InspectionScheduleRepository) UpdateInspectionSchedule(ctx context.Cont
 		interval = *in.IntervalSec
 		intervalChanged = interval != current.IntervalSec
 	}
+	concurrency := current.Concurrency
+	if in.Concurrency != nil {
+		concurrency = *in.Concurrency
+	}
 	enabled := current.Enabled
 	if in.Enabled != nil {
 		enabled = *in.Enabled
@@ -1113,10 +1142,11 @@ func (r *InspectionScheduleRepository) UpdateInspectionSchedule(ctx context.Cont
 	row := r.store.pool.QueryRow(ctx,
 		`UPDATE inspection_schedules
 		 SET name=$3, scope_expression=$4, checks=$5, interval_sec=$6,
-		     enabled=$7, next_run_at=$8, updated_at=now()
+		     concurrency=$7, enabled=$8, next_run_at=$9, updated_at=now()
 		 WHERE tenant_id=$1 AND id=$2
 		 RETURNING `+inspectionScheduleColumns,
-		scope.TenantID, current.ID, name, expression, checks, interval, enabled, nextRun)
+		scope.TenantID, current.ID, name, expression, checks, interval,
+		nullableConcurrency(concurrency), enabled, nextRun)
 	updated, err := scanInspectionSchedule(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1216,7 +1246,7 @@ func runDueInspectionScheduleTx(ctx context.Context, tx pgx.Tx, scope TenantScop
 	if err := lockInspectionTenantTx(ctx, tx, scope); err != nil {
 		return nil, err
 	}
-	job, jobErr := createInspectionJobTx(ctx, tx, scope, schedule.Name, schedule.ScopeExpression, schedule.Checks, nil)
+	job, jobErr := createInspectionJobTx(ctx, tx, scope, schedule.Name, schedule.ScopeExpression, schedule.Checks, nil, schedule.Concurrency)
 	if jobErr != nil && !inspectionScheduleSkipsRun(jobErr) {
 		return nil, jobErr
 	}
@@ -1289,7 +1319,7 @@ func (r *InspectionScheduleRepository) RunInspectionScheduleNow(ctx context.Cont
 	if err := lockInspectionTenantTx(ctx, tx, scope); err != nil {
 		return nil, nil, err
 	}
-	job, err := createInspectionJobTx(ctx, tx, scope, schedule.Name, schedule.ScopeExpression, schedule.Checks, nil)
+	job, err := createInspectionJobTx(ctx, tx, scope, schedule.Name, schedule.ScopeExpression, schedule.Checks, nil, schedule.Concurrency)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1304,7 +1334,7 @@ func (r *InspectionScheduleRepository) RunInspectionScheduleNow(ctx context.Cont
 }
 
 const inspectionScheduleColumns = `id::text, tenant_id::text, name, scope_expression, checks,
-    interval_sec, enabled, last_run_at, next_run_at, created_at, updated_at`
+    interval_sec, COALESCE(concurrency, 0), enabled, last_run_at, next_run_at, created_at, updated_at`
 
 func validateInspectionScheduleInput(name, expression string, checks []string, interval int) (string, string, []string, int, error) {
 	normalizedName, err := validateInspectionCenterName(name)
@@ -1417,7 +1447,8 @@ func scanInspectionSchedule(row inspectionJobScanner) (*InspectionSchedule, erro
 	var checks []string
 	var lastRun, nextRun pgtype.Timestamptz
 	if err := row.Scan(&out.ID, &out.TenantID, &out.Name, &out.ScopeExpression, &checks,
-		&out.IntervalSec, &out.Enabled, &lastRun, &nextRun, &out.CreatedAt, &out.UpdatedAt); err != nil {
+		&out.IntervalSec, &out.Concurrency, &out.Enabled, &lastRun, &nextRun,
+		&out.CreatedAt, &out.UpdatedAt); err != nil {
 		return nil, err
 	}
 	out.Checks = checks
@@ -1467,6 +1498,14 @@ func truncateInspectionCenterText(value string, limit int) string {
 		if len(runes) > limit {
 			return string(runes[:limit])
 		}
+	}
+	return value
+}
+
+// nullableConcurrency writes NULL for the "use the tenant policy" case.
+func nullableConcurrency(value int) any {
+	if value <= 0 {
+		return nil
 	}
 	return value
 }

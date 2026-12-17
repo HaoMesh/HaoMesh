@@ -120,12 +120,15 @@ export interface CreateInspectionJobInput {
   scope?: string
   nodeIds?: string[]
   checks: InspectionCheckId[]
+  /** Overrides the tenant concurrency for this batch only. */
+  concurrency?: number
 }
 
 export interface InspectionSchedule {
   id: string
   name: string
   scopeExpression: string
+  concurrency?: number
   checks: InspectionCheckId[]
   intervalSec: number
   enabled: boolean
@@ -140,6 +143,7 @@ export interface CreateInspectionScheduleInput {
   scopeExpression: string
   checks: InspectionCheckId[]
   intervalSec?: number
+  concurrency?: number
   enabled?: boolean
 }
 
@@ -474,6 +478,8 @@ export function diffUpstreamPresets(
 }
 
 export interface InspectionPolicy {
+  concurrency: number
+  nodeIntervalMs: number
   paidConcurrency: number
   paidIntervalMs: number
   freeConcurrency: number
@@ -490,6 +496,8 @@ export interface InspectionPolicyPreset {
   id: string
   name: string
   description: string
+  concurrency: number
+  nodeIntervalMs: number
   paidConcurrency: number
   paidIntervalMs: number
   freeConcurrency: number
@@ -502,6 +510,8 @@ export interface InspectionPolicyPreset {
 
 export interface UpdateInspectionPolicyInput {
   presetId?: string
+  concurrency?: number
+  nodeIntervalMs?: number
   paidConcurrency?: number
   paidIntervalMs?: number
   freeConcurrency?: number

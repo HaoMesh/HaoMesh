@@ -11,10 +11,11 @@ import (
 )
 
 type createInspectionJobRequest struct {
-	Name    string   `json:"name"`
-	Scope   string   `json:"scope"`
-	NodeIDs []string `json:"nodeIds"`
-	Checks  []string `json:"checks"`
+	Name        string   `json:"name"`
+	Scope       string   `json:"scope"`
+	NodeIDs     []string `json:"nodeIds"`
+	Checks      []string `json:"checks"`
+	Concurrency *int     `json:"concurrency"`
 }
 
 type inspectionJobResponse struct {
@@ -60,6 +61,7 @@ type createInspectionScheduleRequest struct {
 	ScopeExpression string   `json:"scopeExpression"`
 	Checks          []string `json:"checks"`
 	IntervalSec     int      `json:"intervalSec"`
+	Concurrency     *int     `json:"concurrency"`
 	Enabled         *bool    `json:"enabled"`
 }
 
@@ -68,6 +70,7 @@ type updateInspectionScheduleRequest struct {
 	ScopeExpression *string   `json:"scopeExpression"`
 	Checks          *[]string `json:"checks"`
 	IntervalSec     *int      `json:"intervalSec"`
+	Concurrency     *int      `json:"concurrency"`
 	Enabled         *bool     `json:"enabled"`
 }
 
@@ -77,6 +80,7 @@ type inspectionScheduleResponse struct {
 	ScopeExpression string   `json:"scopeExpression"`
 	Checks          []string `json:"checks"`
 	IntervalSec     int      `json:"intervalSec"`
+	Concurrency     int      `json:"concurrency"`
 	Enabled         bool     `json:"enabled"`
 	LastRunAt       string   `json:"lastRunAt,omitempty"`
 	NextRunAt       string   `json:"nextRunAt,omitempty"`
@@ -135,11 +139,16 @@ func (s *Server) handleCreateInspectionJob(w http.ResponseWriter, r *http.Reques
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_job", err.Error())
 		return
 	}
+	concurrency := 0
+	if req.Concurrency != nil {
+		concurrency = *req.Concurrency
+	}
 	job, err := s.inspectCenter.CreateJob(r.Context(), scope, model.CreateInspectionJobInput{
-		Name:    req.Name,
-		Scope:   req.Scope,
-		NodeIDs: req.NodeIDs,
-		Checks:  checks,
+		Name:        req.Name,
+		Scope:       req.Scope,
+		NodeIDs:     req.NodeIDs,
+		Checks:      checks,
+		Concurrency: concurrency,
 	})
 	if err != nil {
 		s.writeInspectionCenterError(w, r, err)
@@ -289,11 +298,16 @@ func (s *Server) handleCreateInspectionSchedule(w http.ResponseWriter, r *http.R
 	if interval == 0 {
 		interval = model.MinInspectionScheduleIntervalSec
 	}
+	concurrency := 0
+	if req.Concurrency != nil {
+		concurrency = *req.Concurrency
+	}
 	schedule, err := s.inspectCenter.CreateSchedule(r.Context(), scope, model.CreateInspectionScheduleInput{
 		Name:            req.Name,
 		ScopeExpression: req.ScopeExpression,
 		Checks:          checks,
 		IntervalSec:     interval,
+		Concurrency:     concurrency,
 		Enabled:         enabled,
 	})
 	if err != nil {
@@ -319,6 +333,7 @@ func (s *Server) handleUpdateInspectionSchedule(w http.ResponseWriter, r *http.R
 		Name:            req.Name,
 		ScopeExpression: req.ScopeExpression,
 		IntervalSec:     req.IntervalSec,
+		Concurrency:     req.Concurrency,
 		Enabled:         req.Enabled,
 	}
 	if req.Checks != nil {
@@ -478,6 +493,7 @@ func toInspectionScheduleResponse(schedule model.InspectionSchedule) inspectionS
 		ScopeExpression: schedule.ScopeExpression,
 		Checks:          schedule.Checks,
 		IntervalSec:     schedule.IntervalSec,
+		Concurrency:     schedule.Concurrency,
 		Enabled:         schedule.Enabled,
 		CreatedAt:       schedule.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:       schedule.UpdatedAt.UTC().Format(time.RFC3339),

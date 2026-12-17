@@ -3,7 +3,6 @@ import { Clock3, Loader2, Plus } from "lucide-react"
 
 import { DetectionScopePicker } from "@/components/detection-scope-picker"
 import { InspectionCheckPicker } from "@/components/inspection-check-picker"
-import { QueryExpressionField } from "@/components/query-expression-field"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -32,8 +31,14 @@ import { t } from "@/lib/i18n"
 import {
   MAX_NAME_LENGTH,
   MIN_SCHEDULE_SECONDS,
+  SCHEDULE_INTERVAL_PRESETS,
+  SCHEDULE_INTERVAL_UNITS,
   defaultBatchTime,
+  describeInterval,
   inspectionErrorMessage,
+  joinInterval,
+  splitInterval,
+  type ScheduleIntervalUnit,
 } from "./inspection-helpers"
 
 export function JobCreateDialog({
@@ -56,6 +61,7 @@ export function JobCreateDialog({
   const [checks, setChecks] = useState<InspectionCheckId[]>([
     ...ALL_INSPECTION_CHECK_IDS,
   ])
+  const [concurrency, setConcurrency] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -77,6 +83,7 @@ export function JobCreateDialog({
       )
       setScope(initialScope)
       setChecks([...ALL_INSPECTION_CHECK_IDS])
+      setConcurrency("")
       setSaving(false)
       setError(null)
     })
@@ -103,6 +110,10 @@ export function JobCreateDialog({
       }
       if (fixedNodes) input.nodeIds = nodeIds
       else input.scope = scope.trim()
+      const parsedConcurrency = Number(concurrency)
+      if (Number.isInteger(parsedConcurrency) && parsedConcurrency > 0) {
+        input.concurrency = parsedConcurrency
+      }
       const job = await createInspectionJob(input)
       onCreated(job)
       onOpenChange(false)
@@ -185,14 +196,6 @@ export function JobCreateDialog({
                   </Button>
                 ))}
               </div>
-              <QueryExpressionField
-                id={`${idBase}-scope`}
-                label={t("Scope expression")}
-                value={scope}
-                onChange={setScope}
-                placeholder="proto:vless AND country:jp"
-                hint={t("Examples: proto:vless, country:jp, tier:core")}
-              />
             </div>
           ) : null}
           <InspectionCheckPicker
@@ -201,6 +204,22 @@ export function JobCreateDialog({
             disabled={saving}
             hint={t("Choose the checks this batch runs.")}
           />
+          <Field
+            label={t("Concurrency for this batch")}
+            htmlFor={`${idBase}-concurrency`}
+            hint={t("Leave blank to use the detection policy default.")}
+          >
+            <Input
+              id={`${idBase}-concurrency`}
+              type="number"
+              min={1}
+              max={32}
+              placeholder={t("Policy default")}
+              value={concurrency}
+              onChange={(event) => setConcurrency(event.target.value)}
+              className="min-h-11"
+            />
+          </Field>
           {!valid ? (
             <p className="text-xs text-ink-2">
               {t("A name, scope, and at least one check are required.")}
@@ -255,9 +274,9 @@ export function ScheduleDialog({
   const [checks, setChecks] = useState<InspectionCheckId[]>([
     ...ALL_INSPECTION_CHECK_IDS,
   ])
-  const [intervalInput, setIntervalInput] = useState(
-    String(MIN_SCHEDULE_SECONDS),
-  )
+  const [intervalAmount, setIntervalAmount] = useState("5")
+  const [intervalUnit, setIntervalUnit] = useState<ScheduleIntervalUnit>("minute")
+  const [concurrency, setConcurrency] = useState("")
   const [enabled, setEnabled] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -279,14 +298,20 @@ export function ScheduleDialog({
           ? [...schedule.checks]
           : [...ALL_INSPECTION_CHECK_IDS],
       )
-      // Seconds round-trip exactly; a 450s schedule stays 450s after an edit.
-      setIntervalInput(
-        String(
-          Math.max(
-            MIN_SCHEDULE_SECONDS,
-            schedule?.intervalSec ?? MIN_SCHEDULE_SECONDS,
-          ),
+      // Seconds round-trip exactly; a 450s schedule reads back as "450 minutes"
+      // only when no larger unit divides it evenly.
+      const seed = splitInterval(
+        Math.max(
+          MIN_SCHEDULE_SECONDS,
+          schedule?.intervalSec ?? MIN_SCHEDULE_SECONDS,
         ),
+      )
+      setIntervalAmount(String(seed.amount))
+      setIntervalUnit(seed.unit)
+      setConcurrency(
+        schedule?.concurrency && schedule.concurrency > 0
+          ? String(schedule.concurrency)
+          : "",
       )
       setEnabled(schedule?.enabled ?? true)
       setSaving(false)
@@ -297,9 +322,11 @@ export function ScheduleDialog({
     }
   }, [open, schedule, initialScope])
 
-  const intervalSec = Number(intervalInput)
+  const intervalSec = joinInterval(Number(intervalAmount), intervalUnit)
   const intervalValid =
-    Number.isInteger(intervalSec) && intervalSec >= MIN_SCHEDULE_SECONDS
+    Number.isInteger(Number(intervalAmount)) &&
+    Number(intervalAmount) > 0 &&
+    intervalSec >= MIN_SCHEDULE_SECONDS
   const valid =
     name.trim().length > 0 &&
     name.trim().length <= MAX_NAME_LENGTH &&
@@ -319,6 +346,10 @@ export function ScheduleDialog({
         checks,
         intervalSec,
         enabled,
+      }
+      const parsedConcurrency = Number(concurrency)
+      if (Number.isInteger(parsedConcurrency) && parsedConcurrency > 0) {
+        input.concurrency = parsedConcurrency
       }
       if (schedule) {
         const patch: UpdateInspectionScheduleInput = input
@@ -373,48 +404,97 @@ export function ScheduleDialog({
             onChange={setScope}
             disabled={saving}
           />
-          <QueryExpressionField
-            id={`${idBase}-scope`}
-            label={t("Scope expression")}
-            value={scope}
-            onChange={setScope}
-            placeholder="proto:vless AND country:jp"
-            hint={t("Examples: proto:vless, country:jp, tier:core")}
-          />
           <InspectionCheckPicker
             value={checks}
             onChange={setChecks}
             disabled={saving}
             hint={t("Choose the checks each scheduled batch runs.")}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label={t("Interval (seconds)")}
-              htmlFor={`${idBase}-interval`}
-            >
-              <Input
-                id={`${idBase}-interval`}
-                type="number"
-                min={MIN_SCHEDULE_SECONDS}
-                step={1}
-                value={intervalInput}
-                onChange={(event) => setIntervalInput(event.target.value)}
-                className="min-h-11"
-                required
-              />
-              <p className="text-xs text-ink-2">
-                {t("Minimum interval is 300 seconds (5 minutes).")}
-              </p>
-            </Field>
-            <label className="flex items-center gap-2 self-end text-sm font-medium">
-              <Checkbox
-                checked={enabled}
-                onCheckedChange={(checked) => setEnabled(checked === true)}
-                disabled={saving}
-              />
-              {t("Enabled")}
-            </label>
-          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">{t("Run every")}</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {SCHEDULE_INTERVAL_PRESETS.map((preset) => {
+                const active = intervalSec === preset.seconds
+                return (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    size="sm"
+                    variant={active ? "default" : "outline"}
+                    aria-pressed={active}
+                    disabled={saving}
+                    onClick={() => {
+                      const split = splitInterval(preset.seconds)
+                      setIntervalAmount(String(split.amount))
+                      setIntervalUnit(split.unit)
+                    }}
+                  >
+                    {t(preset.label)}
+                  </Button>
+                )
+              })}
+            </div>
+            <div className="flex flex-wrap items-end gap-2 pt-1">
+              <Field label={t("Custom")} htmlFor={`${idBase}-interval-amount`}>
+                <Input
+                  id={`${idBase}-interval-amount`}
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={intervalAmount}
+                  onChange={(event) => setIntervalAmount(event.target.value)}
+                  className="min-h-11 w-24"
+                  required
+                />
+              </Field>
+              <Field label={t("Unit")} htmlFor={`${idBase}-interval-unit`}>
+                <select
+                  id={`${idBase}-interval-unit`}
+                  value={intervalUnit}
+                  onChange={(event) =>
+                    setIntervalUnit(event.target.value as ScheduleIntervalUnit)
+                  }
+                  disabled={saving}
+                  className="min-h-11 rounded-md border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  {SCHEDULE_INTERVAL_UNITS.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {t(unit.label)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                <Checkbox
+                  checked={enabled}
+                  onCheckedChange={(checked) => setEnabled(checked === true)}
+                  disabled={saving}
+                />
+                {t("Enabled")}
+              </label>
+            </div>
+            <p className="text-xs text-ink-2">
+              {intervalValid
+                ? `${describeInterval(intervalSec)}`
+                : t("Minimum interval is 300 seconds (5 minutes).")}
+            </p>
+          </fieldset>
+          <Field
+            label={t("Concurrency for this schedule")}
+            htmlFor={`${idBase}-concurrency`}
+            hint={t("Leave blank to use the detection policy default.")}
+          >
+            <Input
+              id={`${idBase}-concurrency`}
+              type="number"
+              min={1}
+              max={32}
+              placeholder={t("Policy default")}
+              value={concurrency}
+              onChange={(event) => setConcurrency(event.target.value)}
+              className="min-h-11"
+            />
+          </Field>
           {!valid ? (
             <p className="text-xs text-ink-2">
               {t(

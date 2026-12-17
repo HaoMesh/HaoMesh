@@ -5,7 +5,6 @@ import {
   ChevronUp,
   Loader2,
   Shield,
-  ShieldCheck,
   SlidersHorizontal,
   Zap,
 } from "lucide-react"
@@ -39,9 +38,8 @@ export function InspectionPolicyBar() {
   const [error, setError] = useState<string | null>(null)
 
   // Editable draft values when expanded
-  const [paidConcurrency, setPaidConcurrency] = useState("1")
-  const [paidIntervalMs, setPaidIntervalMs] = useState("800")
-  const [freeConcurrency, setFreeConcurrency] = useState("8")
+  const [concurrency, setConcurrency] = useState("2")
+  const [nodeIntervalMs, setNodeIntervalMs] = useState("0")
   const [strictConnectivity, setStrictConnectivity] = useState(true)
   const [googleVerifyUrl, setGoogleVerifyUrl] = useState(
     "https://www.google.com/generate_204",
@@ -51,9 +49,8 @@ export function InspectionPolicyBar() {
   )
 
   const syncDraft = useCallback((p: InspectionPolicy) => {
-    setPaidConcurrency(String(p.paidConcurrency))
-    setPaidIntervalMs(String(p.paidIntervalMs))
-    setFreeConcurrency(String(p.freeConcurrency))
+    setConcurrency(String(p.concurrency ?? 2))
+    setNodeIntervalMs(String(p.nodeIntervalMs ?? 0))
     setStrictConnectivity(p.strictConnectivity)
     setGoogleVerifyUrl(p.googleVerifyUrl || "")
     setPayloadVerifyUrl(p.payloadVerifyUrl || "")
@@ -106,9 +103,8 @@ export function InspectionPolicyBar() {
     try {
       const res = await updateInspectionPolicy({
         presetId: "custom",
-        paidConcurrency: Math.min(8, Math.max(1, Number(paidConcurrency) || 1)),
-        paidIntervalMs: Math.min(15000, Math.max(0, Number(paidIntervalMs) || 0)),
-        freeConcurrency: Math.min(64, Math.max(1, Number(freeConcurrency) || 8)),
+        concurrency: Math.min(32, Math.max(1, Number(concurrency) || 2)),
+        nodeIntervalMs: Math.min(15000, Math.max(0, Number(nodeIntervalMs) || 0)),
         strictConnectivity,
         googleVerifyUrl: googleVerifyUrl.trim(),
         payloadVerifyUrl: payloadVerifyUrl.trim(),
@@ -151,23 +147,16 @@ export function InspectionPolicyBar() {
             {t("Concurrency & real-usability policy")}
           </span>
           <span className="inline-flex items-center gap-1 text-muted-foreground">
-            <ShieldCheck className="size-3.5 text-status-success" aria-hidden="true" />
-            {t("Paid subscriptions")}:
-            <strong className="font-mono text-foreground">
-              {policy.paidConcurrency === 1
-                ? t("Serial (1)")
-                : `${policy.paidConcurrency}×`}
-            </strong>
-            <span className="font-mono text-[11px] opacity-80">
-              · {policy.paidIntervalMs}ms
-            </span>
-          </span>
-          <span className="inline-flex items-center gap-1 text-muted-foreground">
             <Zap className="size-3.5 text-status-info" aria-hidden="true" />
-            {t("Free / Wild pools")}:
+            {t("Concurrency")}:
             <strong className="font-mono text-foreground">
-              {t("{count} concurrent", { count: policy.freeConcurrency })}
+              {t("{count} concurrent", { count: policy.concurrency ?? 2 })}
             </strong>
+            {(policy.nodeIntervalMs ?? 0) > 0 ? (
+              <span className="font-mono text-[11px] opacity-80">
+                · {policy.nodeIntervalMs}ms
+              </span>
+            ) : null}
           </span>
           <span className="inline-flex items-center gap-1 text-muted-foreground">
             {t("Real Google check")}:
@@ -258,48 +247,34 @@ export function InspectionPolicyBar() {
               )
             })}
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field
-              label={t("Paid subscription per-source concurrency")}
-              htmlFor="policy-paid-conc"
-              hint={t("Keep 1 (serial) to avoid airport anti-abuse rate limits.")}
+              label={t("Nodes checked at once")}
+              htmlFor="policy-concurrency"
+              hint={t("Applies to every node alike. 2 is a safe default.")}
             >
               <Input
-                id="policy-paid-conc"
+                id="policy-concurrency"
                 type="number"
                 min={1}
-                max={8}
-                value={paidConcurrency}
-                onChange={(e) => setPaidConcurrency(e.target.value)}
+                max={32}
+                value={concurrency}
+                onChange={(e) => setConcurrency(e.target.value)}
               />
             </Field>
             <Field
-              label={t("Paid subscription cooldown (ms)")}
-              htmlFor="policy-paid-interval"
-              hint={t("Pause between nodes of the same paid subscription.")}
+              label={t("Pause between nodes (ms)")}
+              htmlFor="policy-node-interval"
+              hint={t("Extra cooldown after each node finishes. 0 disables it.")}
             >
               <Input
-                id="policy-paid-interval"
+                id="policy-node-interval"
                 type="number"
                 min={0}
                 max={15000}
                 step={100}
-                value={paidIntervalMs}
-                onChange={(e) => setPaidIntervalMs(e.target.value)}
-              />
-            </Field>
-            <Field
-              label={t("Free / Wild pool concurrency")}
-              htmlFor="policy-free-conc"
-              hint={t("Parallel workers for public free & wild pools (8–20 recommended).")}
-            >
-              <Input
-                id="policy-free-conc"
-                type="number"
-                min={1}
-                max={64}
-                value={freeConcurrency}
-                onChange={(e) => setFreeConcurrency(e.target.value)}
+                value={nodeIntervalMs}
+                onChange={(e) => setNodeIntervalMs(e.target.value)}
               />
             </Field>
           </div>

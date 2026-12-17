@@ -73,6 +73,7 @@ import {
 } from "@/lib/inspection-checks"
 import { formatDateTime } from "@/lib/format"
 import { t } from "@/lib/i18n"
+import { toast } from "sonner"
 import { useInspectionEvents } from "@/lib/use-inspection-events"
 import { useProgressiveCount } from "@/lib/use-progressive-count"
 import { buildHash } from "@/lib/use-url-state"
@@ -1325,11 +1326,37 @@ export function InspectionCenter({
     }
   }, [active, hasActive, loadActiveJobs, loadJobs, loadDetail])
 
+  // Terminal batch states are announced from the event stream rather than from
+  // the polled list, so the toast fires once per real transition instead of on
+  // every reconcile.
+  const announceJobOutcome = (status: string) => {
+    switch (status) {
+      case "completed":
+        toast.success(t("Inspection batch finished"))
+        return
+      case "partial":
+        toast.warning(t("Inspection batch finished with errors"))
+        return
+      case "failed":
+        toast.error(t("Inspection batch failed"))
+        return
+      case "cancelled":
+        toast.info(t("Inspection batch cancelled"))
+        return
+      default:
+        return
+    }
+  }
+
   // The stream refreshes the batch list, running strip and open detail as soon
   // as an item finishes. Polling above still reconciles when it is unavailable.
   useInspectionEvents(
     (event) => {
-      if (!active || document.visibilityState !== "visible") return
+      if (!active) return
+      if (event.type === "inspection.job" && event.status) {
+        announceJobOutcome(event.status)
+      }
+      if (document.visibilityState !== "visible") return
       if (event.type === "inspection.schedule") {
         void loadSchedules(true)
         return

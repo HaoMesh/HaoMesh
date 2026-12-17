@@ -6,8 +6,9 @@ import { INSPECTION_CHECKS } from "@/lib/inspection-checks"
 import { t } from "@/lib/i18n"
 
 /**
- * Multi-select for the inspection check catalog. Used by the batch, schedule
- * and node-list queue dialogs so the ids and labels only live in one place.
+ * Multi-select for the inspection check catalog. Each row states what the check
+ * measures, so the list doubles as the reference for what a batch will report.
+ * Used by the batch, schedule and node-list queue dialogs.
  */
 export function InspectionCheckPicker({
   value,
@@ -35,9 +36,17 @@ export function InspectionCheckPicker({
 
   return (
     <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">{t("Checks")}</legend>
+      <legend className="text-sm font-medium">
+        {t("Checks")}
+        <span className="ml-1.5 font-normal text-muted-foreground">
+          {t("({count} of {total} selected)", {
+            count: value.length,
+            total: INSPECTION_CHECKS.length,
+          })}
+        </span>
+      </legend>
       <div className="rounded-lg border bg-muted/20 p-3">
-        <div className="flex min-h-11 items-center gap-2 text-sm font-medium">
+        <div className="flex min-h-11 items-center gap-2 border-b border-border/60 pb-2 text-sm font-medium">
           <Checkbox
             id={selectAllId}
             aria-label={t("Select all / clear all")}
@@ -49,24 +58,36 @@ export function InspectionCheckPicker({
           />
           <span>{t("Select all / clear all")}</span>
         </div>
-        <div className="mt-2 grid gap-1 sm:grid-cols-2">
-          {INSPECTION_CHECKS.map((item) => (
-            <div
-              key={item.id}
-              title={t(item.description)}
-              className="flex min-h-9 items-center gap-2 rounded-md px-1 text-sm max-md:min-h-11"
-            >
-              <Checkbox
-                id={`${idBase}-check-${item.id}`}
-                aria-label={t(item.label)}
-                checked={value.includes(item.id)}
-                onCheckedChange={(checked) => toggle(item.id, checked === true)}
-                disabled={disabled}
-              />
-              <span className="min-w-0 font-medium">{t(item.label)}</span>
-            </div>
-          ))}
-        </div>
+        <ul className="mt-2 space-y-0.5">
+          {INSPECTION_CHECKS.map((item) => {
+            const checked = value.includes(item.id)
+            return (
+              <li key={item.id}>
+                <label
+                  className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted/50"
+                  htmlFor={`${idBase}-check-${item.id}`}
+                >
+                  <Checkbox
+                    id={`${idBase}-check-${item.id}`}
+                    aria-label={t(item.label)}
+                    checked={checked}
+                    onCheckedChange={(next) => toggle(item.id, next === true)}
+                    disabled={disabled}
+                    className="mt-0.5"
+                  />
+                  <span className="min-w-0">
+                    <span className="font-medium text-foreground">
+                      {t(item.label)}
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                      {t(item.description)}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            )
+          })}
+        </ul>
       </div>
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </fieldset>

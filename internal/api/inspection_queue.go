@@ -89,33 +89,11 @@ func newInspectionQueue(cfg config.Config, st *store.Store, logger *slog.Logger)
 	return q
 }
 
-func (q *InspectionQueue) paidSourceSem(tenantID, sourceID string, limit int) chan struct{} {
+// tenantSem returns the per-tenant concurrency gate. Nodes are not classified
+// by source any more, so a single gate covers the whole tenant.
+func (q *InspectionQueue) tenantSem(tenantID string, limit int) chan struct{} {
 	if limit <= 0 {
-		limit = 1
-	}
-	if sourceID == "" {
-		sourceID = "__paid_default__"
-	}
-	key := tenantID + ":" + sourceID
-	q.paidMu.Lock()
-	defer q.paidMu.Unlock()
-	if q.paidSourceSems == nil {
-		q.paidSourceSems = make(map[string]chan struct{})
-	}
-	sem, ok := q.paidSourceSems[key]
-	if !ok || cap(sem) != limit {
-		if ok && len(sem) > 0 {
-			return sem
-		}
-		sem = make(chan struct{}, limit)
-		q.paidSourceSems[key] = sem
-	}
-	return sem
-}
-
-func (q *InspectionQueue) freeTenantSem(tenantID string, limit int) chan struct{} {
-	if limit <= 0 {
-		limit = 8
+		limit = model.DefaultConcurrency
 	}
 	q.freeMu.Lock()
 	defer q.freeMu.Unlock()
@@ -124,6 +102,7 @@ func (q *InspectionQueue) freeTenantSem(tenantID string, limit int) chan struct{
 	}
 	sem, ok := q.freeTenantSems[tenantID]
 	if !ok || cap(sem) != limit {
+		// Resize only when idle; a live semaphore keeps its holders.
 		if ok && len(sem) > 0 {
 			return sem
 		}
@@ -202,12 +181,13 @@ func (q *InspectionQueue) runItemsOnce(ctx context.Context) {
 		if loaded, err := q.center.GetPolicy(ctx, scope); err == nil {
 			policy = loaded
 		}
-		// Never claim more rows than the tenant's active concurrency budget plus
-		// a small lookahead for separate paid sources, while always honoring
-		// the process semaphore cap.
+		// Claim only as many rows as the tenant budget and the process
+		// semaphore allow; the store additionally caps each batch at its own
+		// concurrency so a queued item is never marked running before it can
+		// start.
 		claimLimit := available
-		if policy.FreeConcurrency > 0 && policy.FreeConcurrency < claimLimit {
-			claimLimit = policy.FreeConcurrency
+		if policy.Concurrency > 0 && policy.Concurrency < claimLimit {
+			claimLimit = policy.Concurrency
 		}
 		items, err := q.center.ClaimItems(ctx, scope, claimLimit)
 		if err != nil {
@@ -229,38 +209,32 @@ func (q *InspectionQueue) runItemsOnce(ctx context.Context) {
 			go func(scope tenancy.Scope, item model.ClaimedInspectionItem, policy model.InspectionPolicy) {
 				defer q.wg.Done()
 				defer func() { <-q.sem }()
-				isPaid := item.SourceCategory == model.SourceCategoryPaidSubscription
-				if isPaid {
-					pSem := q.paidSourceSem(scope.TenantID, item.SourceID, policy.PaidConcurrency)
-					select {
-					case pSem <- struct{}{}:
-					case <-ctx.Done():
-						q.finishItem(scope, item, model.InspectionItemStatusFailed, "", "",
-							"queue_stopped", "inspection queue stopped before execution")
-						return
-					}
-					defer func() {
-						if !q.disableCooldown && policy.PaidIntervalMs > 0 {
-							timer := time.NewTimer(time.Duration(policy.PaidIntervalMs) * time.Millisecond)
-							select {
-							case <-timer.C:
-							case <-ctx.Done():
-								timer.Stop()
-							}
-						}
-						<-pSem
-					}()
-				} else {
-					fSem := q.freeTenantSem(scope.TenantID, policy.FreeConcurrency)
-					select {
-					case fSem <- struct{}{}:
-					case <-ctx.Done():
-						q.finishItem(scope, item, model.InspectionItemStatusFailed, "", "",
-							"queue_stopped", "inspection queue stopped before execution")
-						return
-					}
-					defer func() { <-fSem }()
+				// One limit for every node. A batch may raise or lower it for
+				// its own run without touching the tenant default.
+				limit := policy.Concurrency
+				if item.JobConcurrency > 0 {
+					limit = item.JobConcurrency
 				}
+				tenantSem := q.tenantSem(scope.TenantID, limit)
+				select {
+				case tenantSem <- struct{}{}:
+				case <-ctx.Done():
+					q.finishItem(scope, item, model.InspectionItemStatusFailed, "", "",
+						"queue_stopped", "inspection queue stopped before execution")
+					return
+				}
+				defer func() {
+					if !q.disableCooldown && policy.NodeIntervalMs > 0 {
+						timer := time.NewTimer(time.Duration(policy.NodeIntervalMs) * time.Millisecond)
+						select {
+						case <-timer.C:
+						case <-ctx.Done():
+							timer.Stop()
+						}
+					}
+					<-tenantSem
+				}()
+				isPaid := item.SourceCategory == model.SourceCategoryPaidSubscription
 				q.executeItem(ctx, scope, item, policy, isPaid)
 			}(scope, item, policy)
 		}
@@ -433,6 +407,15 @@ func (q *InspectionQueue) finishItem(scope tenancy.Scope, item model.ClaimedInsp
 		ItemID: item.ID,
 		Status: status,
 	})
+	// A batch reaching a terminal state is what the operator wants to hear
+	// about; item events alone never say the run is over.
+	if job != nil && isTerminalInspectionJobStatus(job.Status) {
+		publishInspectionEvent(scope.TenantID, inspectionEvent{
+			Type:   "inspection.job",
+			JobID:  job.ID,
+			Status: job.Status,
+		})
+	}
 	if q.ruleSvc != nil && job != nil && job.Completed > 0 &&
 		(job.Status == model.InspectionJobStatusCompleted || job.Status == model.InspectionJobStatusPartial) &&
 		q.markJobAutoTagged(job.ID) {
@@ -441,6 +424,18 @@ func (q *InspectionQueue) finishItem(scope tenancy.Scope, item model.ClaimedInsp
 			defer q.wg.Done()
 			q.autoApplyTagRules(scope, jobID)
 		}(job.ID)
+	}
+}
+
+// isTerminalInspectionJobStatus reports whether a batch will not change state
+// again, which is when its outcome is worth announcing.
+func isTerminalInspectionJobStatus(status string) bool {
+	switch status {
+	case model.InspectionJobStatusCompleted, model.InspectionJobStatusPartial,
+		model.InspectionJobStatusFailed, model.InspectionJobStatusCancelled:
+		return true
+	default:
+		return false
 	}
 }
 
