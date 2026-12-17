@@ -8,6 +8,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   createInspectionSchedule,
   updateInspectionSchedule,
   type CreateInspectionScheduleInput,
@@ -20,7 +27,6 @@ import { t } from "@/lib/i18n"
 import {
   MAX_NAME_LENGTH,
   MIN_SCHEDULE_SECONDS,
-  SCHEDULE_INTERVAL_PRESETS,
   SCHEDULE_INTERVAL_UNITS,
   describeInterval,
   inspectionErrorMessage,
@@ -182,35 +188,14 @@ export function ScheduleEditor({
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{t("Run every")}</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {SCHEDULE_INTERVAL_PRESETS.map((preset) => {
-            const active = intervalSec === preset.seconds
-            return (
-              <Button
-                key={preset.id}
-                type="button"
-                size="sm"
-                variant={active ? "default" : "outline"}
-                aria-pressed={active}
-                disabled={saving}
-                onClick={() => {
-                  const split = splitInterval(preset.seconds)
-                  setIntervalAmount(String(split.amount))
-                  setIntervalUnit(split.unit)
-                }}
-              >
-                {t(preset.label)}
-              </Button>
-            )
-          })}
-        </div>
-        <div className="flex flex-wrap items-end gap-2 pt-1">
-          <Field label={t("Custom")} htmlFor={`${idBase}-interval-amount`}>
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label={t("Every")} htmlFor={`${idBase}-interval-amount`}>
             <Input
               id={`${idBase}-interval-amount`}
               type="number"
               min={1}
               step={1}
+              inputMode="numeric"
               value={intervalAmount}
               onChange={(event) => setIntervalAmount(event.target.value)}
               className="min-h-11 w-24"
@@ -218,21 +203,22 @@ export function ScheduleEditor({
             />
           </Field>
           <Field label={t("Unit")} htmlFor={`${idBase}-interval-unit`}>
-            <select
-              id={`${idBase}-interval-unit`}
+            <Select
               value={intervalUnit}
-              onChange={(event) =>
-                setIntervalUnit(event.target.value as ScheduleIntervalUnit)
-              }
+              onValueChange={(next) => setIntervalUnit(next as ScheduleIntervalUnit)}
               disabled={saving}
-              className="min-h-11 rounded-md border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              {SCHEDULE_INTERVAL_UNITS.map((unit) => (
-                <option key={unit.id} value={unit.id}>
-                  {t(unit.label)}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={`${idBase}-interval-unit`} className="min-h-11 w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SCHEDULE_INTERVAL_UNITS.map((unit) => (
+                  <SelectItem key={unit.id} value={unit.id}>
+                    {t(unit.label)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
             <Checkbox

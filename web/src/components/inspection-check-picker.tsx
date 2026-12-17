@@ -1,14 +1,21 @@
-import { useId } from "react"
+import { ChevronDown } from "lucide-react"
 
-import { Checkbox } from "@/components/ui/checkbox"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import type { InspectionCheckId } from "@/lib/api"
 import { INSPECTION_CHECKS } from "@/lib/inspection-checks"
 import { t } from "@/lib/i18n"
 
 /**
- * Multi-select for the inspection check catalog. Each row states what the check
- * measures, so the list doubles as the reference for what a batch will report.
- * Used by the batch, schedule and node-list queue dialogs.
+ * Multi-select for the inspection check catalog. A dropdown keeps the ten
+ * checks on one line while each row still states what it measures, so the list
+ * doubles as the reference for what a batch will report.
  */
 export function InspectionCheckPicker({
   value,
@@ -21,9 +28,16 @@ export function InspectionCheckPicker({
   disabled?: boolean
   hint?: string
 }) {
-  const idBase = useId()
-  const selectAllId = `${idBase}-select-all`
   const allSelected = value.length === INSPECTION_CHECKS.length
+  const summary =
+    value.length === 0
+      ? t("No checks selected")
+      : allSelected
+        ? t("All {total} checks", { total: INSPECTION_CHECKS.length })
+        : t("{count} of {total} checks", {
+            count: value.length,
+            total: INSPECTION_CHECKS.length,
+          })
 
   const toggle = (id: InspectionCheckId, checked: boolean) => {
     if (checked) {
@@ -35,61 +49,53 @@ export function InspectionCheckPicker({
   }
 
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">
-        {t("Checks")}
-        <span className="ml-1.5 font-normal text-muted-foreground">
-          {t("({count} of {total} selected)", {
-            count: value.length,
-            total: INSPECTION_CHECKS.length,
-          })}
-        </span>
-      </legend>
-      <div className="rounded-lg border bg-muted/20 p-3">
-        <div className="flex min-h-11 items-center gap-2 border-b border-border/60 pb-2 text-sm font-medium">
-          <Checkbox
-            id={selectAllId}
-            aria-label={t("Select all / clear all")}
-            checked={allSelected ? true : value.length > 0 ? "indeterminate" : false}
-            onCheckedChange={(checked) => {
-              onChange(checked === true ? INSPECTION_CHECKS.map((item) => item.id) : [])
-            }}
+    <div className="space-y-1.5">
+      <span className="text-sm font-medium">{t("Checks")}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild disabled={disabled}>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full justify-between font-normal"
             disabled={disabled}
-          />
-          <span>{t("Select all / clear all")}</span>
-        </div>
-        <ul className="mt-2 space-y-0.5">
-          {INSPECTION_CHECKS.map((item) => {
-            const checked = value.includes(item.id)
-            return (
-              <li key={item.id}>
-                <label
-                  className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted/50"
-                  htmlFor={`${idBase}-check-${item.id}`}
-                >
-                  <Checkbox
-                    id={`${idBase}-check-${item.id}`}
-                    aria-label={t(item.label)}
-                    checked={checked}
-                    onCheckedChange={(next) => toggle(item.id, next === true)}
-                    disabled={disabled}
-                    className="mt-0.5"
-                  />
-                  <span className="min-w-0">
-                    <span className="font-medium text-foreground">
-                      {t(item.label)}
-                    </span>
-                    <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
-                      {t(item.description)}
-                    </span>
-                  </span>
-                </label>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
+          >
+            <span className="truncate text-left">{summary}</span>
+            <ChevronDown className="size-4 opacity-50" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          className="max-h-[min(60vh,26rem)] w-[var(--radix-dropdown-menu-trigger-width)] min-w-72 overflow-y-auto"
+        >
+          <DropdownMenuCheckboxItem
+            checked={allSelected}
+            onCheckedChange={(checked) =>
+              onChange(checked === true ? INSPECTION_CHECKS.map((item) => item.id) : [])
+            }
+            onSelect={(event) => event.preventDefault()}
+          >
+            {t("Select all / clear all")}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuSeparator />
+          {INSPECTION_CHECKS.map((item) => (
+            <DropdownMenuCheckboxItem
+              key={item.id}
+              checked={value.includes(item.id)}
+              onCheckedChange={(checked) => toggle(item.id, checked === true)}
+              onSelect={(event) => event.preventDefault()}
+              className="items-start"
+            >
+              <span className="min-w-0">
+                <span className="font-medium">{t(item.label)}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-fg-secondary">
+                  {t(item.description)}
+                </span>
+              </span>
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-    </fieldset>
+    </div>
   )
 }

@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/dialog"
 import { IconTooltip } from "@/components/ui/icon-tooltip"
 import { Input } from "@/components/ui/input"
-import { DetectionScopePicker } from "@/components/detection-scope-picker"
+
 import { InspectionStatusBadge } from "@/components/ui/inspection-status-badge"
 import {
   cancelInspectionJob,
@@ -51,7 +51,7 @@ import {
   deleteInspectionJob,
   deleteInspectionSchedule,
   getInspectionJob,
-  getNodeStats,
+
   listInspectionJobs,
   listInspectionSchedules,
   listNodeInspectionRuns,
@@ -910,7 +910,6 @@ export function InspectionCenter({
   const [actionError, setActionError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(initialCreateOpen)
   const [createInitialScope, setCreateInitialScope] = useState(initialScope)
-  const [quickScope, setQuickScope] = useState(initialScope || "enabled:true")
   const [quickProfile, setQuickProfile] = useState<"full" | "speed" | "unlock">("full")
   const [quickRunning, setQuickRunning] = useState(false)
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false)
@@ -1659,9 +1658,9 @@ export function InspectionCenter({
     }
   }
 
-  const openCreateSchedule = (prefillScope = "") => {
+  const openCreateSchedule = () => {
     setEditingSchedule(null)
-    setScheduleInitialScope(prefillScope)
+    setScheduleInitialScope("")
     setScheduleEditorOpen(true)
     requestAnimationFrame(() => {
       scheduleSectionRef.current?.scrollIntoView({
@@ -1714,33 +1713,8 @@ export function InspectionCenter({
     void loadMoreDetail(current.id)
   }
 
-  const [quickMatchCount, setQuickMatchCount] = useState<number | null>(null)
-  const [quickMatchLoading, setQuickMatchLoading] = useState(false)
-
-  useEffect(() => {
-    if (!showTasks || !active) return
-    let alive = true
-    const timer = window.setTimeout(() => {
-      setQuickMatchLoading(true)
-      getNodeStats(quickScope.trim() || "enabled:true")
-        .then((res) => {
-          if (alive) setQuickMatchCount(res.total)
-        })
-        .catch(() => {
-          if (alive) setQuickMatchCount(null)
-        })
-        .finally(() => {
-          if (alive) setQuickMatchLoading(false)
-        })
-    }, 180)
-    return () => {
-      alive = false
-      window.clearTimeout(timer)
-    }
-  }, [quickScope, showTasks, active])
-
   const handleQuickRun = async () => {
-    const scopeExpr = quickScope.trim() || "enabled:true"
+    const scopeExpr = "enabled:true"
     const profile = QUICK_PROFILES.find((item) => item.id === quickProfile) ?? QUICK_PROFILES[0]
     setQuickRunning(true)
     setActionError(null)
@@ -1853,7 +1827,7 @@ export function InspectionCenter({
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  setCreateInitialScope(quickScope.trim() || "enabled:true")
+                  setCreateInitialScope("enabled:true")
                   setCreateOpen(true)
                 }}
               >
@@ -1870,48 +1844,6 @@ export function InspectionCenter({
             )}
           </p>
 
-          <details className="rounded-lg border border-hairline bg-sunken/40 px-3 py-2">
-            <summary className="flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground select-none">
-              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-              <span className="font-medium text-foreground">
-                {t("Scope & concurrency settings")}
-              </span>
-              <span className="font-mono text-[11px]">
-                {quickMatchLoading
-                  ? t("Counting…")
-                  : quickMatchCount !== null
-                    ? t("Matched {count} nodes", { count: quickMatchCount })
-                    : t("Up to 5,000 nodes")}
-              </span>
-              {quickScope.trim() !== "" && quickScope.trim() !== "enabled:true" ? (
-                <code className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                  {quickScope.trim()}
-                </code>
-              ) : null}
-            </summary>
-
-            <div className="space-y-3 pt-3">
-              <DetectionScopePicker
-                flat
-                value={quickScope}
-                onChange={setQuickScope}
-              />
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  className="ml-auto"
-                  onClick={() => openCreateSchedule(quickScope.trim() || "enabled:true")}
-                >
-                  <CalendarClock className="size-3.5" />
-                  {t("Schedule for scope")}
-                </Button>
-              </div>
-
-            </div>
-          </details>
         </section>
       ) : null}
 

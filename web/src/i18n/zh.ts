@@ -3067,6 +3067,10 @@ export const zh: Record<string, string> = {
   "Echoes client-visible IP, HTTP/TLS, SNI, Cloudflare colo and WARP state.":
     "回显出口可见 IP、HTTP/TLS 版本、SNI、Cloudflare 机房与 WARP 状态。",
   "Run every": "运行周期",
+  Every: "每隔",
+  "No checks selected": "未选择检测项",
+  "All {total} checks": "全部 {total} 项",
+  "{count} of {total} checks": "{count}/{total} 项",
   "Unit": "单位",
   "Weeks": "周",
   "Days": "天",

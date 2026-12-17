@@ -14,21 +14,6 @@ export const SCHEDULE_INTERVAL_UNITS = [
 
 export type ScheduleIntervalUnit = (typeof SCHEDULE_INTERVAL_UNITS)[number]["id"]
 
-/** One-tap intervals for the common cadences. */
-export const SCHEDULE_INTERVAL_PRESETS: ReadonlyArray<{
-  id: string
-  seconds: number
-  label: string
-}> = [
-  { id: "15m", seconds: 900, label: "Every 15 minutes" },
-  { id: "30m", seconds: 1_800, label: "Every 30 minutes" },
-  { id: "1h", seconds: 3_600, label: "Every hour" },
-  { id: "6h", seconds: 21_600, label: "Every 6 hours" },
-  { id: "12h", seconds: 43_200, label: "Every 12 hours" },
-  { id: "1d", seconds: 86_400, label: "Every day" },
-  { id: "7d", seconds: 604_800, label: "Every 7 days" },
-]
-
 /**
  * Splits an interval into the largest unit that divides it evenly, so a stored
  * 3600 seconds reads back as "1 hour" instead of "60 minutes".
