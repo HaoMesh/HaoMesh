@@ -17,6 +17,7 @@ type Repository interface {
 	ApplyRuntimePlan(ctx context.Context, scope tenancy.Scope, inputs []model.RuntimePlanInput) ([]model.RuntimePlanResult, error)
 	DeleteResourceState(ctx context.Context, scope tenancy.Scope, resourceType, resourceID string) error
 	ListRuntimeEvents(ctx context.Context, scope tenancy.Scope, resourceType, resourceID string, limit int) ([]model.RuntimeEvent, error)
+	ListRuntimeBindingsByResource(ctx context.Context, scope tenancy.Scope, resourceType, runtimeType string) (map[string]model.RuntimeBinding, error)
 }
 
 type PoolSource interface {
@@ -55,6 +56,9 @@ func (s *Service) RollbackCandidate(ctx context.Context, scope tenancy.Scope, re
 }
 func (s *Service) GetRuntimeBinding(ctx context.Context, scope tenancy.Scope, resourceType, resourceID, runtimeType string) (*model.RuntimeBinding, error) {
 	return s.repo.GetRuntimeBinding(ctx, scope, resourceType, resourceID, runtimeType)
+}
+func (s *Service) ListRuntimeBindingsByResource(ctx context.Context, scope tenancy.Scope, resourceType, runtimeType string) (map[string]model.RuntimeBinding, error) {
+	return s.repo.ListRuntimeBindingsByResource(ctx, scope, resourceType, runtimeType)
 }
 func (s *Service) RequestRuntimeAction(ctx context.Context, scope tenancy.Scope, resourceType, resourceID, action, versionID string) (*model.RuntimeBinding, error) {
 	return s.repo.RequestRuntimeAction(ctx, scope, resourceType, resourceID, action, versionID)

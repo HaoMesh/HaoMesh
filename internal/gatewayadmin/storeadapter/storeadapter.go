@@ -27,6 +27,9 @@ func (a *Adapter) GetRuntimeBinding(ctx context.Context, scope tenancy.Scope, re
 func (a *Adapter) RequestRuntimeAction(ctx context.Context, scope tenancy.Scope, resourceType, resourceID, action, versionID string) (*store.RuntimeBinding, error) {
 	return store.NewGatewayRepository(a.st).RequestRuntimeAction(ctx, scope, resourceType, resourceID, action, versionID)
 }
+func (a *Adapter) ListRuntimeBindingsByResource(ctx context.Context, scope tenancy.Scope, resourceType, runtimeType string) (map[string]store.RuntimeBinding, error) {
+	return store.NewGatewayRepository(a.st).ListRuntimeBindingsByResource(ctx, scope, resourceType, runtimeType)
+}
 func (a *Adapter) ApplyRuntimePlan(ctx context.Context, scope tenancy.Scope, inputs []store.RuntimePlanInput) ([]store.RuntimePlanResult, error) {
 	return store.NewGatewayRepository(a.st).ApplyRuntimePlan(ctx, scope, inputs)
 }

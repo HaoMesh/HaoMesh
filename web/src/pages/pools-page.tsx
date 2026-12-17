@@ -89,12 +89,11 @@ import {
   createPool,
   deletePool,
   getPoolRuntime,
+  listPoolOverview,
   getPoolCredentials,
-  getPoolUsage,
   listPoolConnections,
   listPoolRuntimeEvents,
   listNodes,
-  listPools,
   listRouteRuleSets,
   listSavedQueries,
   previewPool,
@@ -307,12 +306,16 @@ export function PoolsPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await withTimeout(
-        listPools(),
+      // A single overview call returns pool metadata plus runtime and usage,
+      // replacing the separate pool list plus 2 requests per pool.
+      const overview = await withTimeout(
+        listPoolOverview(),
         10_000,
         t("Failed to load pools"),
       );
-      const nextPools = data.pools ?? [];
+      const nextPools = Object.values(overview.pools ?? {})
+        .map((entry) => entry.pool)
+        .filter((pool): pool is Pool => Boolean(pool));
       setPools(nextPools);
       // Render the pool table as soon as the list arrives. Runtime/usage are
       // optional per-pool enrichments and must not keep the whole page in a
@@ -323,39 +326,17 @@ export function PoolsPage() {
       setUsages({});
       setUsageErrors({});
 
-      const results = await Promise.allSettled(
-        nextPools.map(async (pool) => {
-          const [runtime, usage] = await Promise.allSettled([
-            withTimeout(getPoolRuntime(pool.id), 6_000, t("Runtime status unavailable")),
-            withTimeout(getPoolUsage(pool.id), 6_000, t("Usage unavailable")),
-          ]);
-          return { poolId: pool.id, runtime, usage };
-        }),
-      );
-      const nextRuntimes: Record<string, PoolRuntimeStatus> = {};
-      const nextRuntimeErrors: Record<string, string> = {};
-      const nextUsages: Record<string, PoolUsage> = {};
-      const nextUsageErrors: Record<string, string> = {};
-      results.forEach((result) => {
-        if (result.status !== "fulfilled") return;
-        const { poolId, runtime, usage } = result.value;
-        if (runtime.status === "fulfilled") {
-          nextRuntimes[poolId] = runtime.value;
-        } else {
-          nextRuntimeErrors[poolId] = errorMessage(
-            runtime.reason,
-            t("Runtime status unavailable"),
-          );
-        }
-        if (usage.status === "fulfilled") {
-          nextUsages[poolId] = usage.value;
-        } else {
-          nextUsageErrors[poolId] = errorMessage(
-            usage.reason,
-            t("Usage unavailable"),
-          );
-        }
-      });
+      const nextRuntimes: Record<string, PoolRuntimeStatus> = {}
+      const nextRuntimeErrors: Record<string, string> = {}
+      const nextUsages: Record<string, PoolUsage> = {}
+      const nextUsageErrors: Record<string, string> = {}
+      for (const pool of nextPools) {
+        const entry = overview.pools?.[pool.id]
+        if (entry?.runtime) nextRuntimes[pool.id] = entry.runtime
+        else nextRuntimeErrors[pool.id] = t("Runtime status unavailable")
+        if (entry?.usage) nextUsages[pool.id] = entry.usage
+        else nextUsageErrors[pool.id] = t("Usage unavailable")
+      }
       setRuntimes(nextRuntimes);
       setRuntimeErrors(nextRuntimeErrors);
       setUsages(nextUsages);
@@ -483,31 +464,23 @@ export function PoolsPage() {
     const refreshUsage = async () => {
       if (cancelled || inFlight || document.hidden) return;
       inFlight = true;
-      const updates: Record<string, PoolUsage> = {};
-      const failures: Record<string, string> = {};
-      const recovered: string[] = [];
       try {
-        let cursor = 0;
-        const workerCount = Math.min(4, ids.length);
-        const workers = Array.from({ length: workerCount }, async () => {
-          for (;;) {
-            const index = cursor;
-            cursor += 1;
-            if (cancelled || index >= ids.length) return;
-            const poolId = ids[index];
-            try {
-              const usage = await getPoolUsage(poolId);
-              if (cancelled) return;
-              updates[poolId] = usage;
-              recovered.push(poolId);
-            } catch (reason) {
-              if (cancelled) return;
-              failures[poolId] = errorMessage(reason, t("Usage unavailable"));
-            }
-          }
-        });
-        await Promise.all(workers);
+        // Same batch endpoint as the initial load: one request instead of one
+        // per pool every 30s.
+        const overview = await listPoolOverview();
         if (cancelled) return;
+        const updates: Record<string, PoolUsage> = {};
+        const failures: Record<string, string> = {};
+        const recovered: string[] = [];
+        for (const poolId of ids) {
+          const usage = overview.pools?.[poolId]?.usage;
+          if (usage) {
+            updates[poolId] = usage;
+            recovered.push(poolId);
+          } else {
+            failures[poolId] = t("Usage unavailable");
+          }
+        }
         if (Object.keys(updates).length > 0) {
           setUsages((current) => ({ ...current, ...updates }));
         }
@@ -516,6 +489,14 @@ export function PoolsPage() {
           recovered.forEach((poolId) => {
             delete next[poolId];
           });
+          return next;
+        });
+      } catch (reason) {
+        if (cancelled) return;
+        const message = errorMessage(reason, t("Usage unavailable"));
+        setUsageErrors((current) => {
+          const next = { ...current };
+          for (const poolId of ids) next[poolId] = message;
           return next;
         });
       } finally {

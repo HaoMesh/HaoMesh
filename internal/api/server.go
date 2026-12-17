@@ -315,6 +315,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/pools/{id}/preview", s.handlePreviewPool)
 	mux.HandleFunc("GET /api/v1/pools/{id}/credentials", s.handleGetPoolCredentials)
 	mux.HandleFunc("GET /api/v1/pools/runtime/events", s.handleListPoolRuntimeEvents)
+	mux.HandleFunc("GET /api/v1/pools/overview", s.handleListPoolOverview)
 	mux.HandleFunc("GET /api/v1/pools/{id}/runtime", s.handleGetPoolRuntime)
 	mux.HandleFunc("GET /api/v1/pools/{id}/usage", s.handleGetPoolUsage)
 	mux.HandleFunc("GET /api/v1/pools/{id}/connections", s.handleListPoolConnections)

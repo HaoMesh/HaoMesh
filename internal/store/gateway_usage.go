@@ -140,3 +140,35 @@ func validateGatewayUsageUsername(username string) (string, error) {
 	}
 	return name, nil
 }
+
+// UsageTodayByPool returns today's (UTC) usage rows for every pool in the
+// tenant, grouped by pool id. Pools with no traffic are absent from the map.
+// One query replaces the per-pool fan-out the pools page used to issue.
+func (r *UsageRepository) UsageTodayByPool(ctx context.Context, scope TenantScope) (map[string][]UsageRow, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.store.pool.Query(ctx,
+		`SELECT pool_id, username, upload_bytes, download_bytes, connections, usage_date
+		 FROM gateway_usage_daily
+		 WHERE tenant_id = $1
+		   AND usage_date = (now() AT TIME ZONE 'UTC')::date
+		 ORDER BY pool_id, username ASC`,
+		scope.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("list gateway usage by pool: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[string][]UsageRow)
+	for rows.Next() {
+		var poolID string
+		var u UsageRow
+		if err := rows.Scan(&poolID, &u.Username, &u.UploadBytes, &u.DownloadBytes,
+			&u.Connections, &u.UsageDate); err != nil {
+			return nil, fmt.Errorf("scan gateway usage by pool: %w", err)
+		}
+		out[poolID] = append(out[poolID], u)
+	}
+	return out, rows.Err()
+}

@@ -188,6 +188,17 @@ export function getPoolRuntime(id: string): Promise<PoolRuntimeStatus> {
   return request(`/api/v1/pools/${encodeURIComponent(id)}/runtime`, { cache: "no-store" })
 }
 
+export interface PoolOverviewEntry {
+  pool: Pool | null
+  runtime: PoolRuntimeStatus | null
+  usage: PoolUsage | null
+}
+
+/** Runtime and today's usage for every pool in one round trip. */
+export function listPoolOverview(): Promise<{ pools: Record<string, PoolOverviewEntry> }> {
+  return request(`/api/v1/pools/overview`, { cache: "no-store" })
+}
+
 export function listPoolRuntimeEvents(params?: {
   poolId?: string
   limit?: number

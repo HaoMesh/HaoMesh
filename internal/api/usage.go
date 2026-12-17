@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 	"time"
+
+	"haomesh/internal/model"
 )
 
 // poolUsageResponse is the read-only, tenant-scoped daily usage picture for a
@@ -55,6 +57,14 @@ func (s *Server) handleGetPoolUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, buildPoolUsageResponse(p, rows, active))
+}
+
+// buildPoolUsageResponse folds a pool's ledger rows into the API shape. Both the
+// single-pool and the batch overview handlers use it so the two can never
+// disagree about how totals, remaining quota or exhaustion are derived.
+func buildPoolUsageResponse(p *model.Pool, rows []model.UsageRow, active int64) poolUsageResponse {
 	out := poolUsageResponse{
 		PoolID:            p.ID,
 		Date:              time.Now().UTC().Format("2006-01-02"),
@@ -64,7 +74,6 @@ func (s *Server) handleGetPoolUsage(w http.ResponseWriter, r *http.Request) {
 		Users:             make([]poolUsageUser, 0, len(rows)),
 	}
 	for _, u := range rows {
-		total := u.TotalBytes()
 		out.UploadBytes += u.UploadBytes
 		out.DownloadBytes += u.DownloadBytes
 		out.Connections += u.Connections
@@ -72,7 +81,7 @@ func (s *Server) handleGetPoolUsage(w http.ResponseWriter, r *http.Request) {
 			Username:      u.Username,
 			UploadBytes:   u.UploadBytes,
 			DownloadBytes: u.DownloadBytes,
-			TotalBytes:    total,
+			TotalBytes:    u.TotalBytes(),
 			Connections:   u.Connections,
 		})
 	}
@@ -85,7 +94,62 @@ func (s *Server) handleGetPoolUsage(w http.ResponseWriter, r *http.Request) {
 		out.RemainingBytes = &remaining
 		out.Exhausted = out.TotalBytes >= p.DailyQuotaBytes
 	}
+	return out
+}
+
+// poolOverviewResponse is one pool's runtime and usage picture. The pools page
+// previously issued 2 requests per pool; this endpoint returns all of them at
+// once.
+type poolOverviewResponse struct {
+	Pool    *poolResponse         `json:"pool"`
+	Runtime *runtimeStatusResponse `json:"runtime"`
+	Usage   *poolUsageResponse     `json:"usage"`
+}
+
+// handleListPoolOverview returns runtime and today's usage for every pool in
+// the tenant in a single round trip. Pools without a runtime binding report
+// status "stopped", matching the single-pool endpoint.
+func (s *Server) handleListPoolOverview(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	pools, err := s.pools.List(r.Context(), scope)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+	bindings, err := s.gatewayAdmin.ListRuntimeBindingsByResource(
+		r.Context(), scope, model.RuntimeResourcePool, model.DefaultRuntimeType)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+	usageByPool, err := s.poolUsage.UsageTodayByPool(r.Context(), scope)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+	activeByPool, err := s.poolUsage.ActiveConnectionsByPool(r.Context(), scope)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+
+	out := make(map[string]poolOverviewResponse, len(pools))
+	for i := range pools {
+		p := &pools[i]
+		var binding *model.RuntimeBinding
+		if b, ok := bindings[p.ID]; ok {
+			binding = &b
+		}
+		runtime := toRuntimeStatusResponse(p.ID, binding, nil)
+		usage := buildPoolUsageResponse(p, usageByPool[p.ID], activeByPool[p.ID])
+		poolOut := toPoolResponse(*p)
+		out[p.ID] = poolOverviewResponse{Pool: &poolOut, Runtime: &runtime, Usage: &usage}
+	}
 
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, map[string]any{"pools": out})
 }

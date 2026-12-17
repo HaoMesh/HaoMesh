@@ -997,3 +997,31 @@ func scanRuntimeBinding(row runtimeBindingScanner) (*RuntimeBinding, error) {
 	}
 	return &b, nil
 }
+
+// ListRuntimeBindingsByResource returns the tenant's runtime bindings for one
+// resource type and runtime type, keyed by resource id. One query replaces the
+// per-pool status fan-out.
+func (r *GatewayRepository) ListRuntimeBindingsByResource(ctx context.Context, scope TenantScope, resourceType, runtimeType string) (map[string]RuntimeBinding, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.store.pool.Query(ctx,
+		`SELECT `+runtimeBindingColumns+`
+		 FROM runtime_bindings
+		 WHERE tenant_id = $1 AND resource_type = $2 AND runtime_type = $3`,
+		scope.TenantID, resourceType, runtimeType)
+	if err != nil {
+		return nil, fmt.Errorf("list runtime bindings: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[string]RuntimeBinding)
+	for rows.Next() {
+		b, err := scanRuntimeBinding(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list runtime bindings: %w", err)
+		}
+		out[b.ResourceID] = *b
+	}
+	return out, rows.Err()
+}

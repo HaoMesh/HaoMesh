@@ -240,3 +240,31 @@ func validateConnectionLogID(id string) (string, error) {
 	}
 	return id, nil
 }
+
+// ActiveCountByPool returns open-connection counts for every pool in the
+// tenant in one query. Pools with no open connections are absent from the map.
+func (r *ConnectionLogRepository) ActiveCountByPool(ctx context.Context, scope TenantScope) (map[string]int64, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	rows, err := r.store.pool.Query(ctx,
+		`SELECT pool_id, count(*) FROM gateway_connection_logs
+		 WHERE tenant_id=$1 AND ended_at IS NULL
+		 GROUP BY pool_id`,
+		scope.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("count active connections by pool: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[string]int64)
+	for rows.Next() {
+		var poolID string
+		var count int64
+		if err := rows.Scan(&poolID, &count); err != nil {
+			return nil, fmt.Errorf("scan active connections by pool: %w", err)
+		}
+		out[poolID] = count
+	}
+	return out, rows.Err()
+}
