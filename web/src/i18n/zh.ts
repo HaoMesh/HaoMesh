@@ -3045,6 +3045,8 @@ export const zh: Record<string, string> = {
   "Country name": "国家/地区名称",
   "Postal code": "邮政编码",
   "Native IP": "原生 IP",
+  "Broadcast": "广播地址",
+  "HTTP": "HTTP 协议",
   "Broadcast IP": "广播 IP",
   "Hosting": "机房托管",
   "Cloudflare colo": "Cloudflare 机房",

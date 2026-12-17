@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import {
-  CalendarClock,
   ClipboardCheck,
   FileText,
   RefreshCw,
@@ -189,78 +188,65 @@ export function DetectionPage() {
         }
       />
 
-      {/* Flat Linear/OpenStatus-style 1px hairline metric strip (zero card boxes) */}
+      {/* Compact metric strip: one row, hairline dividers, no card boxes */}
       <div className="grid grid-cols-2 border-y border-border/70 sm:grid-cols-4 sm:divide-x sm:divide-border/70">
-        <div className="flex flex-col gap-1 px-4 py-3 first:pl-1">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                stats.activeJobs > 0
-                  ? "bg-status-info"
-                  : "bg-status-success",
-              )}
-              aria-hidden="true"
-            />
-            {t("Running tasks")}
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-foreground">
-              {stats.activeJobs}
+        {[
+          {
+            label: t("Running tasks"),
+            value: stats.activeJobs,
+            suffix: undefined,
+            hint: stats.activeJobs > 0 ? t("Executing in background") : t("Idle · ready to run"),
+            dot: stats.activeJobs > 0 ? "bg-status-info" : "bg-status-success",
+          },
+          {
+            label: t("Auto policies"),
+            value: stats.enabledSchedules,
+            suffix: `/${stats.totalSchedules}`,
+            hint: t("Enabled / total schedules"),
+          },
+          {
+            label: t("Recent check logs"),
+            value: stats.totalJobs,
+            hint: t("Latest 50 runs"),
+          },
+          {
+            label: t("Check endpoints"),
+            value: stats.totalTargets,
+            hint: t("Unlock · Region · IP · Latency"),
+          },
+        ].map((metric, index) => (
+          <div
+            key={metric.label}
+            className={cn(
+              "flex flex-col gap-1 px-4 py-3",
+              index === 0 && "pl-1",
+              index >= 2 && "border-t border-border/70 sm:border-t-0",
+            )}
+          >
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              {metric.dot ? (
+                <span
+                  className={cn("size-1.5 rounded-full", metric.dot)}
+                  aria-hidden="true"
+                />
+              ) : null}
+              {metric.label}
             </span>
-            <span className="truncate text-[11px] text-muted-foreground">
-              {stats.activeJobs > 0
-                ? t("Executing in background")
-                : t("Idle · ready to run")}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1 px-4 py-3">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <CalendarClock className="size-3 text-muted-foreground/80" aria-hidden="true" />
-            {t("Auto policies")}
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-foreground">
-              {stats.enabledSchedules}
-              <span className="text-sm font-normal text-muted-foreground">
-                /{stats.totalSchedules}
+            <div className="flex items-baseline gap-2">
+              <span className="font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+                {metric.value}
+                {metric.suffix ? (
+                  <span className="text-sm font-normal text-muted-foreground">
+                    {metric.suffix}
+                  </span>
+                ) : null}
               </span>
-            </span>
-            <span className="truncate text-[11px] text-muted-foreground">
-              {t("Enabled / total schedules")}
-            </span>
+              <span className="truncate text-[11px] text-muted-foreground">
+                {metric.hint}
+              </span>
+            </div>
           </div>
-        </div>
-
-        <div className="flex flex-col gap-1 border-t border-border/70 px-4 py-3 sm:border-t-0">
-          <span className="text-xs text-muted-foreground">
-            {t("Recent check logs")}
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-foreground">
-              {stats.totalJobs}
-            </span>
-            <span className="truncate text-[11px] text-muted-foreground">
-              {t("Latest 50 runs")}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1 border-t border-border/70 px-4 py-3 sm:border-t-0">
-          <span className="text-xs text-muted-foreground">
-            {t("Check endpoints")}
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-foreground">
-              {stats.totalTargets}
-            </span>
-            <span className="truncate text-[11px] text-muted-foreground">
-              {t("Unlock · Region · IP · Latency")}
-            </span>
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Linear / GitHub style flat underline navigation tabs */}

@@ -2143,6 +2143,16 @@ function countryText(value: unknown): string {
   return identityText(value)
 }
 
+function riskBadge(label: string, active: boolean) {
+  if (!active) return null
+  return (
+    <Badge key={label} variant="outline" className="badge-danger">
+      <ShieldAlert aria-hidden="true" />
+      {label}
+    </Badge>
+  )
+}
+
 function ExitIdentityView({
   entry,
   inspection,
@@ -2171,10 +2181,24 @@ function ExitIdentityView({
   const fraudScore = ip && typeof ip.fraudScore === "number" ? Math.round(ip.fraudScore) : null
   const isp = ip ? identityText(ip.isp) : "—"
   const org = ip ? identityText(ip.org) : "—"
+  const domain = ip && typeof ip.domain === "string" ? ip.domain.trim() : ""
   const hostname = ip && typeof ip.hostname === "string" ? ip.hostname.trim() : ""
   const city = geo ? identityText(geo.city) : "—"
   const region = geo ? identityText(geo.region) : "—"
-  const timezone = geo && typeof geo.tz === "string" ? geo.tz.trim() : ""
+  const timezone =
+    (geo && typeof geo.tz === "string" ? geo.tz.trim() : "") ||
+    (ip && typeof ip.timezone === "string" ? ip.timezone.trim() : "")
+
+  // Only surface a risk badge when a provider actually flags it: a row of
+  // "no proxy / no hosting / no threat" badges is noise, not signal.
+  const flagged = (key: string) => Boolean(ip && ip[key] === true)
+  const riskFlags = [
+    riskBadge(t("Proxy"), flagged("proxy")),
+    riskBadge(t("Hosting"), flagged("hosting")),
+    riskBadge(t("Threat"), flagged("threat")),
+    riskBadge(t("Mobile"), flagged("mobile")),
+  ].filter(Boolean)
+  const isNative = ip && typeof ip.native === "boolean" ? ip.native : undefined
 
   const multiProviders = multi && isDataRow(multi.perProvider) ? multi.perProvider : null
   const multiRows = multiProviders
@@ -2195,6 +2219,8 @@ function ExitIdentityView({
   const hasIdentity = Boolean(exitIp || asnText || country || ipType || ip)
   const hasDetails =
     Boolean(geo) || Boolean(cloudflare) || multiRows.length > 0 || connectivityRows.length > 0
+  const locationText =
+    [city, region].filter((v) => v && v !== "—").join(" · ") || "—"
 
   if (!hasIdentity && !hasDetails) {
     return (
@@ -2242,34 +2268,54 @@ function ExitIdentityView({
         <p role="alert" className="mt-2 text-sm text-destructive">{entry.probeError}</p>
       ) : null}
 
-      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {ipType ? (
+          <Badge
+            variant="outline"
+            className={ipType === "residential" ? "badge-success" : "badge-warning"}
+          >
+            {t(ipType === "residential" ? "Residential" : "Datacenter")}
+          </Badge>
+        ) : null}
+        {isNative !== undefined ? (
+          <Badge
+            variant="outline"
+            className={isNative ? "badge-success" : "badge-warning"}
+          >
+            {isNative ? t("Native IP") : t("Broadcast")}
+          </Badge>
+        ) : null}
+        {fraudScore !== null ? (
+          <Badge
+            variant="outline"
+            className={
+              fraudScore >= 60
+                ? "badge-danger"
+                : fraudScore >= 30
+                  ? "badge-warning"
+                  : "badge-success"
+            }
+            title={t("Fraud score")}
+          >
+            {t("Fraud score")} {fraudScore}
+          </Badge>
+        ) : null}
+        {riskFlags}
+      </div>
+
+      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-4">
         <DetailItem label={t("Exit IP")} value={exitIp || "—"} mono />
         <DetailItem label={t("Country")}>
           {country ? countryText(country) : "—"}
         </DetailItem>
         <DetailItem label={t("ASN")} value={asnText || "—"} mono />
-        <DetailItem label={t("IP type")} value={ipType || "—"} mono />
+        <DetailItem label={t("Location")} value={locationText} />
+      </dl>
+
+      <dl className="mt-2 grid grid-cols-1 gap-x-3 gap-y-2 border-t border-border/60 pt-2 text-sm sm:grid-cols-2">
         <DetailItem label={t("ISP")} value={isp} />
-        <DetailItem label={t("Organization")} value={org} />
-        <DetailItem label={t("Fraud score")}>
-          {fraudScore === null ? (
-            "—"
-          ) : (
-            <span
-              className={cn(
-                "font-mono tabular-nums",
-                fraudScore >= 60
-                  ? "text-status-danger"
-                  : fraudScore >= 30
-                    ? "text-status-warning"
-                    : "text-status-success",
-              )}
-            >
-              {fraudScore} / 100
-            </span>
-          )}
-        </DetailItem>
-        <DetailItem label={t("Location")} value={[city, region].filter((v) => v && v !== "—").join(" · ") || "—"} />
+        <DetailItem label={t("Organization")} value={org === isp ? "—" : org} />
+        {domain ? <DetailItem label={t("Domain")} value={domain} mono /> : null}
       </dl>
 
       {hasDetails ? (

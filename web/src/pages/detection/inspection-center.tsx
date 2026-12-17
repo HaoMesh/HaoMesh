@@ -103,6 +103,51 @@ type JobStatusFilter = (typeof JOB_STATUS_FILTERS)[number]
 
 type InspectionStatusValue = InspectionJobStatus | InspectionItemStatus
 
+type QuickProfile = "full" | "speed" | "unlock"
+
+// One definition drives the mode pills, their check counts and the job payload,
+// so a mode can never advertise a count it does not run.
+const QUICK_PROFILES: ReadonlyArray<{
+  id: QuickProfile
+  label: string
+  description: string
+  checks: InspectionCheckId[]
+}> = [
+  {
+    id: "full",
+    label: "Full check",
+    description:
+      "Latency, exit geo, IP fraud/residential profile, and AI/streaming unlocks.",
+    checks: [
+      "connectivity",
+      "geolocation",
+      "ip_properties",
+      "ai_unlock",
+      "multi_geo",
+      "cloudflare",
+    ],
+  },
+  {
+    id: "speed",
+    label: "Latency & region check",
+    description:
+      "Quick real-traffic latency measurement and exit country/city lookup.",
+    checks: ["connectivity", "geolocation"],
+  },
+  {
+    id: "unlock",
+    label: "Unlock & IP quality check",
+    description: "Verify OpenAI/Netflix/Claude unlock status and IP purity score.",
+    checks: ["ai_unlock", "ip_properties", "geolocation"],
+  },
+]
+
+const QUICK_PROFILE_ICONS: Record<QuickProfile, typeof Sparkles> = {
+  full: Sparkles,
+  speed: Gauge,
+  unlock: ShieldCheck,
+}
+
 const STATUS_META: Record<
   InspectionStatusValue,
   { label: string; className: string }
@@ -685,27 +730,38 @@ function RunningBatchStrip({
   )
 }
 
+// Per-item outliers only. Completed items are already implied by the progress
+// bar's done/total, so repeating them here just collides with the job status
+// badge of the same name.
+const JOB_COUNT_BADGES = [
+  { key: "running", label: "Running", className: "badge-info" },
+  { key: "queued", label: "Queued", className: "badge-warning" },
+  { key: "failed", label: "Failed", className: "badge-danger" },
+  { key: "skipped", label: "Skipped", className: "badge-warning" },
+  { key: "cancelled", label: "Cancelled", className: "border-hairline text-muted-foreground" },
+] as const satisfies ReadonlyArray<{
+  key: keyof InspectionJob
+  label: string
+  className: string
+}>
+
 function JobCounts({ job }: { job: InspectionJob }) {
-  const counts = [
-    ["Queued", job.queued],
-    ["Running", job.running],
-    ["Completed", job.completed],
-    ["Failed", job.failed],
-    ["Skipped", job.skipped],
-    ["Cancelled", job.cancelled],
-  ] as const
+  const present = JOB_COUNT_BADGES.map((item) => ({
+    ...item,
+    value: typeof job[item.key] === "number" ? (job[item.key] as number) : 0,
+  })).filter((item) => item.value > 0)
+  if (present.length === 0) return null
   return (
-    <dl
-      aria-label={t("Item status counts")}
-      className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ink-2"
-    >
-      {counts.map(([label, value]) => (
-        <div key={label} className="flex items-baseline gap-1">
-          <dt>{t(label)}</dt>
-          <dd className="font-mono tabular-nums">{value}</dd>
-        </div>
+    <ul aria-label={t("Item status counts")} className="flex flex-wrap items-center gap-1">
+      {present.map((item) => (
+        <li key={item.key}>
+          <Badge variant="outline" className={item.className}>
+            {t(item.label)}
+            <span className="font-mono tabular-nums">{item.value}</span>
+          </Badge>
+        </li>
       ))}
-    </dl>
+    </ul>
   )
 }
 
@@ -1640,24 +1696,15 @@ export function InspectionCenter({
 
   const handleQuickRun = async () => {
     const scopeExpr = quickScope.trim() || "enabled:true"
-    const profileChecks: Record<"full" | "speed" | "unlock", InspectionCheckId[]> = {
-      full: ["connectivity", "geolocation", "ip_properties", "ai_unlock", "multi_geo", "cloudflare"],
-      speed: ["connectivity", "geolocation"],
-      unlock: ["ai_unlock", "ip_properties", "geolocation"],
-    }
-    const profileTitles: Record<"full" | "speed" | "unlock", string> = {
-      full: t("Full check"),
-      speed: t("Latency & region check"),
-      unlock: t("Unlock & IP quality check"),
-    }
+    const profile = QUICK_PROFILES.find((item) => item.id === quickProfile) ?? QUICK_PROFILES[0]
     setQuickRunning(true)
     setActionError(null)
     setNotice(null)
     try {
       const created = await createInspectionJob({
-        name: `${profileTitles[quickProfile]} · ${defaultBatchTime()}`,
+        name: `${t(profile.label)} · ${defaultBatchTime()}`,
         scope: scopeExpr,
-        checks: profileChecks[quickProfile],
+        checks: profile.checks,
       })
       handleJobCreated(created)
     } catch (err) {
@@ -1707,14 +1754,8 @@ export function InspectionCenter({
                 aria-label={t("Check mode:")}
                 className="inline-flex flex-wrap items-center rounded-lg bg-muted/60 p-0.5 text-xs"
               >
-                {(
-                  [
-                    { id: "full", icon: Sparkles, label: "Full check", count: "6" },
-                    { id: "speed", icon: Gauge, label: "Latency & region check", count: "2" },
-                    { id: "unlock", icon: ShieldCheck, label: "Unlock & IP quality check", count: "3" },
-                  ] as const
-                ).map((mode) => {
-                  const ModeIcon = mode.icon
+                {QUICK_PROFILES.map((mode) => {
+                  const ModeIcon = QUICK_PROFILE_ICONS[mode.id]
                   const activeMode = quickProfile === mode.id
                   return (
                     <button
@@ -1738,7 +1779,7 @@ export function InspectionCenter({
                       />
                       <span>{t(mode.label)}</span>
                       <span className="font-mono text-[10px] opacity-65">
-                        ({mode.count})
+                        ({mode.checks.length})
                       </span>
                     </button>
                   )
@@ -1778,11 +1819,10 @@ export function InspectionCenter({
           </div>
 
           <p className="text-xs text-muted-foreground">
-            {quickProfile === "full"
-              ? t("Latency, exit geo, IP fraud/residential profile, and AI/streaming unlocks.")
-              : quickProfile === "speed"
-                ? t("Quick real-traffic latency measurement and exit country/city lookup.")
-                : t("Verify OpenAI/Netflix/Claude unlock status and IP purity score.")}
+            {t(
+              (QUICK_PROFILES.find((item) => item.id === quickProfile) ?? QUICK_PROFILES[0])
+                .description,
+            )}
           </p>
 
           <details className="rounded-lg border border-hairline bg-sunken/40 px-3 py-2">
