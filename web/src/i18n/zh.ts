@@ -1122,6 +1122,7 @@ export const zh: Record<string, string> = {
   "ALPN": "ALPN",
   "Skip certificate verification": "跳过证书校验",
   "Mux": "Mux",
+  "Advanced": "高级参数",
   "Residential": "住宅",
   "Datacenter": "机房",
   "Mobile": "移动",

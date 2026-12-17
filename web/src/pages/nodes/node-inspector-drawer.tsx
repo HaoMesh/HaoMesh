@@ -911,7 +911,7 @@ function InspectionReadOnlyPanel({ controller }: { controller: InspectionReadSta
   )
 }
 
-type NodeDetailTab = "endpoint" | "unlocks" | "sources"
+type NodeDetailTab = "overview" | "line" | "unlocks" | "inspection" | "sources"
 
 export function NodeInspectorDrawer({
   node,
@@ -953,13 +953,13 @@ export function NodeInspectorDrawer({
   const nodeId = node?.id
   // Tab state lives here so switching nodes with arrows/j/k keeps the active tab
   // instead of remounting NodeInspectorBody back to the first tab.
-  const [tab, setTab] = useState<NodeDetailTab>("endpoint")
+  const [tab, setTab] = useState<NodeDetailTab>("overview")
   const [probeCache, setProbeCache] = useState<Record<string, ExitProbeEntry>>({})
   const probeCacheRef = useRef<Record<string, ExitProbeEntry>>({})
   const probePendingRef = useRef<Set<string>>(new Set())
 
   const handleClose = useCallback(() => {
-    setTab("endpoint")
+    setTab("overview")
     onClose()
   }, [onClose])
 
@@ -1040,7 +1040,8 @@ export function NodeInspectorDrawer({
     >
       <DialogContent
         showCloseButton={false}
-        className="fixed! inset-y-0! right-0! left-auto! top-0! flex! h-dvh! max-h-dvh! w-full! max-w-xl! translate-x-0! translate-y-0! flex-col gap-0 overflow-hidden! rounded-none! rounded-l-2xl! border-y-0 border-r-0 border-l p-0 shadow-2xl"
+        aria-describedby={undefined}
+        className="flex! h-[min(88dvh,860px)]! max-h-[88dvh]! w-[min(94vw,940px)]! max-w-[calc(100%-2rem)]! sm:max-w-[940px]! flex-col! gap-0! overflow-hidden! p-0!"
       >
         {body}
       </DialogContent>
@@ -1241,7 +1242,13 @@ function NodeInspectorBody({
     : nodeSourceLabel(node)
 
   const handleTabChange = (value: string) => {
-    if (value === "endpoint" || value === "unlocks" || value === "sources") {
+    if (
+      value === "overview" ||
+      value === "line" ||
+      value === "unlocks" ||
+      value === "inspection" ||
+      value === "sources"
+    ) {
       onTabChange(value)
     }
   }
@@ -1340,13 +1347,18 @@ function NodeInspectorBody({
         onValueChange={handleTabChange}
         className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3"
       >
-        <TabsList className="grid w-full shrink-0 grid-cols-3" aria-label={t("Node details")}>
-          <TabsTrigger value="endpoint">{t("Overview")}</TabsTrigger>
+        <TabsList
+          className="grid w-full shrink-0 grid-cols-5"
+          aria-label={t("Node details")}
+        >
+          <TabsTrigger value="overview">{t("Overview")}</TabsTrigger>
+          <TabsTrigger value="line">{t("Line")}</TabsTrigger>
           <TabsTrigger value="unlocks">{t("Unlocks")}</TabsTrigger>
+          <TabsTrigger value="inspection">{t("Inspection")}</TabsTrigger>
           <TabsTrigger value="sources">{t("Source & tags")}</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="endpoint" className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4 pr-0.5">
+        <TabsContent value="overview" className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4 pr-0.5">
           <NodeReputationCard
             node={node}
             inspection={inspection.activeInspection}
@@ -1356,6 +1368,9 @@ function NodeInspectorBody({
           />
           <ExitIdentityView entry={probeEntry} inspection={inspection.activeInspection} />
           <LatencySparklineCard key={node.id} node={node} />
+        </TabsContent>
+
+        <TabsContent value="line" className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4 pr-0.5">
           <LinePropertiesSection node={node} />
           <NodeChainRoleSection
             node={node}
@@ -1366,6 +1381,9 @@ function NodeInspectorBody({
 
         <TabsContent value="unlocks" className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-4 pr-0.5">
           <NodeUnlocksPanel key={node.id} node={node} inspection={inspection} />
+        </TabsContent>
+
+        <TabsContent value="inspection" className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-4 pr-0.5">
           <InspectionReadOnlyPanel key={node.id} controller={inspection} />
         </TabsContent>
 
@@ -1802,6 +1820,23 @@ function NodeUnlocksPanel({
 function LinePropertiesSection({ node }: { node: ProxyNode }) {
   const transport = node.transport
   const security = node.security
+  const advanced = [
+    { label: t("Path"), value: transport?.path || "—" },
+    { label: t("Host"), value: transport?.host || "—" },
+    { label: t("Service name"), value: transport?.serviceName || "—" },
+    { label: t("Fingerprint"), value: security?.fingerprint || "—" },
+    {
+      label: t("ALPN"),
+      value: security?.alpn?.length ? security.alpn.join(", ") : "—",
+    },
+    {
+      label: t("Skip certificate verification"),
+      value:
+        security?.insecure == null ? "—" : security.insecure ? t("Yes") : t("No"),
+    },
+    { label: t("Mux"), value: muxLabel(node.mux) },
+  ].filter((item) => item.value !== "—")
+
   return (
     <section className="rounded-lg border border-border bg-muted/20 p-3">
       <h3 className="flex items-center gap-1.5 text-sm font-semibold">
@@ -1812,29 +1847,21 @@ function LinePropertiesSection({ node }: { node: ProxyNode }) {
         <DetailItem label={t("Protocol")} value={node.protocol} mono />
         <DetailItem label={t("Endpoint")} value={`${node.server}:${node.port}`} mono />
         <DetailItem label={t("Transport")} value={transport?.type || "—"} mono />
-        <DetailItem label={t("Path")} value={transport?.path || "—"} mono />
-        <DetailItem label={t("Host")} value={transport?.host || "—"} mono />
-        <DetailItem label={t("Service name")} value={transport?.serviceName || "—"} mono />
         <DetailItem label={t("TLS type")} value={security?.type || "—"} mono />
         <DetailItem label={t("SNI")} value={security?.sni || "—"} mono />
-        <DetailItem label={t("Fingerprint")} value={security?.fingerprint || "—"} mono />
-        <DetailItem
-          label={t("ALPN")}
-          value={security?.alpn?.length ? security.alpn.join(", ") : "—"}
-          mono
-        />
-        <DetailItem
-          label={t("Skip certificate verification")}
-          value={
-            security?.insecure == null
-              ? "—"
-              : security.insecure
-                ? t("Yes")
-                : t("No")
-          }
-        />
-        <DetailItem label={t("Mux")} value={muxLabel(node.mux)} />
       </dl>
+      {advanced.length > 0 ? (
+        <details className="mt-3 border-t border-border/60 pt-2">
+          <summary className="cursor-pointer text-xs text-muted-foreground">
+            {t("Advanced")}
+          </summary>
+          <dl className="mt-2 grid grid-cols-2 gap-3 text-sm">
+            {advanced.map((item) => (
+              <DetailItem key={item.label} label={item.label} value={item.value} mono />
+            ))}
+          </dl>
+        </details>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
         <span className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">
           {node.id}
