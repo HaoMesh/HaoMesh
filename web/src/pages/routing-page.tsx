@@ -393,7 +393,11 @@ export function RoutingPage({
   const [syncNotice, setSyncNotice] = useState<string | null>(null)
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null)
   const [applying, setApplying] = useState(false)
-  const [ruleSets, setRuleSets] = useState<RouteRuleSet[]>([])
+  // Paint the previous rule-set list first, then revalidate, so the selector
+  // never flashes empty while the load is in flight.
+  const [ruleSets, setRuleSets] = useState<RouteRuleSet[]>(
+    () => readCacheStale<{ ruleSets: RouteRuleSet[] }>("/api/v1/route-rule-sets")?.ruleSets ?? [],
+  )
   const [activeRuleSetId, setActiveRuleSetId] = useState("")
   const [ruleSetDialog, setRuleSetDialog] = useState<{ ruleSet: RouteRuleSet | null } | null>(
     null,
@@ -406,7 +410,9 @@ export function RoutingPage({
   const [poolNames, setPoolNames] = useState<Record<string, string>>({})
   const [liveNodes, setLiveNodes] = useState<ProxyNode[]>([])
   const [liveChains, setLiveChains] = useState<Chain[]>([])
-  const [templates, setTemplates] = useState<DeliveryTemplate[]>([])
+  const [templates, setTemplates] = useState<DeliveryTemplate[]>(
+    () => readCacheStale<{ templates: DeliveryTemplate[] }>("/api/v1/delivery-templates")?.templates ?? [],
+  )
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("")
   const [policyGroupsDraft, setPolicyGroupsDraft] = useState<PolicyGroupSpec[]>([])
   const [savedPolicyGroupsJson, setSavedPolicyGroupsJson] = useState<string>("[]")

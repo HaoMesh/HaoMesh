@@ -80,8 +80,10 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatCard } from "@/components/ui/stat-card";
+import { readCacheStale } from "@/lib/api/cache"
 import { withTimeout } from "@/lib/async"
 import { copyToClipboard } from "@/lib/clipboard";
+import { useProgressiveCount } from "@/lib/use-progressive-count";
 import { buildHash, choiceParam, textParam, useUrlState } from "@/lib/use-url-state";
 import { cn } from "@/lib/utils";
 import {
@@ -243,7 +245,12 @@ function runtimeBadge(runtime?: PoolRuntimeStatus): RuntimeBadge {
 }
 
 export function PoolsPage() {
-  const [pools, setPools] = useState<Pool[]>([]);
+  // Paint the pool table from the cached list first, then revalidate. Runtime
+  // and usage stay live (the overview call is no-store): they are polled state,
+  // not a list a stale copy may stand in for.
+  const [pools, setPools] = useState<Pool[]>(
+    () => readCacheStale<{ pools: Pool[] }>("/api/v1/pools")?.pools ?? [],
+  );
   const [savedQueries, setSavedQueries] = useState<SavedQuery[]>([]);
   const [ruleSets, setRuleSets] = useState<RouteRuleSet[]>([]);
   const [runtimes, setRuntimes] = useState<Record<string, PoolRuntimeStatus>>(
@@ -551,6 +558,8 @@ export function PoolsPage() {
       return true;
     });
   }, [pools, urlState, runtimes]);
+
+  const visiblePoolCount = useProgressiveCount(filteredPools.length);
 
   const hasPoolFilters = urlState.q.trim() !== "" || urlState.status !== "all";
 
@@ -879,7 +888,7 @@ export function PoolsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {filteredPools.map((pool) => (
+              {filteredPools.slice(0, visiblePoolCount).map((pool) => (
                 <PoolRow
                   key={pool.id}
                   pool={pool}

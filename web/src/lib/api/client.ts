@@ -121,6 +121,12 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const key = dedupeKey(path, init)
   if (!key) return requestOnce<T>(path, init)
 
+  // `cache: "no-store"` marks a live value (a polled runtime status, a health
+  // probe, a credential view): answering it from a 30-second-old entry would
+  // show stale state as if it were current, so it skips the read cache and is
+  // never stored either.
+  if (init?.cache === "no-store") return requestOnce<T>(path, init)
+
   // A cached GET answers immediately; the caller may then revalidate.
   const cached = readCache<T>(key)
   if (cached !== undefined) return cached
