@@ -720,6 +720,10 @@ func (r *InspectionJobRepository) ClaimInspectionJobItems(ctx context.Context, s
 		   ORDER BY sg.first_seen_at ASC, sg.source_id ASC
 		   LIMIT 1
 		 ) owner ON true
+		 -- Re-check the status after a concurrent claim committed while this
+		 -- statement waited on the row lock; without it EvalPlanQual keeps a
+		 -- row that another transaction already moved to running.
+		 WHERE i.tenant_id=$1 AND i.status='queued'
 		 ORDER BY i.id ASC
 		 LIMIT $2
 		 FOR UPDATE OF i SKIP LOCKED`,
