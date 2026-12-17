@@ -220,6 +220,19 @@ function matchTypeLabel(type: RouteMatchType) {
   return MATCH_TYPE_LABELS[type] ?? type
 }
 
+// Group names the dialog always offers, independent of the loaded templates.
+const BUILTIN_POLICY_GROUPS = [
+  "AI 服务",
+  "流媒体",
+  "电报消息",
+  "GitHub 与开发",
+  "金融与支付",
+  "游戏低延迟",
+  "Apple 服务",
+  "国内直连",
+  "广告拦截",
+] as const
+
 const QUICK_TARGET_GROUPS = [
   "AI 服务",
   "ChatGPT / OpenAI",
@@ -1886,6 +1899,7 @@ export function RoutingPage({
           initialDraft={editor.initialDraft}
           ruleSetId={activeRuleSetId || undefined}
           nodes={liveNodes}
+          templates={templates}
           onOpenChange={(open) => {
             if (!open) setEditor(null)
           }}
@@ -1931,6 +1945,7 @@ function RouteRuleDialog({
   initialDraft,
   ruleSetId,
   nodes,
+  templates,
   onOpenChange,
   onSaved,
 }: {
@@ -1939,6 +1954,7 @@ function RouteRuleDialog({
   initialDraft?: RouteRuleDraft
   ruleSetId?: string
   nodes: ProxyNode[]
+  templates: DeliveryTemplate[]
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
@@ -1971,17 +1987,17 @@ function RouteRuleDialog({
   const [targetTag, setTargetTag] = useState(rule?.targetTag ?? "")
   const [targetStrategy, setTargetStrategy] = useState<RouteTargetStrategy>(rule?.targetStrategy ?? "")
   const [nodeSearch, setNodeSearch] = useState("")
-  const [availablePolicyGroups, setAvailablePolicyGroups] = useState<string[]>([
-    "AI 服务",
-    "流媒体",
-    "电报消息",
-    "GitHub 与开发",
-    "金融与支付",
-    "游戏低延迟",
-    "Apple 服务",
-    "国内直连",
-    "广告拦截",
-  ])
+  // Derived from the templates the page already loaded, so opening the dialog
+  // does not refetch them.
+  const availablePolicyGroups = useMemo(() => {
+    const names = new Set<string>(BUILTIN_POLICY_GROUPS)
+    for (const tpl of templates) {
+      for (const pg of tpl.policyGroups ?? []) {
+        if (pg.name.trim()) names.add(pg.name.trim())
+      }
+    }
+    return [...names]
+  }, [templates])
   const [minTrust, setMinTrust] = useState<TrustClass>(rule?.minTrustClass ?? "T4")
   const [enabled, setEnabled] = useState(rule?.enabled ?? true)
   const [pools, setPools] = useState<Pool[]>([])
@@ -2031,30 +2047,6 @@ function RouteRuleDialog({
       })
       .finally(() => {
         if (active) setChainsLoading(false)
-      })
-    listDeliveryTemplates()
-      .then((data) => {
-        if (!active) return
-        const names = new Set<string>([
-          "AI 服务",
-          "流媒体",
-          "电报消息",
-          "GitHub 与开发",
-          "金融与支付",
-          "游戏低延迟",
-          "Apple 服务",
-          "国内直连",
-          "广告拦截",
-        ])
-        for (const tpl of data.templates ?? []) {
-          for (const pg of tpl.policyGroups ?? []) {
-            if (pg.name.trim()) names.add(pg.name.trim())
-          }
-        }
-        setAvailablePolicyGroups([...names])
-      })
-      .catch(() => {
-        // Keep built-in group names as fallback.
       })
     return () => {
       active = false
