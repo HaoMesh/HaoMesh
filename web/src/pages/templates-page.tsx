@@ -70,6 +70,7 @@ import {
   type RouteRuleSet,
   type ShareFormat,
 } from "@/lib/api"
+import { readCacheStale } from "@/lib/api/cache"
 import { withTimeout } from "@/lib/async"
 import { BUILTIN_POLICY_GROUP_PRESETS } from "@/lib/policy-group-eval"
 import { copyToClipboard } from "@/lib/clipboard"
@@ -152,13 +153,19 @@ function templateBaselinePayload(tpl: DeliveryTemplate, defaultId: string): Deli
 
 export function TemplatesPage() {
   const { lang, t } = useI18n()
-  const [templates, setTemplates] = useState<DeliveryTemplate[]>([])
+  // Paint the previous payload first, then revalidate, so returning to the page
+  // never shows an empty template list while the load is in flight.
+  const [templates, setTemplates] = useState<DeliveryTemplate[]>(
+    () => readCacheStale<{ templates: DeliveryTemplate[] }>("/api/v1/delivery-templates")?.templates ?? [],
+  )
   const [activeId, setActiveId] = useState<string | "new">("")
   const [isNewDraft, setIsNewDraft] = useState(false)
   const [rules, setRules] = useState<RouteRule[]>([])
   const [nodes, setNodes] = useState<ProxyNode[]>([])
   const [chains, setChains] = useState<Chain[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(
+    () => readCacheStale<{ templates: DeliveryTemplate[] }>("/api/v1/delivery-templates") === undefined,
+  )
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)

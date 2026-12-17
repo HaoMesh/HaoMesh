@@ -82,6 +82,8 @@ import {
   type SourceKind,
   type TrustClass,
 } from "@/lib/api"
+import { readCacheStale } from "@/lib/api/cache"
+import { useProgressiveCount } from "@/lib/use-progressive-count"
 
 const KIND_LABELS: Record<SourceKind, string> = {
   manual: "Manual",
@@ -385,8 +387,14 @@ function HealthBadge({ source }: { source: Source }) {
 }
 
 export function SourcesPage() {
-  const [sources, setSources] = useState<Source[]>([])
-  const [loading, setLoading] = useState(true)
+  // Paint the previous payload first, then revalidate, so returning to the page
+  // never shows an empty table while the list is in flight.
+  const [sources, setSources] = useState<Source[]>(
+    () => readCacheStale<{ sources: Source[] }>("/api/v1/sources")?.sources ?? [],
+  )
+  const [loading, setLoading] = useState(
+    () => readCacheStale<{ sources: Source[] }>("/api/v1/sources") === undefined,
+  )
   const [error, setError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [importSource, setImportSource] = useState<Source | null>(null)
@@ -521,6 +529,8 @@ export function SourcesPage() {
       return true
     })
   }, [sources, tabMatches, urlState])
+
+  const visibleSourceCount = useProgressiveCount(filteredSources.length)
 
   const hasSourceFilters =
     urlState.q.trim() !== "" ||
@@ -874,7 +884,7 @@ export function SourcesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
-              {filteredSources.map((source) => (
+              {filteredSources.slice(0, visibleSourceCount).map((source) => (
                 <SourceRow
                   key={source.id}
                   source={source}

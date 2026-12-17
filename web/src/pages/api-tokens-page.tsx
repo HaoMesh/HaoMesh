@@ -49,6 +49,7 @@ import {
   type APIToken,
   type APITokenScope,
 } from "@/lib/api"
+import { readCacheStale } from "@/lib/api/cache"
 
 interface ScopeGroupMeta {
   id: string
@@ -206,8 +207,14 @@ function buildAgentPrompt(baseUrl: string, token: string, scopes: string[]): str
 }
 
 export function ApiTokensPage() {
-  const [tokens, setTokens] = useState<APIToken[]>([])
-  const [loading, setLoading] = useState(true)
+  // Paint the previous payload first, then revalidate, so returning to the page
+  // never shows an empty token list while the load is in flight.
+  const [tokens, setTokens] = useState<APIToken[]>(
+    () => readCacheStale<{ tokens: APIToken[] }>("/api/v1/api-tokens")?.tokens ?? [],
+  )
+  const [loading, setLoading] = useState(
+    () => readCacheStale<{ tokens: APIToken[] }>("/api/v1/api-tokens") === undefined,
+  )
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)

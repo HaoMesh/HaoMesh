@@ -75,6 +75,8 @@ import {
   type TagRulePriorityUpdate,
   type TagRuleSuggestion,
 } from "@/lib/api";
+import { readCacheStale } from "@/lib/api/cache"
+import { useProgressiveCount } from "@/lib/use-progressive-count"
 import { formatDateTime } from "@/lib/format"
 import { t } from "@/lib/i18n"
 import { RESERVED_TAG_NAMESPACES } from "@/lib/node-cell-filter"
@@ -141,9 +143,15 @@ function parseTagList(value: string) {
 }
 
 export function TagRulesPage({ embedded = false }: { embedded?: boolean }) {
-  const [rules, setRules] = useState<TagRule[]>([]);
+  // Paint the previous payload first, then revalidate, so returning to the page
+  // never shows an empty rule list while the load is in flight.
+  const [rules, setRules] = useState<TagRule[]>(
+    () => readCacheStale<{ rules: TagRule[] }>("/api/v1/tag-rules")?.rules ?? [],
+  );
   const [liveNodes, setLiveNodes] = useState<ProxyNode[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => readCacheStale<{ rules: TagRule[] }>("/api/v1/tag-rules") === undefined,
+  );
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ rule: TagRule | null; initialCondition?: string } | null>(null);
@@ -350,6 +358,8 @@ export function TagRulesPage({ embedded = false }: { embedded?: boolean }) {
       return countSort === "asc" ? diff : -diff;
     });
   }, [filteredRules, countSort, tagCounts]);
+
+  const visibleRuleCount = useProgressiveCount(sortedRules.length);
 
   const hasRuleFilters =
     urlState.q.trim() !== "" || urlState.status !== "all";
@@ -1148,7 +1158,7 @@ export function TagRulesPage({ embedded = false }: { embedded?: boolean }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
-                {sortedRules.map((rule) => {
+                {sortedRules.slice(0, visibleRuleCount).map((rule) => {
                   const globalIndex = orderedRules.findIndex((item) => item.id === rule.id);
                   const busy = moving !== null;
                   const canMoveUp = !hasRuleFilters && globalIndex > 0;

@@ -78,6 +78,8 @@ import {
   type ChainRole,
   type TrustClass,
 } from "@/lib/api"
+import { readCacheStale } from "@/lib/api/cache"
+import { useProgressiveCount } from "@/lib/use-progressive-count"
 import { formatDateTime } from "@/lib/format"
 import { t } from "@/lib/i18n"
 
@@ -138,8 +140,14 @@ function containsCredentials(yaml: string) {
 }
 
 export function ChainsPage() {
-  const [chains, setChains] = useState<Chain[]>([])
-  const [loading, setLoading] = useState(true)
+  // Paint the previous payload first, then revalidate, so returning to the page
+  // never shows an empty table while the list is in flight.
+  const [chains, setChains] = useState<Chain[]>(
+    () => readCacheStale<{ chains: Chain[] }>("/api/v1/chains")?.chains ?? [],
+  )
+  const [loading, setLoading] = useState(
+    () => readCacheStale<{ chains: Chain[] }>("/api/v1/chains") === undefined,
+  )
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -228,6 +236,8 @@ export function ChainsPage() {
       return true
     })
   }, [chains, urlState])
+
+  const visibleChainCount = useProgressiveCount(filteredChains.length)
 
   const hasChainFilters =
     urlState.q.trim() !== "" || urlState.status !== "all"
@@ -436,7 +446,7 @@ export function ChainsPage() {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredChains.map((chain) => (
+          {filteredChains.slice(0, visibleChainCount).map((chain) => (
               <ChainCard
               key={chain.id}
               chain={chain}

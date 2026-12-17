@@ -102,6 +102,8 @@ import {
   type ShareTokenResult,
   type UpdateShareInput,
 } from "@/lib/api"
+import { readCacheStale } from "@/lib/api/cache"
+import { useProgressiveCount } from "@/lib/use-progressive-count"
 import { formatDateTime } from "@/lib/format"
 import { t } from "@/lib/i18n"
 
@@ -215,13 +217,23 @@ const SHARE_STATUS_FILTERS = ["all", "active", "expiring", "inactive", "revoked"
 type ShareStatusFilter = (typeof SHARE_STATUS_FILTERS)[number]
 
 export function SharesPage() {
-  const [shares, setShares] = useState<Share[]>([])
+  // Paint the previous payload first, then revalidate, so returning to the page
+  // never shows an empty share list while the load is in flight.
+  const [shares, setShares] = useState<Share[]>(
+    () => readCacheStale<{ shares: Share[] }>("/api/v1/shares")?.shares ?? [],
+  )
   const [savedQueries, setSavedQueries] = useState<SavedQuery[]>([])
-  const [templates, setTemplates] = useState<DeliveryTemplate[]>([])
-  const [chains, setChains] = useState<Chain[]>([])
+  const [templates, setTemplates] = useState<DeliveryTemplate[]>(
+    () => readCacheStale<{ templates: DeliveryTemplate[] }>("/api/v1/delivery-templates")?.templates ?? [],
+  )
+  const [chains, setChains] = useState<Chain[]>(
+    () => readCacheStale<{ chains: Chain[] }>("/api/v1/chains")?.chains ?? [],
+  )
   const [catalogNodes, setCatalogNodes] = useState<ProxyNode[]>([])
   const [loadingNodes, setLoadingNodes] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(
+    () => readCacheStale<{ shares: Share[] }>("/api/v1/shares") === undefined,
+  )
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
@@ -357,6 +369,8 @@ export function SharesPage() {
       return true
     })
   }, [shares, urlState])
+
+  const visibleShareCount = useProgressiveCount(filteredShares.length)
 
   const hasShareFilters =
     urlState.q.trim() !== "" || urlState.status !== "all"
@@ -659,7 +673,7 @@ export function SharesPage() {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filteredShares.map((share) => (
+          {filteredShares.slice(0, visibleShareCount).map((share) => (
             <ShareCard
               key={share.id}
               share={share}

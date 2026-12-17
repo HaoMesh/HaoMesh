@@ -64,6 +64,8 @@ import {
   type Share,
   type TestHostDoHResult,
 } from "@/lib/api"
+import { readCacheStale } from "@/lib/api/cache"
+import { useProgressiveCount } from "@/lib/use-progressive-count"
 
 function formatDoHResult(result: TestHostDoHResult): string {
   if (!result.ok) {
@@ -150,10 +152,20 @@ const HOST_STATUS_FILTERS = ["all", "enabled", "disabled"] as const
 type HostStatusFilter = (typeof HOST_STATUS_FILTERS)[number]
 
 export function HostsPage() {
-  const [hosts, setHosts] = useState<Host[]>([])
-  const [pools, setPools] = useState<Pool[]>([])
-  const [shares, setShares] = useState<Share[]>([])
-  const [loading, setLoading] = useState(true)
+  // Paint the previous payload first, then revalidate, so returning to the page
+  // never shows an empty table while the list is in flight.
+  const [hosts, setHosts] = useState<Host[]>(
+    () => readCacheStale<{ hosts: Host[] }>("/api/v1/hosts")?.hosts ?? [],
+  )
+  const [pools, setPools] = useState<Pool[]>(
+    () => readCacheStale<{ pools: Pool[] }>("/api/v1/pools/overview")?.pools ?? [],
+  )
+  const [shares, setShares] = useState<Share[]>(
+    () => readCacheStale<{ shares: Share[] }>("/api/v1/shares")?.shares ?? [],
+  )
+  const [loading, setLoading] = useState(
+    () => readCacheStale<{ hosts: Host[] }>("/api/v1/hosts") === undefined,
+  )
   const [error, setError] = useState<string | null>(null)
   const [targetsError, setTargetsError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -326,6 +338,8 @@ export function HostsPage() {
       return true
     })
   }, [hosts, poolNames, shareNames, urlState.q, urlState.scope, urlState.status])
+
+  const visibleHostCount = useProgressiveCount(filteredHosts.length)
 
   const hasHostFilters =
     urlState.q.trim() !== "" || urlState.scope !== "all" || urlState.status !== "all"
@@ -612,7 +626,7 @@ export function HostsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {filteredHosts.map((host) => {
+              {filteredHosts.slice(0, visibleHostCount).map((host) => {
                 const target = resolveTarget(host, poolNames, shareNames)
                 const status = statusBadge(host.enabled)
                 const deleting = deletingId === host.id
