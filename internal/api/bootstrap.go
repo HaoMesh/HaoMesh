@@ -25,9 +25,14 @@ var (
 // visiting the preset catalog.
 //
 // It only ever runs on an empty tenant: any existing row of a given kind means
-// the operator has taken over that domain and it is left untouched.
+// the operator has taken over that domain and it is left untouched. Only the
+// deployment's default tenant is seeded; additional tenants start empty so
+// tenant-isolation guarantees hold for them.
 func (s *Server) ensureBuiltinDefaults(ctx context.Context, scope tenancy.Scope) {
 	if s.templates == nil || s.routing == nil || s.hosts == nil {
+		return
+	}
+	if s.cfg.DefaultTenantID != "" && scope.TenantID != s.cfg.DefaultTenantID {
 		return
 	}
 

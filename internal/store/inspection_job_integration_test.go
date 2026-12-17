@@ -212,6 +212,21 @@ func TestInspectionJobClaimFinishIntegration(t *testing.T) {
 		running.StartedAt == nil {
 		t.Fatalf("running job = %+v", running)
 	}
+	// The batch concurrency (default 2) is already saturated: claiming again
+	// must not mark queued items running before a slot frees up.
+	if blocked, err := repo.ClaimInspectionJobItems(ctx, scope, 10); err != nil || len(blocked) != 0 {
+		t.Fatalf("claim beyond concurrency = %+v, %v", blocked, err)
+	}
+
+	// completed, failed -> frees both slots, so the remaining two are claimed.
+	if _, _, err := repo.FinishInspectionJobItem(ctx, scope, claimed[0].ID, InspectionItemStatusCompleted,
+		uuid.NewString(), uuid.NewString(), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := repo.FinishInspectionJobItem(ctx, scope, claimed[1].ID, InspectionItemStatusFailed,
+		"", "", "run_failed", "boom"); err != nil {
+		t.Fatal(err)
+	}
 	secondClaim, err := repo.ClaimInspectionJobItems(ctx, scope, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -223,15 +238,7 @@ func TestInspectionJobClaimFinishIntegration(t *testing.T) {
 		t.Fatalf("third claim = %+v, %v", none, err)
 	}
 
-	// completed, failed, skipped, failed -> partial.
-	if _, _, err := repo.FinishInspectionJobItem(ctx, scope, claimed[0].ID, InspectionItemStatusCompleted,
-		uuid.NewString(), uuid.NewString(), "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := repo.FinishInspectionJobItem(ctx, scope, claimed[1].ID, InspectionItemStatusFailed,
-		"", "", "run_failed", "boom"); err != nil {
-		t.Fatal(err)
-	}
+	// skipped, failed -> partial (completed 1, failed 2, skipped 1).
 	if _, _, err := repo.FinishInspectionJobItem(ctx, scope, secondClaim[0].ID, InspectionItemStatusSkipped,
 		"", "", "inspection_in_progress", "busy"); err != nil {
 		t.Fatal(err)
@@ -399,6 +406,7 @@ func TestInspectionJobConcurrentClaimIntegration(t *testing.T) {
 	repo := NewInspectionJobRepository(s)
 	job, err := repo.CreateInspectionJob(ctx, scope, CreateInspectionJobInput{
 		Name: "concurrent", NodeIDs: nodes, Checks: []string{"ip_properties"},
+		Concurrency: len(nodes),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -461,6 +469,7 @@ func TestInspectionJobConcurrentFinishIntegration(t *testing.T) {
 	for round := 0; round < rounds; round++ {
 		job, err := repo.CreateInspectionJob(ctx, scope, CreateInspectionJobInput{
 			Name: "concurrent finish", NodeIDs: nodes, Checks: []string{"ip_properties"},
+			Concurrency: itemsPerJob,
 		})
 		if err != nil {
 			t.Fatalf("round %d create: %v", round, err)
