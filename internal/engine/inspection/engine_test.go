@@ -361,9 +361,9 @@ func TestConnectivityDetectsFalsePositiveAndRedirects(t *testing.T) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	okEng := New(Config{
-		AllowPrivateURLs:   true,
-		Concurrency:        1,
-		Timeout:            2 * time.Second,
+		AllowPrivateURLs: true,
+		Concurrency:      1,
+		Timeout:          2 * time.Second,
 		Targets: map[string][]string{
 			CheckConnectivity: {
 				okServer.URL + "/www.google.com/generate_204",
@@ -395,9 +395,9 @@ func TestConnectivityDetectsFalsePositiveAndRedirects(t *testing.T) {
 	defer fakeServer.Close()
 
 	fakeEng := New(Config{
-		AllowPrivateURLs:   true,
-		Concurrency:        1,
-		Timeout:            2 * time.Second,
+		AllowPrivateURLs: true,
+		Concurrency:      1,
+		Timeout:          2 * time.Second,
 		Targets: map[string][]string{
 			CheckConnectivity: {
 				fakeServer.URL + "/www.google.com/generate_204",
@@ -420,9 +420,9 @@ func TestConnectivityDetectsFalsePositiveAndRedirects(t *testing.T) {
 	}))
 	defer hijackServer.Close()
 	hijackEng := New(Config{
-		AllowPrivateURLs:   true,
-		Concurrency:        1,
-		Timeout:            2 * time.Second,
+		AllowPrivateURLs: true,
+		Concurrency:      1,
+		Timeout:          2 * time.Second,
 		Targets: map[string][]string{
 			CheckConnectivity: {hijackServer.URL + "/www.google.com/generate_204"},
 		},

@@ -139,13 +139,13 @@ var DefaultAIProviders = []AIProviderTarget{
 // Config is the engine configuration. Targets and AI providers are copies so
 // callers cannot mutate the built-in whitelists after construction.
 type Config struct {
-	Targets            map[string][]string
-	AIProviders        []AIProviderTarget
-	RegionPattern      string
-	Timeout            time.Duration
-	MaxBodyBytes       int64
-	Concurrency        int
-	AllowPrivateURLs   bool // test-only; never bound to an environment variable
+	Targets          map[string][]string
+	AIProviders      []AIProviderTarget
+	RegionPattern    string
+	Timeout          time.Duration
+	MaxBodyBytes     int64
+	Concurrency      int
+	AllowPrivateURLs bool // test-only; never bound to an environment variable
 }
 
 // Response is one structured check result.

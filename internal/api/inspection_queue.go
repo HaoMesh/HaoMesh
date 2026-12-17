@@ -37,12 +37,12 @@ type InspectionQueue struct {
 	// tenantID restricts both loops to one tenant. It is empty in production;
 	// integration tests set it so parallel package test runs cannot claim each
 	// other's jobs.
-	tenantID string
+	tenantID       string
 	freeMu         sync.Mutex
 	freeTenantSems map[string]chan struct{}
-	wg              sync.WaitGroup
-	taggedMu        sync.Mutex
-	taggedJobs      map[string]time.Time
+	wg             sync.WaitGroup
+	taggedMu       sync.Mutex
+	taggedJobs     map[string]time.Time
 }
 
 // StartInspectionQueue builds and starts the queue. The caller owns ctx (the

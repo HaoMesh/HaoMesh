@@ -92,4 +92,3 @@ func DefaultInspectionPolicy(tenantID string) InspectionPolicy {
 		Concurrency: DefaultConcurrency,
 	}
 }
-
