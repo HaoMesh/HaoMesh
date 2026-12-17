@@ -16,13 +16,13 @@ import {
   CardContent,
 } from "@/components/ui/card"
 import { PageHeader } from "@/components/ui/page-header"
+import { readCacheStale } from "@/lib/api/cache"
 import { withTimeout } from "@/lib/async"
 import { cn } from "@/lib/utils"
 import { useI18n } from "@/lib/i18n"
 import {
   getNodeFacets,
-  getPoolRuntime,
-  getPoolUsage,
+  listPoolOverview,
   getProbeOverview,
   listInspectionJobs,
   listInspectionSchedules,
@@ -58,16 +58,31 @@ function formatTraffic(bytes: number) {
 
 export function OverviewPage() {
   const { t } = useI18n()
-  const [sources, setSources] = useState<Source[]>([])
-  const [overview, setOverview] = useState<ProbeOverview | null>(null)
-  const [nodeFacets, setNodeFacets] = useState<NodeFacets | null>(null)
-  const [pools, setPools] = useState<Pool[]>([])
+  // Paint the previous dashboard first, then revalidate. Every counter here is
+  // a list the response cache already holds, so returning to the page shows the
+  // last figures instead of a full skeleton.
+  const [sources, setSources] = useState<Source[]>(
+    () => readCacheStale<{ sources: Source[] }>("/api/v1/sources")?.sources ?? [],
+  )
+  const [overview, setOverview] = useState<ProbeOverview | null>(
+    () => readCacheStale<ProbeOverview>("/api/v1/probes/overview") ?? null,
+  )
+  const [nodeFacets, setNodeFacets] = useState<NodeFacets | null>(
+    () => readCacheStale<NodeFacets>("/api/v1/nodes/facets") ?? null,
+  )
+  const [pools, setPools] = useState<Pool[]>(
+    () => readCacheStale<{ pools: Pool[] }>("/api/v1/pools")?.pools ?? [],
+  )
   const [poolRuntime, setPoolRuntime] = useState<Record<string, PoolRuntimeStatus>>({})
   const [poolUsage, setPoolUsage] = useState<Record<string, PoolUsage>>({})
-  const [shares, setShares] = useState<Share[]>([])
+  const [shares, setShares] = useState<Share[]>(
+    () => readCacheStale<{ shares: Share[] }>("/api/v1/shares")?.shares ?? [],
+  )
   const [schedules, setSchedules] = useState<InspectionSchedule[]>([])
   const [jobs, setJobs] = useState<InspectionJob[] | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(
+    () => readCacheStale<{ sources: Source[] }>("/api/v1/sources") === undefined,
+  )
   const [loadError, setLoadError] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
@@ -101,29 +116,24 @@ export function OverviewPage() {
     if (poolsRes.status === "fulfilled") {
       const loadedPools = poolsRes.value.pools ?? []
       setPools(loadedPools)
-      void Promise.allSettled(
-        loadedPools.map(async (pool) => {
-          const [rt, us] = await Promise.allSettled([
-            withTimeout(getPoolRuntime(pool.id), 6_000, t("Request timed out")),
-            withTimeout(getPoolUsage(pool.id), 6_000, t("Request timed out")),
-          ])
-          return {
-            id: pool.id,
-            rt: rt.status === "fulfilled" ? rt.value : null,
-            us: us.status === "fulfilled" ? us.value : null,
+      // One overview call carries every pool's runtime and usage; the previous
+      // loop issued two requests per pool.
+      void withTimeout(listPoolOverview(), 6_000, t("Request timed out"))
+        .then((overview) => {
+          const nextRt: Record<string, PoolRuntimeStatus> = {}
+          const nextUs: Record<string, PoolUsage> = {}
+          for (const pool of loadedPools) {
+            const entry = overview.pools?.[pool.id]
+            if (entry?.runtime) nextRt[pool.id] = entry.runtime
+            if (entry?.usage) nextUs[pool.id] = entry.usage
           }
-        }),
-      ).then((entries) => {
-        const nextRt: Record<string, PoolRuntimeStatus> = {}
-        const nextUs: Record<string, PoolUsage> = {}
-        for (const entry of entries) {
-          if (entry.status !== "fulfilled") continue
-          if (entry.value.rt) nextRt[entry.value.id] = entry.value.rt
-          if (entry.value.us) nextUs[entry.value.id] = entry.value.us
-        }
-        setPoolRuntime(nextRt)
-        setPoolUsage(nextUs)
-      })
+          setPoolRuntime(nextRt)
+          setPoolUsage(nextUs)
+        })
+        .catch(() => {
+          setPoolRuntime({})
+          setPoolUsage({})
+        })
     }
     if (sharesRes.status === "fulfilled") setShares(sharesRes.value.shares ?? [])
     if (schedulesRes.status === "fulfilled") setSchedules(schedulesRes.value.schedules ?? [])

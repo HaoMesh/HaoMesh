@@ -30,6 +30,7 @@ import {
   updateAccount,
   updateSystemSettings,
 } from "@/lib/api";
+import { readCacheStale } from "@/lib/api/cache";
 import { useAuth } from "@/lib/auth-context";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useI18n } from "@/lib/i18n";
@@ -148,7 +149,12 @@ export function SettingsPage() {
   const [tab, setTab] = useState<TabKey>("branding");
 
   // Branding
-  const [settings, setSettings] = useState<SystemSettings | null>(null);
+  // Paint the cached settings first, then revalidate; the form drafts below are
+  // still filled from the server answer, so a stale copy never becomes a value
+  // the user saves by accident.
+  const [settings, setSettings] = useState<SystemSettings | null>(
+    () => readCacheStale<SystemSettings>("/api/v1/system/settings") ?? null,
+  );
   const [draftSiteName, setDraftSiteName] = useState(siteName ?? "");
   const [draftSiteIcon, setDraftSiteIcon] = useState(siteIcon ?? "");
   const [sessionTtl, setSessionTtl] = useState<number>(24);
