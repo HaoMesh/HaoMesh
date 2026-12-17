@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Copy,
   Download,
-  Gauge,
   Globe2,
   History,
   Loader2,
@@ -22,9 +21,9 @@ import {
   X,
 } from "lucide-react"
 
+import { copyToClipboard } from "@/lib/clipboard"
 import { LatencySparklineCard } from "@/components/latency-sparkline"
 import { NodeReputationCard } from "@/components/node-reputation-card"
-import { TierBadge, TrustBadge, VisibilityBadge } from "@/components/node-badges"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -59,7 +58,6 @@ import {
   type ProxyNode,
   type TagOrigin,
 } from "@/lib/api"
-import { copyToClipboard } from "@/lib/clipboard"
 import { t, useI18n } from "@/lib/i18n"
 import { ALL_INSPECTION_CHECK_IDS, INSPECTION_CHECKS } from "@/lib/inspection-checks"
 import {
@@ -1343,9 +1341,9 @@ function NodeInspectorBody({
         className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3"
       >
         <TabsList className="grid w-full shrink-0 grid-cols-3" aria-label={t("Node details")}>
-          <TabsTrigger value="endpoint">{t("Line & exit")}</TabsTrigger>
+          <TabsTrigger value="endpoint">{t("Overview")}</TabsTrigger>
           <TabsTrigger value="unlocks">{t("Unlocks")}</TabsTrigger>
-          <TabsTrigger value="sources">{t("Sources & tags")}</TabsTrigger>
+          <TabsTrigger value="sources">{t("Source & tags")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="endpoint" className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4 pr-0.5">
@@ -1356,25 +1354,19 @@ function NodeInspectorBody({
             onRunInspection={inspection.runInspection}
             onOpenUnlocks={() => onTabChange("unlocks")}
           />
+          <ExitIdentityView entry={probeEntry} inspection={inspection.activeInspection} />
+          <LatencySparklineCard key={node.id} node={node} />
+          <LinePropertiesSection node={node} />
           <NodeChainRoleSection
             node={node}
             updatingRole={updatingRole}
             onToggleRole={onToggleRole}
           />
-          <EndpointSummarySection node={node} inspection={inspection.activeInspection} />
-          <LatencySparklineCard key={node.id} node={node} />
-          <LinePropertiesSection node={node} />
-          <section className="rounded-lg border border-border bg-muted/20 p-3">
-            <h3 className="mb-3 flex items-center gap-1.5 text-sm font-semibold">
-              <Globe2 className="size-4 text-primary" aria-hidden="true" />
-              {t("Exit identity")}
-            </h3>
-            <ExitIdentityView entry={probeEntry} inspection={inspection.activeInspection} />
-          </section>
         </TabsContent>
 
         <TabsContent value="unlocks" className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-4 pr-0.5">
           <NodeUnlocksPanel key={node.id} node={node} inspection={inspection} />
+          <InspectionReadOnlyPanel key={node.id} controller={inspection} />
         </TabsContent>
 
         <TabsContent value="sources" className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4 pr-0.5">
@@ -1388,28 +1380,6 @@ function NodeInspectorBody({
           ) : null}
           <NodeSourcesSection node={node} />
           <NodeTagsSection node={node} onTag={onTag} />
-          <details className="group rounded-lg border border-border bg-muted/20">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold select-none hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-1.5">
-                <Radar className="size-4 text-primary" aria-hidden="true" />
-                {t("Full inspection report & history")}
-              </span>
-              <span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
-                {inspection.runs.length > 0 ? (
-                  <span className="tabular-nums">
-                    {t("{count} runs", { count: inspection.runs.length })}
-                  </span>
-                ) : null}
-                <ChevronRight
-                  className="size-4 transition-transform group-open:rotate-90"
-                  aria-hidden="true"
-                />
-              </span>
-            </summary>
-            <div className="border-t border-border p-3">
-              <InspectionReadOnlyPanel key={node.id} controller={inspection} />
-            </div>
-          </details>
         </TabsContent>
       </Tabs>
 
@@ -1462,103 +1432,6 @@ function NodeInspectorBody({
         </Button>
       </div>
     </>
-  )
-}
-
-function EndpointSummarySection({
-  node,
-  inspection,
-}: {
-  node: ProxyNode
-  inspection?: Inspection | null
-}) {
-  const [copiedNodeId, setCopiedNodeId] = useState<string | null>(null)
-  const results = inspection?.results
-  const ip = checkData(results, "ip_properties")
-  const geo = checkData(results, "geolocation")
-  const connectivity = checkData(results, "connectivity")
-  const inspectionLatency =
-    typeof connectivity?.avgLatencyMs === "number" ? connectivity.avgLatencyMs : null
-  const inspectionCountry = typeof geo?.country === "string" ? geo.country : ""
-  const inspectionExitIp = typeof ip?.ip === "string" ? ip.ip : ""
-  const latency = node.latencyMs ?? inspectionLatency
-  const country = node.country || inspectionCountry
-  const exitIp = node.exitIp || inspectionExitIp
-  const inspectionUsable = connectivity?.usable === true
-  const reachability =
-    node.lastProbeOk === true
-      ? t("Reachable")
-      : node.lastProbeOk === false
-        ? t("Probe failed")
-        : inspectionUsable
-          ? `${t("Reachable")} · ${t("from inspection")}`
-          : t("Not probed")
-
-  return (
-    <section className="rounded-lg border border-border bg-muted/20 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-          <Gauge className="size-4 text-primary" aria-hidden="true" />
-          {t("Status & metrics")}
-        </h3>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <TierBadge value={node.tier} />
-          <TrustBadge value={node.trustClass} />
-          <VisibilityBadge value={node.visibility} />
-        </div>
-      </div>
-      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-        <DetailItem label={t("Reachability")} value={reachability} />
-        <DetailItem label={t("Latency")} mono>
-          {formatLatency(latency)}
-          {node.latencyMs == null && inspectionLatency != null ? (
-            <span className="text-xs text-muted-foreground"> · {t("from inspection")}</span>
-          ) : null}
-        </DetailItem>
-        <DetailItem label={t("Speed")} value={formatSpeed(node.throughputBps)} mono />
-        <DetailItem label={t("Score")} value={node.score.toFixed(1)} mono />
-        <DetailItem
-          label={t("Enabled status")}
-          value={node.enabled ? t("Enabled") : t("Disabled")}
-        />
-        <DetailItem label={t("Country")}>
-          {countryLabel(country) || "—"}
-          {!node.country && inspectionCountry ? (
-            <span className="text-xs text-muted-foreground"> · {t("from inspection")}</span>
-          ) : null}
-        </DetailItem>
-        <DetailItem label={t("Exit IP")} mono>
-          {exitIp || "—"}
-          {!node.exitIp && inspectionExitIp ? (
-            <span className="text-xs text-muted-foreground"> · {t("from inspection")}</span>
-          ) : null}
-        </DetailItem>
-        <DetailItem label={t("Last seen")} value={formatDate(node.lastSeenAt)} />
-      </dl>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
-        <span className="break-all font-mono text-xs text-muted-foreground">
-          {t("Node ID")}: {node.id}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-6 gap-1 px-1.5 text-xs"
-          onClick={() => {
-            void copyToClipboard(node.id)
-              .then(() => setCopiedNodeId(node.id))
-              .catch(() => {})
-          }}
-        >
-          {copiedNodeId === node.id ? (
-            <Check className="size-3 text-status-success" aria-hidden="true" />
-          ) : (
-            <Copy className="size-3" aria-hidden="true" />
-          )}
-          {copiedNodeId === node.id ? t("Copied") : t("Copy ID")}
-        </Button>
-      </div>
-    </section>
   )
 }
 
@@ -1962,7 +1835,40 @@ function LinePropertiesSection({ node }: { node: ProxyNode }) {
         />
         <DetailItem label={t("Mux")} value={muxLabel(node.mux)} />
       </dl>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+        <span className="min-w-0 break-all font-mono text-[11px] text-muted-foreground">
+          {node.id}
+        </span>
+        <NodeIdCopyButton id={node.id} />
+      </div>
     </section>
+  )
+}
+
+function NodeIdCopyButton({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="h-6 shrink-0 gap-1 px-1.5 text-xs"
+      onClick={() => {
+        void copyToClipboard(id)
+          .then(() => {
+            setCopied(true)
+            window.setTimeout(() => setCopied(false), 1500)
+          })
+          .catch(() => {})
+      }}
+    >
+      {copied ? (
+        <Check className="size-3 text-status-success" aria-hidden="true" />
+      ) : (
+        <Copy className="size-3" aria-hidden="true" />
+      )}
+      {copied ? t("Copied") : t("Copy ID")}
+    </Button>
   )
 }
 
@@ -2210,18 +2116,6 @@ function countryText(value: unknown): string {
   return identityText(value)
 }
 
-function formatTimezoneLocalTime(timeZone: string): string {
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      timeZone,
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date())
-  } catch {
-    return ""
-  }
-}
-
 function ExitIdentityView({
   entry,
   inspection,
@@ -2229,60 +2123,31 @@ function ExitIdentityView({
   entry?: ExitProbeEntry
   inspection?: Inspection | null
 }) {
-  if (!entry) {
-    return (
-      <div className="space-y-2" aria-busy="true">
-        <span role="status" className="sr-only">{t("Loading exit details…")}</span>
-        <Skeleton className="h-4 w-56" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
-    )
-  }
-
   const results = inspection?.results
   const ip = checkData(results, "ip_properties")
   const geo = checkData(results, "geolocation")
   const multi = checkData(results, "multi_geo")
-  const local = checkData(results, "local_network")
-  const connectivity = checkData(results, "connectivity")
   const cloudflare = checkData(results, "cloudflare")
-  const probe = entry.probe
+  const connectivity = checkData(results, "connectivity")
+  const probe = entry?.probe
 
   const probeAsn = probe?.asn == null ? "" : `AS${probe.asn}`
-  const probeIpType = probe?.ipType ?? ""
   const inspectionAsn =
     ip && ip.asn != null && String(ip.asn).trim() !== "" ? String(ip.asn) : ""
-  const inspectionIpType =
-    ip && ip.type != null && String(ip.type).trim() !== "" ? String(ip.type) : ""
   const asnText = inspectionAsn || probeAsn
-  const ipTypeText = inspectionIpType || probeIpType
-  const asnSource = inspectionAsn
-    ? probeAsn
-      ? t("from inspection")
-      : ""
-    : probeAsn
-      ? t("from probe")
-      : ""
-  const ipTypeSource = inspectionIpType
-    ? probeIpType
-      ? t("from inspection")
-      : ""
-    : probeIpType
-      ? t("from probe")
-      : ""
-  const hasIp = ip !== null || asnText !== "" || ipTypeText !== ""
-
-  const coordinates =
-    geo?.lat != null && geo?.lon != null
-      ? `${identityText(geo.lat)}, ${identityText(geo.lon)}`
-      : "—"
-  const timezone = typeof geo?.tz === "string" ? geo.tz.trim() : ""
-  const localTime = timezone ? formatTimezoneLocalTime(timezone) : ""
-  const timezoneText = timezone ? (localTime ? `${timezone} · ${localTime}` : timezone) : "—"
-
-  const cfDetail = cloudflare && isDataRow(cloudflare.detail) ? cloudflare.detail : null
-  const cfDetailEntries = cfDetail ? Object.entries(cfDetail) : []
+  const ipType =
+    (ip && typeof ip.type === "string" ? ip.type : "") || probe?.ipType || ""
+  const exitIp =
+    (ip && typeof ip.ip === "string" ? ip.ip.trim() : "") || probe?.exitIp || ""
+  const country =
+    (geo && typeof geo.country === "string" ? geo.country : "") || probe?.country || ""
+  const fraudScore = ip && typeof ip.fraudScore === "number" ? Math.round(ip.fraudScore) : null
+  const isp = ip ? identityText(ip.isp) : "—"
+  const org = ip ? identityText(ip.org) : "—"
+  const hostname = ip && typeof ip.hostname === "string" ? ip.hostname.trim() : ""
+  const city = geo ? identityText(geo.city) : "—"
+  const region = geo ? identityText(geo.region) : "—"
+  const timezone = geo && typeof geo.tz === "string" ? geo.tz.trim() : ""
 
   const multiProviders = multi && isDataRow(multi.perProvider) ? multi.perProvider : null
   const multiRows = multiProviders
@@ -2290,11 +2155,6 @@ function ExitIdentityView({
         (item): item is [string, InspectionDataRow] => isDataRow(item[1]),
       )
     : []
-  const mismatchText =
-    multi && Array.isArray(multi.mismatch) && multi.mismatch.length > 0
-      ? formatInspectionValue("multi_geo", "mismatch", multi.mismatch)
-      : ""
-
   const connectivityTargets =
     connectivity && isDataRow(connectivity.perTarget) ? connectivity.perTarget : null
   const connectivityRows = connectivityTargets
@@ -2302,313 +2162,163 @@ function ExitIdentityView({
         (item): item is [string, InspectionDataRow] => isDataRow(item[1]),
       )
     : []
+  const cfDetail = cloudflare && isDataRow(cloudflare.detail) ? cloudflare.detail : null
 
   const inspectionAt = inspection?.completedAt ?? inspection?.createdAt
-  const hasProbeMeta = Boolean(
-    probe && (probe.exitIp || probe.country || probe.asn != null || probe.ipType),
-  )
-  const hasAny =
-    hasIp || Boolean(geo) || Boolean(multi) || Boolean(local) ||
-    Boolean(connectivity) || Boolean(cloudflare) || hasProbeMeta
+  const hasIdentity = Boolean(exitIp || asnText || country || ipType || ip)
+  const hasDetails =
+    Boolean(geo) || Boolean(cloudflare) || multiRows.length > 0 || connectivityRows.length > 0
 
-  if (!hasAny) {
+  if (!hasIdentity && !hasDetails) {
     return (
-      <div className="space-y-2">
-        {entry.probeError ? (
-          <p role="alert" className="text-sm text-destructive">{entry.probeError}</p>
-        ) : null}
-        <p className="text-sm text-muted-foreground">
-          {t("No inspection or probe data for this node yet.")}
-        </p>
-      </div>
+      <section className="rounded-lg border border-border bg-muted/20 p-3">
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+          <Globe2 className="size-4 text-primary" aria-hidden="true" />
+          {t("Exit identity")}
+        </h3>
+        {entry?.probeError ? (
+          <p role="alert" className="mt-2 text-sm text-destructive">{entry.probeError}</p>
+        ) : entry === undefined ? (
+          <div className="mt-2 space-y-2" aria-busy="true">
+            <span role="status" className="sr-only">{t("Loading exit details…")}</span>
+            <Skeleton className="h-4 w-56" />
+            <Skeleton className="h-4 w-full" />
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {t("No inspection or probe data for this node yet.")}
+          </p>
+        )}
+      </section>
     )
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    <section className="rounded-lg border border-border bg-muted/20 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+          <Globe2 className="size-4 text-primary" aria-hidden="true" />
+          {t("Exit identity")}
+        </h3>
         {inspectionAt ? (
-          <span>
-            {inspection?.completedAt ? t("Latest completed inspection") : t("Latest inspection")}
-            {" · "}
-            {formatDate(inspectionAt)}
+          <span className="text-xs text-muted-foreground">
+            {t("Checked")} · {formatDate(inspectionAt)}
           </span>
-        ) : null}
-        {probe ? (
-          <span>
-            {t("Latest probe")} · {formatDate(probe.probedAt)}
-            {probe.exitIp ? ` · ${probe.exitIp}` : ""}
-            {probe.country ? ` · ${countryText(probe.country)}` : ""}
-            {probe.asn != null ? ` · AS${probe.asn}` : ""}
-            {probe.ipType ? ` · ${probe.ipType}` : ""}
+        ) : probe ? (
+          <span className="text-xs text-muted-foreground">
+            {t("Probed")} · {formatDate(probe.probedAt)}
           </span>
         ) : null}
       </div>
-      {entry.probeError ? (
-        <p role="alert" className="text-sm text-destructive">{entry.probeError}</p>
+
+      {entry?.probeError ? (
+        <p role="alert" className="mt-2 text-sm text-destructive">{entry.probeError}</p>
       ) : null}
 
-      <div className="grid gap-4">
-        {hasIp ? (
-          <div>
-            <h4 className="text-xs font-semibold text-muted-foreground">{t("IP properties")}</h4>
-            <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-              {ip ? (
-                <>
-                  {typeof ip.ip === "string" && ip.ip.trim() !== "" ? (
-                    <DetailItem label={t("Exit IP")} value={ip.ip.trim()} mono />
-                  ) : null}
-                  {typeof ip.hostname === "string" && ip.hostname.trim() !== "" ? (
-                    <DetailItem label={t("Hostname")} value={ip.hostname.trim()} mono />
-                  ) : null}
-                  {typeof ip.domain === "string" && ip.domain.trim() !== "" ? (
-                    <DetailItem label={t("Domain")} value={ip.domain.trim()} mono />
-                  ) : null}
-                  <DetailItem label={t("ASN")} mono>
-                    {asnText || "—"}
-                    {asnSource ? (
-                      <span className="text-xs text-muted-foreground"> · {asnSource}</span>
-                    ) : null}
-                  </DetailItem>
-                  <DetailItem label={t("ISP")} value={identityText(ip.isp)} />
-                  <DetailItem label={t("Organization")} value={identityText(ip.org)} />
-                  {ip.asOrg && identityText(ip.asOrg) !== identityText(ip.org) ? (
-                    <DetailItem label={t("AS organization")} value={identityText(ip.asOrg)} />
-                  ) : null}
-                  <DetailItem label={t("IP type")} mono>
-                    {ipTypeText || "—"}
-                    {ipTypeSource ? (
-                      <span className="text-xs text-muted-foreground"> · {ipTypeSource}</span>
-                    ) : null}
-                  </DetailItem>
-                  {ip.native !== undefined || ip.isBroadcast !== undefined ? (
-                    <DetailItem
-                      label={t("Native IP")}
-                      value={formatInspectionValue(
-                        "ip_properties",
-                        "native",
-                        ip.native ?? (ip.isBroadcast === true ? false : ip.isBroadcast === false ? true : null),
-                      )}
-                    />
-                  ) : null}
-                  {ip.isResidential !== undefined ? (
-                    <DetailItem
-                      label={t("Residential")}
-                      value={formatInspectionValue("ip_properties", "isResidential", ip.isResidential)}
-                    />
-                  ) : null}
-                  {typeof ip.fraudScore === "number" ? (
-                    <DetailItem
-                      label={t("Fraud score")}
-                      value={`${Math.round(ip.fraudScore)} / 100`}
-                      mono
-                    />
-                  ) : null}
-                  <DetailItem
-                    label={t("Threat")}
-                    value={formatInspectionValue("ip_properties", "threat", ip.threat)}
-                  />
-                  <DetailItem
-                    label={t("Proxy")}
-                    value={formatInspectionValue("ip_properties", "proxy", ip.proxy)}
-                  />
-                  {(["vpn", "tor", "hosting", "relay", "mobile"] as const).map((flagKey) =>
-                    ip[flagKey] !== undefined ? (
-                      <DetailItem
-                        key={flagKey}
-                        label={t(flagKey === "vpn" ? "VPN" : flagKey === "tor" ? "Tor" : flagKey === "hosting" ? "Hosting" : flagKey === "relay" ? "Relay" : "Mobile")}
-                        value={formatInspectionValue("ip_properties", flagKey, ip[flagKey])}
-                      />
-                    ) : null,
-                  )}
-                  {ip.country !== undefined ? (
-                    <DetailItem label={t("Country")} value={countryText(ip.country)} />
-                  ) : null}
-                  {Array.isArray(ip.sources) || isDataRow(ip.sources) ? (
-                    <DetailItem label={t("Providers")} mono>
-                      {Object.entries(isDataRow(ip.sources) ? ip.sources : {})
-                        .filter((item): item is [string, InspectionDataRow] => isDataRow(item[1]))
-                        .map(([provider, row]) =>
-                          `${provider}: ${typeof row.status === "string" ? row.status : "?"}`,
-                        )
-                        .join(" · ") || "—"}
-                    </DetailItem>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  {asnText ? (
-                    <DetailItem label={t("ASN")} mono>
-                      {asnText}
-                      <span className="text-xs text-muted-foreground"> · {t("from probe")}</span>
-                    </DetailItem>
-                  ) : null}
-                  {ipTypeText ? (
-                    <DetailItem label={t("IP type")} mono>
-                      {ipTypeText}
-                      <span className="text-xs text-muted-foreground"> · {t("from probe")}</span>
-                    </DetailItem>
-                  ) : null}
-                </>
+      <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+        <DetailItem label={t("Exit IP")} value={exitIp || "—"} mono />
+        <DetailItem label={t("Country")}>
+          {country ? countryText(country) : "—"}
+        </DetailItem>
+        <DetailItem label={t("ASN")} value={asnText || "—"} mono />
+        <DetailItem label={t("IP type")} value={ipType || "—"} mono />
+        <DetailItem label={t("ISP")} value={isp} />
+        <DetailItem label={t("Organization")} value={org} />
+        <DetailItem label={t("Fraud score")}>
+          {fraudScore === null ? (
+            "—"
+          ) : (
+            <span
+              className={cn(
+                "font-mono tabular-nums",
+                fraudScore >= 60
+                  ? "text-status-danger"
+                  : fraudScore >= 30
+                    ? "text-status-warning"
+                    : "text-status-success",
               )}
-            </dl>
-          </div>
-        ) : null}
+            >
+              {fraudScore} / 100
+            </span>
+          )}
+        </DetailItem>
+        <DetailItem label={t("Location")} value={[city, region].filter((v) => v && v !== "—").join(" · ") || "—"} />
+      </dl>
 
-        {geo ? (
-          <div>
-            <h4 className="text-xs font-semibold text-muted-foreground">{t("Geolocation")}</h4>
-            <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-              <DetailItem label={t("Country")} value={countryText(geo.country)} />
-              {typeof geo.countryName === "string" && geo.countryName.trim() !== "" ? (
-                <DetailItem label={t("Country name")} value={geo.countryName.trim()} />
-              ) : null}
-              <DetailItem label={t("Region")} value={identityText(geo.region)} />
-              <DetailItem label={t("City")} value={identityText(geo.city)} />
-              {typeof geo.postalCode === "string" && geo.postalCode.trim() !== "" ? (
-                <DetailItem label={t("Postal code")} value={geo.postalCode.trim()} mono />
-              ) : null}
-              <DetailItem label={t("Coordinates")} value={coordinates} mono />
-              <DetailItem label={t("Timezone")} value={timezoneText} mono />
-              <DetailItem label={t("Continent")} value={identityText(geo.continent)} />
-            </dl>
-          </div>
-        ) : null}
-
-        {local ? (
-          <div>
-            <h4 className="text-xs font-semibold text-muted-foreground">{t("Local network")}</h4>
-            <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-              <DetailItem label={t("Visible IP")} value={identityText(local.visibleIp)} mono />
-              <DetailItem label={t("IP version")} value={identityText(local.ipVersion)} />
-              <DetailItem label={t("Protocol")} value={identityText(local.protocol)} />
-              <DetailItem label={t("TLS")} value={identityText(local.tls)} />
-              <DetailItem label={t("WARP")} value={identityText(local.warp)} />
-              <DetailItem label={t("Cloudflare colo")} value={identityText(local.cfNode)} mono />
-              {typeof local.cfLoc === "string" && local.cfLoc.trim() !== "" ? (
-                <DetailItem label={t("Cloudflare country")} value={countryText(local.cfLoc)} />
-              ) : null}
-              {typeof local.http === "string" && local.http.trim() !== "" ? (
-                <DetailItem label={t("HTTP")} value={local.http.trim()} mono />
-              ) : null}
-              {typeof local.sni === "string" && local.sni.trim() !== "" ? (
-                <DetailItem label={t("SNI")} value={local.sni.trim()} mono />
-              ) : null}
-            </dl>
-          </div>
-        ) : null}
-
-        {cloudflare ? (
-          <div>
-            <h4 className="text-xs font-semibold text-muted-foreground">{t("Cloudflare")}</h4>
-            <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-              <DetailItem
-                label={t("Via Cloudflare")}
-                value={formatInspectionValue("cloudflare", "viaCf", cloudflare.viaCf)}
-              />
-              <DetailItem label={t("CF-Ray region")} value={identityText(cloudflare.cfRayRegion)} mono />
-              <DetailItem label={t("Cache status")} value={identityText(cloudflare.cacheStatus)} />
-              <DetailItem label={t("Server")} value={identityText(cloudflare.server)} />
-            </dl>
-            {cfDetailEntries.length > 0 ? (
-              <dl className="mt-2 grid gap-x-3 gap-y-1 text-xs sm:grid-cols-2">
-                {cfDetailEntries.map(([key, value]) => (
-                  <div key={key} className="flex min-w-0 gap-1.5">
-                    <dt className="shrink-0 font-mono text-muted-foreground">{key}</dt>
-                    <dd className="min-w-0 break-words font-mono">
-                      {formatInspectionValue("cloudflare", key, value)}
-                    </dd>
-                  </div>
-                ))}
+      {hasDetails ? (
+        <details className="group mt-3 border-t border-border/60 pt-2">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+            {t("Provider details & diagnostics")}
+            <ChevronRight
+              className="size-3.5 transition-transform group-open:rotate-90"
+              aria-hidden="true"
+            />
+          </summary>
+          <div className="mt-3 space-y-3">
+            {hostname || timezone ? (
+              <dl className="grid grid-cols-2 gap-2 text-sm">
+                {hostname ? <DetailItem label={t("Hostname")} value={hostname} mono /> : null}
+                {timezone ? <DetailItem label={t("Timezone")} value={timezone} mono /> : null}
               </dl>
             ) : null}
-          </div>
-        ) : null}
 
-        {multi ? (
-          <div>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h4 className="text-xs font-semibold text-muted-foreground">{t("Multi-source geo")}</h4>
-              <span className="text-xs text-muted-foreground">
-                {t("Agreement")}: {formatInspectionValue("multi_geo", "agreement", multi.agreement)}
-                {mismatchText ? ` · ${t("Mismatch")}: ${mismatchText}` : ""}
-              </span>
-            </div>
             {multiRows.length > 0 ? (
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[360px] border-collapse text-left text-xs" aria-label={t("Multi-source geo")}>
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th scope="col" className="py-1 pr-3 font-medium">{t("Provider")}</th>
-                      <th scope="col" className="py-1 pr-3 font-medium">{t("Country")}</th>
-                      <th scope="col" className="py-1 font-medium">{t("Status")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {multiRows.map(([provider, row]) => (
-                      <tr key={provider} className="border-b last:border-b-0">
-                        <td className="py-1.5 pr-3 font-mono">{provider}</td>
-                        <td className="py-1.5 pr-3">
-                          {formatInspectionValue("multi_geo", "country", row.country)}
-                        </td>
-                        <td className="py-1.5">
-                          <InspectionStatusBadge status={normalizeInspectionStatus(row.status)} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground">{t("Multi-source geo")}</p>
+                <ul className="mt-1.5 space-y-1 text-xs">
+                  {multiRows.map(([provider, row]) => (
+                    <li key={provider} className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-muted-foreground">{provider}</span>
+                      <span className="flex items-center gap-2">
+                        <span>{countryText(row.country)}</span>
+                        <InspectionStatusBadge status={normalizeInspectionStatus(row.status)} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">—</p>
-            )}
-          </div>
-        ) : null}
+            ) : null}
 
-        {connectivity ? (
-          <div>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h4 className="text-xs font-semibold text-muted-foreground">{t("Connectivity")}</h4>
-              <span className="text-xs text-muted-foreground">
-                {t("Reachable")}: {identityText(connectivity.reachable)}/{identityText(connectivity.total)}
-              </span>
-            </div>
             {connectivityRows.length > 0 ? (
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full min-w-[360px] border-collapse text-left text-xs" aria-label={t("Connectivity")}>
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th scope="col" className="py-1 pr-3 font-medium">{t("Target")}</th>
-                      <th scope="col" className="py-1 pr-3 font-medium">{t("Status")}</th>
-                      <th scope="col" className="py-1 font-medium">{t("Latency")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {connectivityRows.map(([target, row]) => (
-                      <tr key={target} className="border-b last:border-b-0">
-                        <td className="py-1.5 pr-3 font-mono">{target}</td>
-                        <td className="py-1.5 pr-3">
-                          <InspectionStatusBadge status={normalizeInspectionStatus(row.status)} />
-                          {typeof row.httpStatus === "number" ? (
-                            <span className="ml-1.5 font-mono text-muted-foreground">
-                              HTTP {row.httpStatus}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="py-1.5 font-mono tabular-nums">
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground">{t("Connectivity")}</p>
+                <ul className="mt-1.5 space-y-1 text-xs">
+                  {connectivityRows.map(([target, row]) => (
+                    <li key={target} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-mono text-muted-foreground">{target}</span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <InspectionStatusBadge status={normalizeInspectionStatus(row.status)} />
+                        <span className="font-mono tabular-nums">
                           {formatLatency(typeof row.latencyMs === "number" ? row.latencyMs : undefined)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">—</p>
-            )}
+            ) : null}
+
+            {cloudflare ? (
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground">{t("Cloudflare")}</p>
+                <dl className="mt-1.5 grid grid-cols-2 gap-2 text-xs">
+                  <DetailItem
+                    label={t("Via Cloudflare")}
+                    value={formatInspectionValue("cloudflare", "viaCf", cloudflare.viaCf)}
+                  />
+                  <DetailItem label={t("CF-Ray region")} value={identityText(cloudflare.cfRayRegion)} mono />
+                  {cfDetail ? (
+                    <>
+                      <DetailItem label={t("Server")} value={identityText(cfDetail.server)} mono />
+                      <DetailItem label={t("HTTP")} value={identityText(cfDetail.http)} mono />
+                    </>
+                  ) : null}
+                </dl>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
-    </div>
+        </details>
+      ) : null}
+    </section>
   )
 }

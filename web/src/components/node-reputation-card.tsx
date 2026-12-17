@@ -38,27 +38,6 @@ function extractNumber(rec: Record<string, unknown> | null, keys: string[]): num
   return null
 }
 
-function extractIpType(
-  inspection: Inspection | null,
-): "residential" | "datacenter" | "unknown" {
-  const ip = asRecord(inspection?.results?.ip_properties?.data)
-  const risk = asRecord(inspection?.results?.ip_risk?.data)
-  const legacyIp = asRecord(inspection?.results?.ip_info?.data)
-  for (const rec of [ip, risk, legacyIp]) {
-    if (!rec) continue
-    if (rec.isResidential === true || rec.is_residential === true) return "residential"
-    if (rec.isResidential === false || rec.is_residential === false) return "datacenter"
-    const raw = String(rec.type ?? rec.ipType ?? rec.ip_type ?? "").toLowerCase()
-    if (raw.includes("res") || raw.includes("isp") || raw.includes("home")) {
-      return "residential"
-    }
-    if (raw.includes("data") || raw.includes("host") || raw.includes("dc") || raw.includes("cloud")) {
-      return "datacenter"
-    }
-  }
-  return "unknown"
-}
-
 function extractUnlockRatio(inspection: Inspection | null): {
   unlocked: number
   total: number
@@ -142,11 +121,10 @@ export function NodeReputationCard({
   const [copiedAddr, setCopiedAddr] = useState(false)
 
   const fraudScore = useMemo(() => {
-    const risk = asRecord(inspection?.results?.ip_risk?.data)
-    const ip = asRecord(inspection?.results?.ip_info?.data)
-    const val =
-      extractNumber(risk, ["fraudScore", "fraud_score", "riskScore", "risk_score"]) ??
-      extractNumber(ip, ["fraudScore", "fraud_score"])
+    // ip_properties is the only check that reports a fraud score; the older
+    // ip_risk/ip_info ids are not produced by any current inspection.
+    const ip = asRecord(inspection?.results?.ip_properties?.data)
+    const val = extractNumber(ip, ["fraudScore", "fraud_score"])
     return val !== null ? Math.round(Math.min(100, Math.max(0, val))) : null
   }, [inspection])
 
@@ -156,7 +134,6 @@ export function NodeReputationCard({
   }, [fraudScore, node.score])
 
   const meta = reputationMeta(reputationScore)
-  const ipType = useMemo(() => extractIpType(inspection), [inspection])
   const unlockRatio = useMemo(() => extractUnlockRatio(inspection), [inspection])
   const inspectionLatency = useMemo(() => extractInspectionLatency(inspection), [inspection])
   const displayLatency = node.latencyMs ?? inspectionLatency
@@ -196,11 +173,6 @@ export function NodeReputationCard({
       // Clipboard may be restricted in non-HTTPS contexts.
     }
   }
-
-  const ringRadius = 15
-  const ringCircumference = 2 * Math.PI * ringRadius
-  const ringPct = unlockRatio ? unlockRatio.unlocked / unlockRatio.total : 0
-  const ringDashOffset = ringCircumference * (1 - ringPct)
 
   return (
     <section className="space-y-3 rounded-lg border border-hairline bg-surface p-3.5 shadow-none">
@@ -242,6 +214,15 @@ export function NodeReputationCard({
               <span className="font-mono text-xs tabular-nums text-foreground">
                 · {Math.round(displayLatency)} ms
               </span>
+            ) : null}
+            {unlockRatio ? (
+              <button
+                type="button"
+                onClick={onOpenUnlocks}
+                className="text-xs tabular-nums text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                · {t("Unlocks")} {unlockRatio.unlocked}/{unlockRatio.total}
+              </button>
             ) : null}
           </div>
         </div>
@@ -306,105 +287,6 @@ export function NodeReputationCard({
           </Button>
         </div>
       ) : null}
-
-      {/* Quick risk + unlock summary row */}
-      <div className="grid grid-cols-3 gap-2">
-        <div className="rounded-lg border border-border/70 bg-muted/20 px-2.5 py-2">
-          <p className="text-[10px] text-muted-foreground">{t("IP type")}</p>
-          <p className="mt-1">
-            <Badge
-              variant="outline"
-              className={cn(
-                "text-[10px]",
-                ipType === "residential"
-                  ? "badge-success"
-                  : ipType === "datacenter"
-                    ? "border-border text-foreground"
-                    : "border-border text-muted-foreground",
-              )}
-            >
-              {ipType === "residential"
-                ? t("Residential IP")
-                : ipType === "datacenter"
-                  ? t("Datacenter IP")
-                  : t("Not checked")}
-            </Badge>
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-border/70 bg-muted/20 px-2.5 py-2">
-          <p className="text-[10px] text-muted-foreground">{t("Fraud score")}</p>
-          <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-foreground">
-            {fraudScore !== null ? (
-              <span
-                className={
-                  fraudScore >= 60
-                    ? "text-status-danger"
-                    : fraudScore >= 30
-                      ? "text-status-warning"
-                      : "text-status-success"
-                }
-              >
-                {fraudScore} / 100
-              </span>
-            ) : (
-              <span className="font-sans font-normal text-muted-foreground">
-                {t("Not checked")}
-              </span>
-            )}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenUnlocks}
-          className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/20 px-2.5 py-1.5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
-        >
-          <svg
-            width="36"
-            height="36"
-            viewBox="0 0 36 36"
-            className="shrink-0 -rotate-90"
-            aria-hidden="true"
-          >
-            <circle
-              cx="18"
-              cy="18"
-              r={ringRadius}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3.5"
-              className="text-muted"
-            />
-            {unlockRatio ? (
-              <circle
-                cx="18"
-                cy="18"
-                r={ringRadius}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3.5"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringDashOffset}
-                strokeLinecap="round"
-                className={
-                  ringPct >= 0.7
-                    ? "text-status-success"
-                    : ringPct >= 0.4
-                      ? "text-status-warning"
-                      : "text-status-danger"
-                }
-              />
-            ) : null}
-          </svg>
-          <div className="min-w-0">
-            <p className="text-[10px] text-muted-foreground">{t("Unlocks")}</p>
-            <p className="font-mono text-xs font-semibold tabular-nums text-foreground">
-              {unlockRatio ? `${unlockRatio.unlocked}/${unlockRatio.total}` : "—"}
-            </p>
-          </div>
-        </button>
-      </div>
 
       {/* Masked connection address + run full check */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/20 px-2.5 py-2">
