@@ -1,6 +1,10 @@
 package api
 
-import "testing"
+import (
+	"testing"
+
+	"haomesh/internal/model"
+)
 
 func TestBuiltinCategoryRulesAreUsable(t *testing.T) {
 	rules := builtinCategoryRules()
@@ -83,4 +87,61 @@ func TestBuiltinCategoryRulesPrioritiseBlockingAndDirect(t *testing.T) {
 	if directPriority <= openAIPriority {
 		t.Errorf("domestic direct (%d) must be matched after proxied services (%d)", directPriority, openAIPriority)
 	}
+}
+
+// TestDirectExceptionsPrecedeProxyRules guards the band that must never be
+// proxied: a speed test through a tunnel measures the tunnel, and a Chinese
+// bank or school portal reached from abroad trips risk control.
+func TestDirectExceptionsPrecedeProxyRules(t *testing.T) {
+	rules := builtinCategoryRules()
+	for _, name := range []string{
+		"测速站点 (category-speedtest)",
+		"时间同步 (category-ntp)",
+		"国内银行 (category-bank-cn)",
+		"国内教育 (category-education-cn)",
+	} {
+		rule := findByName(t, rules, name)
+		if rule.TargetGroup != "国内直连" {
+			t.Errorf("%s targets group %q, want 国内直连", name, rule.TargetGroup)
+		}
+		if got := *rule.Priority; got >= 20 {
+			t.Errorf("%s priority %d, want below the 20 ad band", name, got)
+		}
+	}
+}
+
+// TestDomesticAIServicesStayDirect keeps providers that refuse foreign
+// addresses out of the proxy groups.
+func TestDomesticAIServicesStayDirect(t *testing.T) {
+	rules := builtinCategoryRules()
+	for _, value := range []string{"deepseek.com", "moonshot.cn", "bigmodel.cn"} {
+		for _, rule := range rules {
+			if rule.Match.Value != value {
+				continue
+			}
+			if rule.TargetGroup != "国内直连" {
+				t.Errorf("%s targets group %q, want 国内直连", value, rule.TargetGroup)
+			}
+		}
+	}
+}
+
+// TestHTTPDNSIsBlocked keeps the resolver bypass from leaking the exit address.
+func TestHTTPDNSIsBlocked(t *testing.T) {
+	rules := builtinCategoryRules()
+	rule := findByName(t, rules, "哔哩哔哩 HTTPDNS")
+	if rule.TargetGroup != "广告拦截" {
+		t.Errorf("HTTPDNS targets group %q, want 广告拦截", rule.TargetGroup)
+	}
+}
+
+func findByName(t *testing.T, rules []model.CreateRouteRuleInput, name string) model.CreateRouteRuleInput {
+	t.Helper()
+	for _, rule := range rules {
+		if rule.Name == name {
+			return rule
+		}
+	}
+	t.Fatalf("rule %q not found", name)
+	return model.CreateRouteRuleInput{}
 }

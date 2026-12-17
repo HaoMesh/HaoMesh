@@ -126,12 +126,35 @@ func builtinCategorySections() []categorySection {
 				geositeRule("私有域名 (private)", "private"),
 			},
 		},
-		// ── 20-29 广告与追踪拦截 ────────────────────────────────────
+		// ── 10-29 直连例外：测速、对时、银行、教育等必须直连 ───────
+		//
+		// These sit above every proxy rule on purpose. A speed test routed
+		// through a proxy measures the proxy, an NTP client through a proxy
+		// skews the clock, and a Chinese bank or school portal reached from a
+		// foreign address trips risk control or refuses service outright.
 		{
-			group: "广告拦截", source: categorySourceAdRules, base: 20,
+			group: "国内直连", source: categorySourceMetaCubeX, base: 12,
+			rules: []categoryRule{
+				geositeRule("测速站点 (category-speedtest)", "category-speedtest"),
+				geositeRule("时间同步 (category-ntp)", "category-ntp"),
+				geositeRule("国内时间同步 (category-ntp-cn)", "category-ntp-cn"),
+				geositeRule("远程控制 (category-remote-control)", "category-remote-control"),
+				geositeRule("媒体服务器 (category-emby)", "category-emby"),
+				geositeRule("国内银行 (category-bank-cn)", "category-bank-cn"),
+				geositeRule("国内证券 (category-securities-cn)", "category-securities-cn"),
+				geositeRule("国内教育 (category-education-cn)", "category-education-cn"),
+				geositeRule("国内网盘 (category-netdisk-cn)", "category-netdisk-cn"),
+				geositeRule("国内游戏 (category-games-cn)", "category-games-cn"),
+				geositeRule("国内网络诊断 (category-network-security-cn)", "category-network-security-cn"),
+			},
+		},
+		// ── 30-79 广告与追踪拦截 ────────────────────────────────────
+		{
+			group: "广告拦截", source: categorySourceAdRules, base: 30,
 			rules: []categoryRule{
 				geositeRule("全量广告与追踪 (category-ads-all)", "category-ads-all"),
 				geositeRule("广告域名 (category-ads)", "category-ads"),
+				geositeRule("成人内容拦截 (category-porn)", "category-porn"),
 				suffixRule("Google 广告 (doubleclick)", "doubleclick.net"),
 				suffixRule("Google 广告 (googlesyndication)", "googlesyndication.com"),
 				suffixRule("Google 广告 (googleadservices)", "googleadservices.com"),
@@ -186,9 +209,27 @@ func builtinCategorySections() []categorySection {
 				suffixRule("字节广告 (byteoversea)", "byteoversea.com"),
 			},
 		},
-		// ── 30-39 AI 服务 ───────────────────────────────────────────
+		// ── 130-139 国内 App 的 HTTPDNS 阻断 ──────────────────────────
+		//
+		// Chinese apps resolve their own API hosts over HTTPDNS and connect to
+		// the returned address directly, bypassing both the system resolver and
+		// the proxy. Reaching those hosts through the tunnel is what keeps the
+		// exit address from leaking, so they are blocked rather than proxied.
 		{
-			group: "ChatGPT / OpenAI", source: categorySourceMetaCubeX, base: 30,
+			group: "广告拦截", source: categorySourceMetaCubeX, base: 130,
+			rules: []categoryRule{
+				geositeRule("国内 HTTPDNS 域名 (category-httpdns-cn)", "category-httpdns-cn"),
+				suffixRule("哔哩哔哩 HTTPDNS", "httpdns.bilivideo.com"),
+				suffixRule("百度 HTTPDNS", "httpdns.baidu.com"),
+				suffixRule("百度 HTTPDNS (bce)", "httpdns.baidubce.com"),
+				suffixRule("腾讯 HTTPDNS", "httpdns.qq.com"),
+				suffixRule("网易 HTTPDNS", "httpdns.n.netease.com"),
+				suffixRule("阿里 HTTPDNS", "httpdns.aliyun.com"),
+			},
+		},
+		// ── 90-139 AI 服务 ───────────────────────────────────────────
+		{
+			group: "ChatGPT / OpenAI", source: categorySourceMetaCubeX, base: 90,
 			rules: []categoryRule{
 				suffixRule("OpenAI 主域", "openai.com"),
 				suffixRule("ChatGPT", "chatgpt.com"),
@@ -200,7 +241,7 @@ func builtinCategorySections() []categorySection {
 			},
 		},
 		{
-			group: "Claude", source: categorySourceMetaCubeX, base: 33,
+			group: "Claude", source: categorySourceMetaCubeX, base: 100,
 			rules: []categoryRule{
 				suffixRule("Claude 主域", "claude.ai"),
 				suffixRule("Anthropic API", "anthropic.com"),
@@ -209,7 +250,7 @@ func builtinCategorySections() []categorySection {
 			},
 		},
 		{
-			group: "Gemini", source: categorySourceBlackmatrix7, base: 36,
+			group: "Gemini", source: categorySourceBlackmatrix7, base: 110,
 			rules: []categoryRule{
 				suffixRule("Gemini 应用", "gemini.google.com"),
 				suffixRule("Google AI Studio", "aistudio.google.com"),
@@ -220,7 +261,7 @@ func builtinCategorySections() []categorySection {
 			},
 		},
 		{
-			group: "Grok / xAI", source: categorySourceBlackmatrix7, base: 40,
+			group: "Grok / xAI", source: categorySourceBlackmatrix7, base: 120,
 			rules: []categoryRule{
 				suffixRule("Grok 应用", "grok.com"),
 				suffixRule("xAI 主域", "x.ai"),
@@ -228,7 +269,7 @@ func builtinCategorySections() []categorySection {
 			},
 		},
 		{
-			group: "AI 服务", source: categorySourceBlackmatrix7, base: 43,
+			group: "AI 服务", source: categorySourceBlackmatrix7, base: 140,
 			rules: []categoryRule{
 				suffixRule("Perplexity", "perplexity.ai"),
 				suffixRule("GitHub Copilot", "githubcopilot.com"),
@@ -246,10 +287,6 @@ func builtinCategorySections() []categorySection {
 				suffixRule("You.com", "you.com"),
 				suffixRule("Character.AI", "character.ai"),
 				suffixRule("Pi AI", "pi.ai"),
-				suffixRule("DeepSeek", "deepseek.com"),
-				suffixRule("Moonshot / Kimi", "moonshot.cn"),
-				suffixRule("Zhipu / 智谱", "bigmodel.cn"),
-				suffixRule("通义千问", "dashscope.aliyuncs.com"),
 				off(suffixRule("Midjourney", "midjourney.com")),
 				off(suffixRule("Stability AI", "stability.ai")),
 				off(suffixRule("Runway 视频", "runwayml.com")),
@@ -260,9 +297,9 @@ func builtinCategorySections() []categorySection {
 				off(suffixRule("Kling 可灵", "klingai.com")),
 			},
 		},
-		// ── 50-59 流媒体 ────────────────────────────────────────────
+		// ── 150-179 流媒体 ────────────────────────────────────────────
 		{
-			group: "流媒体", source: categorySourceMetaCubeX, base: 50,
+			group: "流媒体", source: categorySourceMetaCubeX, base: 180,
 			rules: []categoryRule{
 				geositeRule("YouTube", "youtube"),
 				geositeRule("Netflix", "netflix"),
@@ -290,9 +327,9 @@ func builtinCategorySections() []categorySection {
 				off(suffixRule("Sky Go", "skygo.sky.com")),
 			},
 		},
-		// ── 60-69 社交与即时通讯 ────────────────────────────────────
+		// ── 170-199 社交与即时通讯 ────────────────────────────────────
 		{
-			group: "电报消息", source: categorySourceLoyalsoldier, base: 60,
+			group: "电报消息", source: categorySourceLoyalsoldier, base: 220,
 			rules: []categoryRule{
 				geositeRule("Telegram", "telegram"),
 				suffixRule("X (Twitter)", "x.com"),
@@ -326,7 +363,7 @@ func builtinCategorySections() []categorySection {
 		},
 		// ── 70-79 开发与云服务 ──────────────────────────────────────
 		{
-			group: "GitHub 与开发", source: categorySourceMetaCubeX, base: 70,
+			group: "GitHub 与开发", source: categorySourceMetaCubeX, base: 260,
 			rules: []categoryRule{
 				geositeRule("GitHub", "github"),
 				suffixRule("GitHub 包管理", "ghcr.io"),
@@ -379,7 +416,7 @@ func builtinCategorySections() []categorySection {
 		},
 		// ── 80-89 金融与支付 ────────────────────────────────────────
 		{
-			group: "金融与支付", source: categorySourceLoyalsoldier, base: 80,
+			group: "金融与支付", source: categorySourceLoyalsoldier, base: 320,
 			rules: []categoryRule{
 				suffixRule("PayPal", "paypal.com"),
 				suffixRule("PayPal 静态资源", "paypalobjects.com"),
@@ -409,7 +446,7 @@ func builtinCategorySections() []categorySection {
 		},
 		// ── 90-99 游戏 ──────────────────────────────────────────────
 		{
-			group: "游戏低延迟", source: categorySourceBlackmatrix7, base: 90,
+			group: "游戏低延迟", source: categorySourceBlackmatrix7, base: 360,
 			rules: []categoryRule{
 				geositeRule("Steam", "steam"),
 				suffixRule("Steam 商店", "steampowered.com"),
@@ -437,7 +474,7 @@ func builtinCategorySections() []categorySection {
 		},
 		// ── 100-109 购物与生活 ──────────────────────────────────────
 		{
-			group: "海外购物", source: categorySourceHaoMesh, base: 100,
+			group: "海外购物", source: categorySourceHaoMesh, base: 400,
 			rules: []categoryRule{
 				suffixRule("Amazon", "amazon.com"),
 				suffixRule("Amazon 静态资源", "media-amazon.com"),
@@ -464,7 +501,7 @@ func builtinCategorySections() []categorySection {
 		},
 		// ── 110-119 Apple 与生态 ────────────────────────────────────
 		{
-			group: "Apple 服务", source: categorySourceLoyalsoldier, base: 110,
+			group: "Apple 服务", source: categorySourceLoyalsoldier, base: 440,
 			rules: []categoryRule{
 				geositeRule("Apple 中国区 (apple-cn)", "apple-cn"),
 				suffixRule("Apple ID", "appleid.apple.com"),
@@ -478,7 +515,7 @@ func builtinCategorySections() []categorySection {
 		},
 		// ── 120-129 新闻、百科与工具 ────────────────────────────────
 		{
-			group: "国际资讯", source: categorySourceHaoMesh, base: 120,
+			group: "国际资讯", source: categorySourceHaoMesh, base: 480,
 			rules: []categoryRule{
 				suffixRule("Wikipedia", "wikipedia.org"),
 				suffixRule("Wikimedia", "wikimedia.org"),
@@ -507,7 +544,7 @@ func builtinCategorySections() []categorySection {
 		},
 		// ── 130-139 邮件与生产力 ────────────────────────────────────
 		{
-			group: "国际资讯", source: categorySourceHaoMesh, base: 130,
+			group: "国际资讯", source: categorySourceHaoMesh, base: 560,
 			rules: []categoryRule{
 				suffixRule("Gmail", "gmail.com"),
 				suffixRule("Google Workspace", "google.com"),
@@ -527,20 +564,40 @@ func builtinCategorySections() []categorySection {
 				suffixRule("Calendly", "calendly.com"),
 			},
 		},
-		// ── 150-159 国内直连 ────────────────────────────────────────
+		// ── 360-379 反审查与代理工具 ────────────────────────────────
+		//
+		// These exist to reach the internet at all, so a misroute to DIRECT is
+		// an outage rather than a slow page. Kept off by default because most
+		// deployments do not carry these services.
 		{
-			group: "国内直连", source: categorySourceMetaCubeX, base: 150,
+			group: "国际资讯", source: categorySourceMetaCubeX, base: 520,
+			rules: []categoryRule{
+				off(geositeRule("反审查站点 (category-anticensorship)", "category-anticensorship")),
+				off(geositeRule("VPN 服务 (category-vpnservices)", "category-vpnservices")),
+			},
+		},
+		// ── 420-449 国内直连 ────────────────────────────────────────
+		{
+			group: "国内直连", source: categorySourceMetaCubeX, base: 600,
 			// geosite:cn is the whole Chinese domain list and geoip:CN the whole
 			// address space, so individual sites are already covered and adding
 			// them per brand would only duplicate work.
 			rules: []categoryRule{
 				geositeRule("中国大陆域名 (cn)", "cn"),
 				geoipRule("中国大陆 IP (CN)", "CN"),
+				// Domestic AI providers answer only from a mainland address:
+				// through a proxy they refuse the session or degrade to a
+				// degraded tier, so they belong here rather than in AI 服务.
+				geositeRule("国内 AI 服务 (category-ai-cn)", "category-ai-cn"),
+				suffixRule("DeepSeek", "deepseek.com"),
+				suffixRule("Moonshot / Kimi", "moonshot.cn"),
+				suffixRule("智谱 GLM", "bigmodel.cn"),
+				suffixRule("通义千问", "dashscope.aliyuncs.com"),
 			},
 		},
-		// ── 160-169 Microsoft 与办公 ────────────────────────────────
+		// ── 450-479 Microsoft 与办公 ────────────────────────────────
 		{
-			group: "国内直连", source: categorySourceLoyalsoldier, base: 160,
+			group: "国内直连", source: categorySourceLoyalsoldier, base: 640,
 			rules: []categoryRule{
 				geositeRule("Microsoft (microsoft)", "microsoft"),
 				suffixRule("Office 365", "office.com"),
