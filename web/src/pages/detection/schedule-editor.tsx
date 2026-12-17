@@ -26,12 +26,9 @@ import { t } from "@/lib/i18n"
 import {
   MAX_NAME_LENGTH,
   MIN_SCHEDULE_SECONDS,
-  SCHEDULE_INTERVAL_UNITS,
+  SCHEDULE_INTERVAL_PRESETS,
   describeInterval,
   inspectionErrorMessage,
-  joinInterval,
-  splitInterval,
-  type ScheduleIntervalUnit,
 } from "./inspection-helpers"
 
 /**
@@ -52,12 +49,6 @@ export function ScheduleEditor({
 }) {
   const idBase = useId()
   const editing = Boolean(schedule)
-  const seedInterval = splitInterval(
-    Math.max(
-      MIN_SCHEDULE_SECONDS,
-      schedule?.intervalSec ?? MIN_SCHEDULE_SECONDS,
-    ),
-  )
   const [name, setName] = useState(schedule?.name ?? "")
   // A fresh schedule targets enabled nodes so the form is valid from the first
   // keystroke instead of requiring the user to touch the scope picker.
@@ -67,11 +58,20 @@ export function ScheduleEditor({
   const [checks, setChecks] = useState<InspectionCheckId[]>(
     schedule ? [...schedule.checks] : [],
   )
-  const [intervalAmount, setIntervalAmount] = useState(
-    String(seedInterval.amount),
+  // The interval is either one of the presets or a custom hour count. A stored
+  // value that matches no preset reopens as the custom branch.
+  const storedSeconds = schedule?.intervalSec ?? 0
+  const storedPreset = SCHEDULE_INTERVAL_PRESETS.find(
+    (preset) => preset.seconds === storedSeconds,
   )
-  const [intervalUnit, setIntervalUnit] = useState<ScheduleIntervalUnit>(
-    seedInterval.unit,
+  const [intervalMode, setIntervalMode] = useState<"preset" | "custom">(
+    storedPreset || !schedule ? "preset" : "custom",
+  )
+  const [presetSeconds, setPresetSeconds] = useState(
+    String(storedPreset?.seconds ?? SCHEDULE_INTERVAL_PRESETS[0].seconds),
+  )
+  const [customHours, setCustomHours] = useState(
+    storedPreset || !schedule ? "" : String(Math.round(storedSeconds / 3600)),
   )
   const [concurrency, setConcurrency] = useState(
     schedule?.concurrency && schedule.concurrency > 0
@@ -82,11 +82,16 @@ export function ScheduleEditor({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const intervalSec = joinInterval(Number(intervalAmount), intervalUnit)
+  const intervalSec =
+    intervalMode === "preset"
+      ? Number(presetSeconds)
+      : Math.round(Number(customHours) * 3600)
   const intervalValid =
-    Number.isInteger(Number(intervalAmount)) &&
-    Number(intervalAmount) > 0 &&
-    intervalSec >= MIN_SCHEDULE_SECONDS
+    intervalMode === "preset"
+      ? Number(presetSeconds) > 0
+      : Number.isFinite(Number(customHours)) &&
+        Number(customHours) > 0 &&
+        intervalSec >= MIN_SCHEDULE_SECONDS
   const valid =
     name.trim().length > 0 &&
     name.trim().length <= MAX_NAME_LENGTH &&
@@ -129,7 +134,7 @@ export function ScheduleEditor({
   return (
     <form
       onSubmit={(event) => void submit(event)}
-      className="space-y-4 rounded-lg border border-hairline bg-surface p-4 shadow-[var(--shadow-sm)]"
+      className="space-y-4 rounded-lg border border-line-strong bg-inset p-4 shadow-[var(--shadow-sm)]"
     >
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-fg">
@@ -187,58 +192,65 @@ export function ScheduleEditor({
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{t("Run every")}</legend>
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label={t("Every")} htmlFor={`${idBase}-interval-amount`}>
-            <Input
-              id={`${idBase}-interval-amount`}
-              type="number"
-              min={1}
-              step={1}
-              inputMode="numeric"
-              value={intervalAmount}
-              onChange={(event) => setIntervalAmount(event.target.value)}
-              className="h-9 w-24"
-              required
-            />
-          </Field>
-          <Field label={t("Unit")} htmlFor={`${idBase}-interval-unit`}>
-            <Select
-              value={intervalUnit}
-              onValueChange={(next) => setIntervalUnit(next as ScheduleIntervalUnit)}
-              disabled={saving}
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={intervalMode === "preset" ? presetSeconds : "custom"}
+            onValueChange={(next) => {
+              if (next === "custom") {
+                setIntervalMode("custom")
+                return
+              }
+              setIntervalMode("preset")
+              setPresetSeconds(next)
+            }}
+            disabled={saving}
+          >
+            <SelectTrigger
+              id={`${idBase}-interval`}
+              aria-label={t("Run every")}
+              className="h-9 w-48"
             >
-              <SelectTrigger id={`${idBase}-interval-unit`} className="h-9 w-32">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SCHEDULE_INTERVAL_UNITS.map((unit) => (
-                  <SelectItem key={unit.id} value={unit.id}>
-                    {t(unit.label)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <label className="flex h-9 items-center gap-2 text-sm font-medium">
-            <Checkbox
-              checked={enabled}
-              onCheckedChange={(checked) => setEnabled(checked === true)}
-              disabled={saving}
-            />
-            {t("Enabled")}
-          </label>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SCHEDULE_INTERVAL_PRESETS.map((preset) => (
+                <SelectItem key={preset.seconds} value={String(preset.seconds)}>
+                  {t(preset.label)}
+                </SelectItem>
+              ))}
+              <SelectItem value="custom">{t("Custom (hours)")}</SelectItem>
+            </SelectContent>
+          </Select>
+          {intervalMode === "custom" ? (
+            <div className="flex items-center gap-2">
+              <Input
+                id={`${idBase}-custom-hours`}
+                aria-label={t("Custom interval in hours")}
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                placeholder="24"
+                value={customHours}
+                onChange={(event) => setCustomHours(event.target.value)}
+                className="h-9 w-24"
+                required
+              />
+              <span className="text-sm text-fg-secondary">{t("Hours")}</span>
+            </div>
+          ) : null}
         </div>
         <p className="text-xs text-fg-secondary">
           {intervalValid
             ? describeInterval(intervalSec)
-            : t("Minimum interval is 300 seconds (5 minutes).")}
+            : t("Enter a whole number of hours.")}
         </p>
       </fieldset>
 
       {!valid ? (
         <p className="text-xs text-fg-secondary">
           {t(
-            "Name, scope, at least one check, and a 300-second minimum interval are required.",
+            "Name, scope, at least one check, and an interval are required.",
           )}
         </p>
       ) : null}
@@ -248,7 +260,15 @@ export function ScheduleEditor({
         </p>
       ) : null}
 
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <label className="mr-auto flex items-center gap-2 text-sm font-medium">
+          <Checkbox
+            checked={enabled}
+            onCheckedChange={(checked) => setEnabled(checked === true)}
+            disabled={saving}
+          />
+          {t("Enabled")}
+        </label>
         <Button
           type="button"
           variant="outline"

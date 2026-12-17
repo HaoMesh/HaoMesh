@@ -4,58 +4,49 @@ import { t } from "@/lib/i18n"
 export const MIN_SCHEDULE_SECONDS = 300
 export const MAX_NAME_LENGTH = 128
 
-/** Interval units offered by the schedule form, largest first. */
-export const SCHEDULE_INTERVAL_UNITS = [
-  { id: "week", seconds: 604_800, label: "Weeks" },
-  { id: "day", seconds: 86_400, label: "Days" },
-  { id: "hour", seconds: 3_600, label: "Hours" },
-  { id: "minute", seconds: 60, label: "Minutes" },
+/**
+ * Fixed intervals offered by the schedule form, largest first. Anything not in
+ * this list is entered as a whole number of hours.
+ */
+export const SCHEDULE_INTERVAL_PRESETS = [
+  { seconds: 604_800, label: "Every 7 days" },
+  { seconds: 259_200, label: "Every 3 days" },
+  { seconds: 86_400, label: "Every day" },
+  { seconds: 43_200, label: "Every 12 hours" },
+  { seconds: 21_600, label: "Every 6 hours" },
+  { seconds: 3_600, label: "Every hour" },
+  { seconds: 1_800, label: "Every 30 minutes" },
+  { seconds: 300, label: "Every 5 minutes" },
 ] as const
 
-export type ScheduleIntervalUnit = (typeof SCHEDULE_INTERVAL_UNITS)[number]["id"]
+export type ScheduleIntervalPresetSeconds =
+  (typeof SCHEDULE_INTERVAL_PRESETS)[number]["seconds"]
+
+const UNIT_SECONDS = [
+  { seconds: 604_800, one: "Week", many: "Weeks" },
+  { seconds: 86_400, one: "Day", many: "Days" },
+  { seconds: 3_600, one: "Hour", many: "Hours" },
+  { seconds: 60, one: "Minute", many: "Minutes" },
+] as const
 
 /**
- * Splits an interval into the largest unit that divides it evenly, so a stored
- * 3600 seconds reads back as "1 hour" instead of "60 minutes".
+ * Human summary used in lists and the form hint. It picks the largest unit that
+ * divides the interval evenly, so 3600 reads back as "1 hour" not "60 minutes".
  */
-export function splitInterval(seconds: number): {
-  amount: number
-  unit: ScheduleIntervalUnit
-} {
+export function describeInterval(seconds: number): string {
   const safe = Math.max(MIN_SCHEDULE_SECONDS, Math.floor(seconds))
-  for (const candidate of SCHEDULE_INTERVAL_UNITS) {
-    if (safe % candidate.seconds === 0) {
-      return { amount: safe / candidate.seconds, unit: candidate.id }
+  for (const unit of UNIT_SECONDS) {
+    if (safe % unit.seconds === 0) {
+      const amount = safe / unit.seconds
+      return t("Every {count} {unit}", {
+        count: amount,
+        unit: t(amount === 1 ? unit.one : unit.many),
+      })
     }
   }
-  return { amount: Math.ceil(safe / 60), unit: "minute" }
-}
-
-/** Multiplies an amount/unit pair back into seconds for the API. */
-export function joinInterval(amount: number, unit: ScheduleIntervalUnit): number {
-  const found = SCHEDULE_INTERVAL_UNITS.find((item) => item.id === unit)
-  if (!found) return MIN_SCHEDULE_SECONDS
-  return Math.max(MIN_SCHEDULE_SECONDS, Math.round(amount) * found.seconds)
-}
-
-/** Human summary used in lists and the form hint. */
-export function describeInterval(seconds: number): string {
-  const { amount, unit } = splitInterval(seconds)
-  // Singular unit keys are the labels shown in the unit picker.
-  const unitKey = amount === 1 ? unit.slice(0, -1) : unit
-  const labels: Record<string, string> = {
-    minute: "Minutes",
-    minutes: "Minutes",
-    hour: "Hours",
-    hours: "Hours",
-    day: "Days",
-    days: "Days",
-    week: "Weeks",
-    weeks: "Weeks",
-  }
   return t("Every {count} {unit}", {
-    count: amount,
-    unit: t(labels[unitKey] ?? "Minutes"),
+    count: Math.ceil(safe / 60),
+    unit: t("Minutes"),
   })
 }
 

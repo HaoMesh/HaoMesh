@@ -2410,7 +2410,7 @@ export function InspectionCenter({
       {showTasks ? (
         <section
           ref={scheduleSectionRef}
-          className="space-y-3 rounded-xl border border-line bg-inset p-4"
+          className="space-y-3 rounded-xl border border-line bg-sunken/60 p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-2.5">
