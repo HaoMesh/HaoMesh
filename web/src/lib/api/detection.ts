@@ -157,7 +157,12 @@ export function listInspectionJobs(params?: {
 }): Promise<{ jobs: InspectionJob[] }> {
   const search = new URLSearchParams()
   if (params?.limit != null) search.set("limit", String(params.limit))
-  if (params?.offset != null) search.set("offset", String(params.offset))
+  // offset 0 is the default the server applies, so omit it: two callers that
+  // differ only by an explicit zero must produce the same request identity and
+  // coalesce into one read.
+  if (params?.offset != null && params.offset > 0) {
+    search.set("offset", String(params.offset))
+  }
   if (params?.status) search.set("status", params.status)
   const query = search.toString()
   return request(`/api/v1/inspection-jobs${query ? `?${query}` : ""}`, {

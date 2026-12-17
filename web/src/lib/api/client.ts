@@ -1,3 +1,5 @@
+import { coalesce, dedupeKey } from "./coalesce"
+
 const rawBase = import.meta.env.VITE_API_BASE ?? ""
 export const API_BASE = rawBase.replace(/\/$/, "")
 
@@ -111,7 +113,16 @@ function parseApiError(status: number, text: string): ApiError {
   return new ApiError(message, status, payload)
 }
 
+// Identical in-flight GETs are coalesced (see ./coalesce): several components
+// mount together and ask for the same list, and each duplicate request would
+// otherwise be its own database read.
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const key = dedupeKey(path, init)
+  if (key) return coalesce(key, () => requestOnce<T>(path, init))
+  return requestOnce<T>(path, init)
+}
+
+async function requestOnce<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   const body = init?.body
   // Only JSON bodies need this header: FormData must keep the browser-generated
