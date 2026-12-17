@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react"
 import { Filter, RotateCcw } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
@@ -62,7 +61,6 @@ function categoryShortLabel(category: SourceCategory): string {
 }
 
 interface ParsedScope {
-  enabledOnly: boolean
   group: string
   sourceId: string
   country: string
@@ -71,7 +69,6 @@ interface ParsedScope {
 
 function parseScopeSelection(expr: string): ParsedScope {
   const trimmed = expr.trim()
-  const enabledOnly = /\benabled:true\b/i.test(trimmed)
 
   let group = ANY_VALUE
   for (const option of GROUP_OPTIONS) {
@@ -86,7 +83,6 @@ function parseScopeSelection(expr: string): ParsedScope {
   const tagMatch = trimmed.match(/\btag:([^\s()]+)/i)
 
   return {
-    enabledOnly,
     group,
     sourceId: srcMatch ? srcMatch[1] : ANY_VALUE,
     country: countryMatch ? countryMatch[1].toUpperCase() : ANY_VALUE,
@@ -95,10 +91,9 @@ function parseScopeSelection(expr: string): ParsedScope {
 }
 
 function composeScopeSelection(state: ParsedScope): string {
-  const parts: string[] = []
-  if (state.enabledOnly) {
-    parts.push("enabled:true")
-  }
+  // Disabled nodes are never inspected, so the scope always carries the flag
+  // instead of offering it as a toggle the user could turn off by mistake.
+  const parts: string[] = ["enabled:true"]
   const groupExpr = GROUP_OPTIONS.find((item) => item.value === state.group)?.expr
   if (groupExpr) {
     parts.push(groupExpr)
@@ -170,27 +165,14 @@ export function DetectionScopePicker({
   const parsed = useMemo(() => parseScopeSelection(value), [value])
 
   const updateSelection = (patch: Partial<ParsedScope>) => {
-    const next: ParsedScope = {
-      ...parsed,
-      // When selecting any structured filter from an empty scope, default enabledOnly on
-      // unless explicitly toggled off.
-      enabledOnly:
-        patch.enabledOnly !== undefined
-          ? patch.enabledOnly
-          : value.trim() === ""
-            ? true
-            : parsed.enabledOnly,
-      ...patch,
-    }
-    onChange(composeScopeSelection(next))
+    onChange(composeScopeSelection({ ...parsed, ...patch }))
   }
 
   const hasAnyStructured =
     parsed.group !== ANY_VALUE ||
     parsed.sourceId !== ANY_VALUE ||
     parsed.country !== ANY_VALUE ||
-    parsed.tag.trim() !== "" ||
-    parsed.enabledOnly
+    parsed.tag.trim() !== ""
 
   return (
     <div
@@ -204,30 +186,18 @@ export function DetectionScopePicker({
           <Filter className="size-3.5 text-primary" aria-hidden="true" />
           <span>{t("Target nodes by group, source, country or tag")}</span>
         </div>
-        <div className="flex items-center gap-3">
-          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-            <Checkbox
-              checked={parsed.enabledOnly}
-              onCheckedChange={(checked) =>
-                updateSelection({ enabledOnly: checked === true })
-              }
-              disabled={disabled}
-            />
-            {t("Enabled nodes only")}
-          </label>
-          {hasAnyStructured || value.trim() !== "" ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={disabled}
-              onClick={() => onChange("")}
-            >
-              <RotateCcw className="size-3" />
-              {t("Clear")}
-            </Button>
-          ) : null}
-        </div>
+        {hasAnyStructured || value.trim() !== "" ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={disabled}
+            onClick={() => onChange("enabled:true")}
+          >
+            <RotateCcw className="size-3" />
+            {t("Clear")}
+          </Button>
+        ) : null}
       </div>
 
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">

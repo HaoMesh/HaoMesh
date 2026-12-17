@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react"
-import { Check, Loader2, Plus, X } from "lucide-react"
+import { Check, Loader2, Plus } from "lucide-react"
 
 import { DetectionScopePicker } from "@/components/detection-scope-picker"
 import { InspectionCheckPicker } from "@/components/inspection-check-picker"
@@ -136,21 +136,9 @@ export function ScheduleEditor({
       onSubmit={(event) => void submit(event)}
       className="space-y-4 rounded-lg border border-line-strong bg-inset p-4 shadow-[var(--shadow-sm)]"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-fg">
-          {editing ? t("Edit inspection schedule") : t("New inspection schedule")}
-        </h3>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onCancel}
-          disabled={saving}
-        >
-          <X className="size-4" />
-          {t("Cancel")}
-        </Button>
-      </div>
+      <h3 className="text-sm font-semibold text-fg">
+        {editing ? t("Edit inspection schedule") : t("New inspection schedule")}
+      </h3>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("Name")} htmlFor={`${idBase}-name`}>
@@ -181,7 +169,12 @@ export function ScheduleEditor({
         </Field>
       </div>
 
-      <DetectionScopePicker value={scope} onChange={setScope} disabled={saving} />
+      <DetectionScopePicker
+        value={scope}
+        onChange={setScope}
+        disabled={saving}
+        flat
+      />
 
       <InspectionCheckPicker
         value={checks}
