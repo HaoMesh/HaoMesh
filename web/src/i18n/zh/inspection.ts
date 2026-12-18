@@ -642,5 +642,12 @@ export const zhInspection: Record<string, string> = {
   "All visibility": "全部可见性",
   "All trust": "全部信任",
   "All tiers": "全部等级",
-
+  "Hand this token to the client you want to subscribe with. It stays available in this browser tab session so you can view it again.": "把这个 token 交给要订阅的客户端。它会在当前浏览器标签页会话里保留，方便再次查看。",
+  "The share keeps its id and format, but subscribers need this new URL. The replacement token stays available in this browser tab session so you can view it again.": "分享的 ID 和格式不变，但订阅者需要用新的 URL。新 token 会在当前浏览器标签页会话里保留，方便再次查看。",
+  "The old subscription link stops working immediately. The share keeps its id and settings; the replacement token stays available in this browser tab session after rotation. Update every subscriber with the new URL.": "旧订阅链接立即失效。分享保留原来的 ID 和设置；轮换后的新 token 在当前浏览器标签页会话里仍可查看。请把新 URL 更新给每个订阅端。",
+  "Token prefix only; the full token is kept in this browser tab session after creation or rotation.": "仅显示 token 前缀；完整 token 在创建或轮换后保留在当前浏览器标签页会话里。",
+  "The full token is not in this browser tab session. Use Rotate token to issue a fresh subscription URL.": "当前浏览器标签页会话中没有该分享的完整 token。使用“轮换 token”生成新的订阅 URL。",
+  "Kept in this browser tab session.": "当前浏览器标签页会话内有效。",
+  "You can reopen this URL from the share list in this browser tab. Closing the tab clears it. Rotate the token if it leaks.": "在当前标签页内可以从分享列表再次打开这个 URL；关闭标签页会清除。若泄露请轮换 token。",
+  "The token stays available in this browser tab session. Closing the tab clears it; rotate the token to replace it.": "token 在当前浏览器标签页会话内仍可查看；关闭标签页会清除；轮换 token 可更换。",
 }

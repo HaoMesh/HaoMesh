@@ -23,6 +23,7 @@ import {
   type MemberStatus,
 } from "@/lib/api"
 import { t } from "@/lib/i18n"
+import { copyToClipboard } from "@/lib/clipboard"
 
 const ROLES: MemberRole[] = ["owner", "admin", "member", "viewer"]
 const STATUSES: MemberStatus[] = ["active", "disabled"]
@@ -143,7 +144,7 @@ export function MembersSettingsPanel() {
             <p className="font-medium">{t("Share this temporary password once; it is not shown again.")}</p>
             <div className="mt-1 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate font-mono">{temporary}</code>
-              <Button size="xs" variant="outline" onClick={() => void navigator.clipboard?.writeText(temporary)}>
+              <Button size="xs" variant="outline" onClick={() => void copyToClipboard(temporary)}>
                 <Copy className="size-3" />
                 {t("Copy")}
               </Button>

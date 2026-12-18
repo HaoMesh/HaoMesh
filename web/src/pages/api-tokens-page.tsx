@@ -40,6 +40,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/ui/stat-card"
 import { t } from "@/lib/i18n"
+import { copyToClipboard } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
 import {
   createApiToken,
@@ -264,7 +265,7 @@ export function ApiTokensPage() {
 
   const copyText = async (key: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyToClipboard(text)
       setCopiedKey(key)
       window.setTimeout(() => {
         setCopiedKey((prev) => (prev === key ? null : prev))
@@ -785,7 +786,7 @@ function RevealAPITokenDialog({
 
   const copyToken = async () => {
     try {
-      await navigator.clipboard.writeText(revealed.plaintext)
+      await copyToClipboard(revealed.plaintext)
       setCopiedToken(true)
       window.setTimeout(() => setCopiedToken(false), 1800)
     } catch {
@@ -795,7 +796,7 @@ function RevealAPITokenDialog({
 
   const copyMCP = async () => {
     try {
-      await navigator.clipboard.writeText(mcpConfig)
+      await copyToClipboard(mcpConfig)
       setCopiedMCP(true)
       window.setTimeout(() => setCopiedMCP(false), 1800)
     } catch {
@@ -805,7 +806,7 @@ function RevealAPITokenDialog({
 
   const copyBundle = async () => {
     try {
-      await navigator.clipboard.writeText(agentPrompt)
+      await copyToClipboard(agentPrompt)
       setCopiedBundle(true)
       window.setTimeout(() => setCopiedBundle(false), 1800)
     } catch {

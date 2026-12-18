@@ -73,6 +73,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { withTimeout } from "@/lib/async"
 import { copyToClipboard } from "@/lib/clipboard"
+import { readShareCredentials, writeShareCredentials, type ShareCredential } from "@/lib/share-credentials"
 import { expiryDaysRemaining, expiryUrgency } from "@/lib/node-format"
 import { buildHash, choiceParam, textParam, useUrlState } from "@/lib/use-url-state"
 import { cn } from "@/lib/utils"
@@ -136,12 +137,6 @@ const MANUAL_QUERY = "__manual"
 const DEFAULT_TEMPLATE_OPTION = "__default"
 const DEFAULT_EXCLUDE_REGEX =
   "过期|剩余|流量|官网|测试|到期|套餐|expire|traffic|reset"
-
-interface ShareCredential {
-  token: string
-  path: string
-  url: string
-}
 
 interface TokenReveal extends ShareCredential {
   title: string
@@ -246,7 +241,8 @@ export function SharesPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [accessTarget, setAccessTarget] = useState<Share | null>(null)
   const [deviceTarget, setDeviceTarget] = useState<Share | null>(null)
-  const [credentials, setCredentials] = useState<Record<string, ShareCredential>>({})
+  const [credentials, setCredentials] = useState<Record<string, ShareCredential>>(() => readShareCredentials())
+  useEffect(() => { writeShareCredentials(credentials) }, [credentials])
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null)
@@ -396,7 +392,7 @@ export function SharesPage() {
     setReveal({
       title: t("Share created"),
       description:
-        t("Hand this token to the client you want to subscribe with. It is not stored in plaintext and cannot be shown again."),
+        t("Hand this token to the client you want to subscribe with. It stays available in this browser tab session so you can view it again."),
       share: result,
       token: result.token,
       path: result.path,
@@ -421,7 +417,7 @@ export function SharesPage() {
     setReveal({
       title: t("Token rotated"),
       description:
-        t("The share keeps its id and format, but subscribers need this new URL. The replacement token is not stored in plaintext and cannot be shown again."),
+        t("The share keeps its id and format, but subscribers need this new URL. The replacement token stays available in this browser tab session so you can view it again."),
       share: result,
       token: result.token,
       path: result.path,
@@ -503,7 +499,7 @@ export function SharesPage() {
     setConfirmRequest({
       title: t('Rotate token for "{name}"?', { name: share.name }),
       description: t(
-        "The old subscription link stops working immediately. The share keeps its id and settings; the replacement token will be shown once after rotation. Update every subscriber with the new URL.",
+        "The old subscription link stops working immediately. The share keeps its id and settings; the replacement token stays available in this browser tab session after rotation. Update every subscriber with the new URL.",
       ),
       confirmLabel: t("Rotate token"),
       action: () => void performRotate(share),
@@ -816,7 +812,7 @@ function ShareCard({
             <CardTitle as="h2" className="truncate text-base">{share.name}</CardTitle>
             <CardDescription className="mt-1 flex items-center gap-1.5 font-mono text-xs">
               <KeyRound className="size-3.5" />
-              <span className="truncate" title={t("Token prefix only; the full token is shown once at creation.")}>
+              <span className="truncate" title={t("Token prefix only; the full token is kept in this browser tab session after creation or rotation.")}>
                 {share.tokenPrefix}…
               </span>
             </CardDescription>
@@ -987,6 +983,10 @@ function ShareCard({
         </div>
         {credential ? (
           <div className="space-y-1.5 rounded-lg border border-primary/20 bg-primary/5 p-2.5 text-xs">
+            <p className="font-medium text-foreground">{t("Subscription URL")}</p>
+            <code className="block break-all rounded bg-background/70 px-2 py-1 font-mono text-[11px] text-foreground">
+              {credential.url}
+            </code>
             <p className="font-medium text-foreground">
               {t("Quick copy by client")}
             </p>
@@ -1022,7 +1022,7 @@ function ShareCard({
             </div>
           </div>
         ) : (
-          <p id={noticeId} className="text-xs text-muted-foreground">{t("The full token is shown only once. Rotate the token to get a fresh subscription URL.")}</p>
+          <p id={noticeId} className="text-xs text-muted-foreground">{t("The full token is not in this browser tab session. Use Rotate token to issue a fresh subscription URL.")}</p>
         )}
         {copyNotice ? (
           <p role="status" className="text-xs text-status-warning">
@@ -1609,19 +1609,9 @@ function TokenRevealDialog({
 }) {
   const [copiedField, setCopiedField] = useState<"token" | "url" | null>(null)
   const [copyError, setCopyError] = useState<string | null>(null)
-  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
 
   const handleOpenChange = (next: boolean) => {
-    if (!next && reveal) {
-      setCloseConfirmOpen(true)
-      return
-    }
     if (!next) onClose()
-  }
-
-  const handleConfirmClose = () => {
-    setCloseConfirmOpen(false)
-    onClose()
   }
 
   const handleCopy = async (field: "token" | "url", value: string) => {
@@ -1658,7 +1648,7 @@ function TokenRevealDialog({
             <div className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-status-warning">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
-                <span className="font-semibold">{t("Shown only once.")}</span> {t("Copy the token or URL now — reloading or closing this dialog removes access to it. Rotate the token from the list if it leaks.")}
+                <span className="font-semibold">{t("Kept in this browser tab session.")}</span> {t("You can reopen this URL from the share list in this browser tab. Closing the tab clears it. Rotate the token if it leaks.")}
               </span>
             </div>
             <Field label={t("Token")} htmlFor="share-token">
@@ -1763,23 +1753,6 @@ function TokenRevealDialog({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog
-        request={
-          closeConfirmOpen
-            ? {
-                title: t("Close without keeping the token?"),
-                description:
-                  t("The token and subscription URL are shown only once and cannot be recovered after closing. Copy them first, or close anyway and rotate the token later."),
-                confirmLabel: t("Close anyway"),
-                destructive: true,
-                action: handleConfirmClose,
-              }
-            : null
-        }
-        onOpenChange={(next) => {
-          if (!next) setCloseConfirmOpen(false)
-        }}
-      />
     </>
   )
 }
