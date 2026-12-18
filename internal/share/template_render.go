@@ -161,8 +161,8 @@ func (s *Service) resolveShareChainNodes(ctx context.Context, scope tenancy.Scop
 			entryProbe, err1 := s.shares.ShareNodes(ctx, scope, hops[0].SelectorExpression, 100, true)
 			exitProbe, err2 := s.shares.ShareNodes(ctx, scope, hops[1].SelectorExpression, 100, true)
 			if err1 == nil && err2 == nil && len(entryProbe) > 0 && len(exitProbe) > 0 {
-				entryRender, errE1 := s.buildRenderNodes(ctx, scope, entryProbe)
-				exitRender, errE2 := s.buildRenderNodes(ctx, scope, exitProbe)
+				entryRender, errE1 := s.buildRenderNodes(ctx, scope, entryProbe, "")
+				exitRender, errE2 := s.buildRenderNodes(ctx, scope, exitProbe, "")
 				if errE1 == nil && errE2 == nil && len(entryRender) > 0 && len(exitRender) > 0 {
 					entryIDSet := make(map[string]struct{}, len(entryRender))
 					entryNames := make([]string, 0, len(entryRender))
@@ -337,10 +337,14 @@ func DetectClientFormat(userAgent string) string {
 		strings.Contains(ua, "flclash"),
 		strings.Contains(ua, "verge"):
 		return model.ShareFormatClash
+	case strings.Contains(ua, "loon"):
+		return model.ShareFormatLoon
+	case strings.Contains(ua, "egern"):
+		return model.ShareFormatEgern
+	case strings.Contains(ua, "quantumult"):
+		return model.ShareFormatQuantumultX
 	case strings.Contains(ua, "shadowrocket"),
-		strings.Contains(ua, "v2ray"),
-		strings.Contains(ua, "quantumult"),
-		strings.Contains(ua, "loon"):
+		strings.Contains(ua, "v2ray"):
 		return model.ShareFormatV2ray
 	default:
 		return model.ShareFormatClash
@@ -386,7 +390,7 @@ func (s *Service) RenderWithOptions(ctx context.Context, sh *model.Share, opts R
 	if err != nil {
 		return nil, err
 	}
-	nodes, err := s.buildRenderNodes(ctx, scope, probeNodes)
+	nodes, err := s.buildRenderNodes(ctx, scope, probeNodes, sh.NameTemplate)
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +510,7 @@ func (s *Service) RenderTemplatePreview(ctx context.Context, scope tenancy.Scope
 	if err != nil {
 		return nil, err
 	}
-	nodes, err := s.buildRenderNodes(ctx, scope, probeNodes)
+	nodes, err := s.buildRenderNodes(ctx, scope, probeNodes, "")
 	if err != nil {
 		return nil, err
 	}
@@ -673,7 +677,7 @@ func (s *Service) renderNodesWithTemplateAndResolvers(
 		err         error
 	)
 	switch format {
-	case model.ShareFormatClash:
+	case model.ShareFormatClash, model.ShareFormatStash:
 		if tpl != nil {
 			content, contentType, err = renderClashWithTemplate(named, extraGroups, hosts, resolvers, *tpl, rules)
 		} else {
@@ -685,7 +689,7 @@ func (s *Service) renderNodesWithTemplateAndResolvers(
 		} else {
 			content, contentType, err = renderSingBox(named)
 		}
-	case model.ShareFormatSurge:
+	case model.ShareFormatSurge, model.ShareFormatSurfboard:
 		eff := model.DefaultDeliveryTemplate("")
 		if tpl != nil {
 			eff = *tpl
@@ -697,6 +701,24 @@ func (s *Service) renderNodesWithTemplateAndResolvers(
 		content, contentType, err = renderLinks(named)
 	case model.ShareFormatV2ray:
 		content, contentType, err = renderV2ray(named)
+	case model.ShareFormatLoon:
+		if tpl != nil {
+			content, contentType, err = renderLoonWithTemplate(named, extraGroups, hosts, resolvers, *tpl, rules)
+		} else {
+			content, contentType, err = renderLoon(named)
+		}
+	case model.ShareFormatQuantumultX:
+		if tpl != nil {
+			content, contentType, err = renderQuantumultXWithTemplate(named, extraGroups, hosts, *tpl, rules)
+		} else {
+			content, contentType, err = renderQuantumultX(named)
+		}
+	case model.ShareFormatEgern:
+		if tpl != nil {
+			content, contentType, err = renderEgernWithTemplate(named, extraGroups, *tpl, rules)
+		} else {
+			content, contentType, err = renderEgern(named)
+		}
 	}
 	if err != nil {
 		return nil, err

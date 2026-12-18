@@ -146,7 +146,27 @@ type Config struct {
 	MaxBodyBytes     int64
 	Concurrency      int
 	AllowPrivateURLs bool // test-only; never bound to an environment variable
+
+	// CNConnectivityTargets replaces Targets[CheckConnectivity] for nodes
+	// whose NodeContext.CNConnectivity() is true (the transparent pool and
+	// country CN). Defaults to DefaultCNConnectivityTargets.
+	CNConnectivityTargets []string
+	// ConnectivityHTTPSProbe is the https URL used to tell whether a CN-facing
+	// node can tunnel HTTPS through CONNECT at all. Empty uses the default.
+	ConnectivityHTTPSProbe string
 }
+
+// DefaultCNConnectivityTargets are the mainland-China reachable 204 endpoints
+// used instead of the worldwide Google/gstatic targets for CN-facing nodes.
+var DefaultCNConnectivityTargets = []string{
+	"http://connect.rom.miui.com/generate_204",
+	"http://connectivitycheck.platform.hicloud.com/generate_204",
+	"http://www.qualcomm.cn/generate_204",
+}
+
+// DefaultConnectivityHTTPSProbe is a mainland-reachable HTTPS URL used only as
+// a CONNECT capability probe for CN-facing nodes.
+const DefaultConnectivityHTTPSProbe = "https://www.baidu.com/"
 
 // Response is one structured check result.
 type Response struct {
@@ -192,6 +212,17 @@ func New(cfg Config, newSession func(context.Context, tenancy.Scope, string) (Pr
 		targets[k] = append([]string(nil), v...)
 	}
 	cfg.Targets = targets
+	if len(cfg.CNConnectivityTargets) == 0 {
+		cfg.CNConnectivityTargets = append([]string(nil), DefaultCNConnectivityTargets...)
+	}
+	if strings.TrimSpace(cfg.ConnectivityHTTPSProbe) == "" {
+		cfg.ConnectivityHTTPSProbe = DefaultConnectivityHTTPSProbe
+	}
+	// The CONNECT capability probe is not a check target; whitelist it in its
+	// own internal key so the guard accepts it without adding it to the
+	// regular connectivity target list.
+	targets["_connectivity_https_probe"] = []string{cfg.ConnectivityHTTPSProbe}
+	targets["_connectivity_cn_targets"] = append([]string(nil), cfg.CNConnectivityTargets...)
 	cfg.AIProviders = append([]AIProviderTarget(nil), cfg.AIProviders...)
 	if len(cfg.AIProviders) == 0 {
 		cfg.AIProviders = append([]AIProviderTarget(nil), DefaultAIProviders...)
@@ -217,6 +248,13 @@ func New(cfg Config, newSession func(context.Context, tenancy.Scope, string) (Pr
 // Run executes all requested checks concurrently up to cfg.Concurrency and
 // returns a deterministic map keyed by check id.
 func (e *Engine) Run(ctx context.Context, scope tenancy.Scope, nodeID string, checks []string) (map[string]Response, error) {
+	return e.RunWithNodeContext(ctx, scope, nodeID, checks, NodeContext{})
+}
+
+// RunWithNodeContext is Run with the node attributes that decide which
+// connectivity targets apply (CN-facing nodes use the domestic 204 list).
+func (e *Engine) RunWithNodeContext(ctx context.Context, scope tenancy.Scope, nodeID string, checks []string, node NodeContext) (map[string]Response, error) {
+	ctx = withNodeContext(ctx, node)
 	if err := scope.Validate(); err != nil {
 		return nil, err
 	}
@@ -228,6 +266,17 @@ func (e *Engine) Run(ctx context.Context, scope tenancy.Scope, nodeID string, ch
 		return nil, fmt.Errorf("inspection: start session: %w", err)
 	}
 	defer session.Close()
+	return e.runChecksOn(ctx, session, checks), nil
+}
+
+// RunWithSession runs the requested checks through a caller-provided session
+// instead of opening the node's default one. The relay recheck path builds a
+// chained session (target dialled through a HK/SG/US relay) and passes it here.
+func (e *Engine) RunWithSession(ctx context.Context, session Provider, checks []string, node NodeContext) map[string]Response {
+	return e.runChecksOn(withNodeContext(ctx, node), session, checks)
+}
+
+func (e *Engine) runChecksOn(ctx context.Context, session Provider, checks []string) map[string]Response {
 	// One inspection run can request the same provider URL from several checks
 	// (ip_properties, geolocation, multi_geo, cloudflare, local_network, AI
 	// providers). Cache the bounded response for this session only so each URL
@@ -268,7 +317,7 @@ func (e *Engine) Run(ctx context.Context, scope tenancy.Scope, nodeID string, ch
 			results[id] = Response{Status: StatusUnknown, Data: map[string]any{}, Evidence: "check not available"}
 		}
 	}
-	return results, nil
+	return results
 }
 
 type cachedFetchEntry struct {

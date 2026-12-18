@@ -32,6 +32,11 @@ function isFreeNode(node: ProxyNode): boolean {
   return cat === "public_free" || cat === "wild"
 }
 
+function isTransparentNode(node: ProxyNode): boolean {
+  const cat = node.sourceCategory || node.primarySource?.category || ""
+  return cat === "transparent"
+}
+
 function nodeTitle(node: ProxyNode): string {
   return nodePrimaryLabel(node)
 }
@@ -39,7 +44,11 @@ function nodeTitle(node: ProxyNode): string {
 function nodeSourceName(node: ProxyNode): string {
   return (
     node.primarySource?.name ||
-    (isFreeNode(node) ? t("Free & wild pool") : t("Mainstream"))
+    (isTransparentNode(node)
+      ? t("Transparent pool")
+      : isFreeNode(node)
+        ? t("Free & wild pool")
+        : t("Mainstream"))
   )
 }
 
@@ -71,6 +80,7 @@ const DYNAMIC_CHIPS: Array<{ label: string; expr: string }> = [
     label: "Mainstream stable",
     expr: "srccat:paid_subscription OR srccat:unclassified OR promoted:mainstream",
   },
+  { label: "Transparent pool", expr: "srccat:transparent" },
   { label: "Healthy only", expr: "enabled:true AND probe:ok" },
   { label: "Landing tagged", expr: "tag:role:landing" },
   { label: "HK / SG / JP", expr: "country:hk OR country:sg OR country:jp" },
@@ -136,7 +146,7 @@ export function NodeTransferPicker({
     const needle = leftSearch.trim().toLowerCase()
     return nodes.filter((n) => {
       if (selectedSet.has(n.id)) return false
-      if (groupFilter === "mainstream" && isFreeNode(n) && !hasTag(n, "promoted:mainstream")) {
+      if (groupFilter === "mainstream" && (isFreeNode(n) || isTransparentNode(n)) && !hasTag(n, "promoted:mainstream")) {
         return false
       }
       if (groupFilter === "relay" && !hasTag(n, "role:relay")) return false

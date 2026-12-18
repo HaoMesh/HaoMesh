@@ -87,8 +87,16 @@ type InspectionSchedule struct {
 	Enabled         bool
 	LastRunAt       *time.Time
 	NextRunAt       *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// Rolling-sweep state: a scheduled run never expands the whole scope into
+	// one job. Each wave covers at most WaveSize nodes after CursorNodeID
+	// (ordered by node id); an empty cursor starts a new sweep. SweepDone
+	// counts nodes dispatched in the current sweep.
+	WaveSize       int
+	CursorNodeID   string
+	SweepStartedAt *time.Time
+	SweepDone      int
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // CreateInspectionJobInput carries the batch creation request.
@@ -108,6 +116,7 @@ type CreateInspectionScheduleInput struct {
 	Checks          []string
 	IntervalSec     int
 	Concurrency     int
+	WaveSize        int
 	Enabled         bool
 }
 
@@ -118,6 +127,7 @@ type UpdateInspectionScheduleInput struct {
 	Checks          *[]string
 	IntervalSec     *int
 	Concurrency     *int
+	WaveSize        *int
 	Enabled         *bool
 }
 

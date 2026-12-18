@@ -129,6 +129,12 @@ export interface InspectionSchedule {
   name: string
   scopeExpression: string
   concurrency?: number
+  /** Rolling sweep: nodes dispatched to the next wave (100-5000). */
+  waveSize: number
+  /** Rolling sweep state: true while a sweep is mid-way through the scope. */
+  sweeping: boolean
+  sweepStartedAt?: string
+  sweepDone: number
   checks: InspectionCheckId[]
   intervalSec: number
   enabled: boolean
@@ -144,6 +150,7 @@ export interface CreateInspectionScheduleInput {
   checks: InspectionCheckId[]
   intervalSec?: number
   concurrency?: number
+  waveSize?: number
   enabled?: boolean
 }
 

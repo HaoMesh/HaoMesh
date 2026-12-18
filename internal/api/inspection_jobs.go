@@ -62,6 +62,7 @@ type createInspectionScheduleRequest struct {
 	Checks          []string `json:"checks"`
 	IntervalSec     int      `json:"intervalSec"`
 	Concurrency     *int     `json:"concurrency"`
+	WaveSize        int      `json:"waveSize"`
 	Enabled         *bool    `json:"enabled"`
 }
 
@@ -71,6 +72,7 @@ type updateInspectionScheduleRequest struct {
 	Checks          *[]string `json:"checks"`
 	IntervalSec     *int      `json:"intervalSec"`
 	Concurrency     *int      `json:"concurrency"`
+	WaveSize        *int      `json:"waveSize"`
 	Enabled         *bool     `json:"enabled"`
 }
 
@@ -81,9 +83,13 @@ type inspectionScheduleResponse struct {
 	Checks          []string `json:"checks"`
 	IntervalSec     int      `json:"intervalSec"`
 	Concurrency     int      `json:"concurrency"`
+	WaveSize        int      `json:"waveSize"`
 	Enabled         bool     `json:"enabled"`
 	LastRunAt       string   `json:"lastRunAt,omitempty"`
 	NextRunAt       string   `json:"nextRunAt,omitempty"`
+	SweepStartedAt  string   `json:"sweepStartedAt,omitempty"`
+	SweepDone       int      `json:"sweepDone"`
+	Sweeping        bool     `json:"sweeping"`
 	CreatedAt       string   `json:"createdAt"`
 	UpdatedAt       string   `json:"updatedAt"`
 }
@@ -262,6 +268,10 @@ func (s *Server) handleListInspectionSchedules(w http.ResponseWriter, r *http.Re
 		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
 		return
 	}
+	// Opening the detection center also runs the built-in seeding, so the
+	// starter schedules (all switched off) exist even on a tenant that never
+	// visited templates/hosts/routing first.
+	s.ensureBuiltinDefaults(r.Context(), scope)
 	schedules, err := s.inspectCenter.ListSchedules(r.Context(), scope)
 	if err != nil {
 		s.writeInspectionCenterError(w, r, err)
@@ -308,6 +318,7 @@ func (s *Server) handleCreateInspectionSchedule(w http.ResponseWriter, r *http.R
 		Checks:          checks,
 		IntervalSec:     interval,
 		Concurrency:     concurrency,
+		WaveSize:        req.WaveSize,
 		Enabled:         enabled,
 	})
 	if err != nil {
@@ -334,6 +345,7 @@ func (s *Server) handleUpdateInspectionSchedule(w http.ResponseWriter, r *http.R
 		ScopeExpression: req.ScopeExpression,
 		IntervalSec:     req.IntervalSec,
 		Concurrency:     req.Concurrency,
+		WaveSize:        req.WaveSize,
 		Enabled:         req.Enabled,
 	}
 	if req.Checks != nil {
@@ -404,7 +416,7 @@ func (s *Server) writeInspectionCenterError(w http.ResponseWriter, r *http.Reque
 	case errors.Is(err, model.ErrJobLimit):
 		writeAPIError(w, r, http.StatusConflict, "job_limit", "too many queued or running inspection jobs in this tenant")
 	case errors.Is(err, model.ErrTooManyNodes):
-		writeAPIError(w, r, http.StatusBadRequest, "too_many_nodes", "an inspection job may target at most 5000 nodes")
+		writeAPIError(w, r, http.StatusBadRequest, "too_many_nodes", "an inspection job may target at most "+strconv.Itoa(model.MaxInspectionJobNodes)+" nodes")
 	case errors.Is(err, model.ErrInvalidNodes):
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_nodes", err.Error())
 	case errors.Is(err, model.ErrInvalidScope):
@@ -494,7 +506,10 @@ func toInspectionScheduleResponse(schedule model.InspectionSchedule) inspectionS
 		Checks:          schedule.Checks,
 		IntervalSec:     schedule.IntervalSec,
 		Concurrency:     schedule.Concurrency,
+		WaveSize:        schedule.WaveSize,
 		Enabled:         schedule.Enabled,
+		SweepDone:       schedule.SweepDone,
+		Sweeping:        schedule.CursorNodeID != "",
 		CreatedAt:       schedule.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:       schedule.UpdatedAt.UTC().Format(time.RFC3339),
 	}
@@ -506,6 +521,9 @@ func toInspectionScheduleResponse(schedule model.InspectionSchedule) inspectionS
 	}
 	if schedule.NextRunAt != nil {
 		out.NextRunAt = schedule.NextRunAt.UTC().Format(time.RFC3339)
+	}
+	if schedule.SweepStartedAt != nil {
+		out.SweepStartedAt = schedule.SweepStartedAt.UTC().Format(time.RFC3339)
 	}
 	return out
 }

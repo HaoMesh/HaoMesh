@@ -12,7 +12,6 @@ import {
 } from "lucide-react"
 
 import type {
-  NodeFacetValue,
   NodeGroupCount,
   NodeGroupDimension,
   ProxyNode,
@@ -27,7 +26,6 @@ import {
   NODE_TIERS as TIERS,
   NODE_TRUSTS as TRUSTS,
   NODE_UNLOCK_STATES as UNLOCK_STATES,
-  SERVER_SORT_KEYS,
   applyNodeColumnOrder,
   defaultColumnPreferences,
   groupNodeQuery,
@@ -43,17 +41,53 @@ import {
   type SortState,
 } from "@/lib/node-columns"
 
+export { facetCount, facetCountSuffix, sumFacetCounts } from "@/lib/node-facets"
+
+
+import {
+  mbpsToBps,
+  rangeIntegerParam,
+  rangeSpeedParam,
+} from "@/lib/node-range"
+import { composeNodeQuery } from "@/lib/node-query"
+import { clampWidth } from "@/lib/node-sort"
+
+export {
+  FREE_POOL_PERSPECTIVE_QUERY,
+  MAINSTREAM_PERSPECTIVE_QUERY,
+  TRANSPARENT_PERSPECTIVE_QUERY,
+  applyPerspectiveToQuery,
+  detectAssetPerspective,
+  stripOuterParens,
+  stripPerspectiveClause,
+  type AssetPerspective,
+} from "@/lib/asset-perspective"
+
+export {
+  RANGE_INTEGER_MAX,
+  RANGE_INTEGER_MESSAGE,
+  RANGE_ORDER_MESSAGE,
+  RANGE_SCORE_MESSAGE,
+  RANGE_SPEED_MESSAGE,
+  isRangeIntegerDraft,
+  normalizeRangeState,
+  rangeDraftErrors,
+  rangeStateApplicable,
+  sanitizeRangeInput,
+  type NodeRangeDraftError,
+  type NodeRangeField,
+} from "@/lib/node-range"
+
+export { sameServerSort, serverSortParams, sortStateValue } from "@/lib/node-sort"
+
+
 export const ALL_VALUE = "__all"
 export const GROUP_BY_NONE = "__none"
-
-export type AssetPerspective = "all" | "mainstream" | "free"
 
 export const PROMOTED_MAINSTREAM_TAG = "promoted:mainstream"
 export const ROLE_RELAY_TAG = "role:relay"
 export const ROLE_LANDING_TAG = "role:landing"
-export const MAINSTREAM_PERSPECTIVE_QUERY =
-  "srccat:paid_subscription OR srccat:unclassified OR promoted:mainstream"
-export const FREE_POOL_PERSPECTIVE_QUERY = "srccat:public_free OR srccat:wild"
+
 
 export function hasNodeTag(node: ProxyNode, tagKey: string): boolean {
   if ((node.tags ?? []).includes(tagKey)) return true
@@ -74,78 +108,6 @@ export function hasPromotedMainstreamTag(node: ProxyNode): boolean {
   return (node.tagDetails ?? []).some(
     (detail) => detail.key === PROMOTED_MAINSTREAM_TAG,
   )
-}
-
-export function stripOuterParens(expr: string): string {
-  const trimmed = expr.trim()
-  if (trimmed.startsWith("(") && trimmed.endsWith(")")) {
-    return trimmed.slice(1, -1).trim()
-  }
-  return trimmed
-}
-
-export function stripPerspectiveClause(rawQuery: string): string {
-  const trimmed = rawQuery.trim()
-  if (!trimmed) return ""
-  const clauses = [MAINSTREAM_PERSPECTIVE_QUERY, FREE_POOL_PERSPECTIVE_QUERY]
-  for (const clause of clauses) {
-    if (trimmed === clause || stripOuterParens(trimmed) === clause) {
-      return ""
-    }
-    const grouped = `(${clause})`
-    if (trimmed.startsWith(`${grouped} AND `)) {
-      return trimmed.slice(`${grouped} AND `.length).trim()
-    }
-    if (trimmed.endsWith(` AND ${grouped}`)) {
-      return trimmed.slice(0, -` AND ${grouped}`.length).trim()
-    }
-  }
-  return trimmed
-}
-
-export function applyPerspectiveToQuery(
-  rawQuery: string,
-  perspective: AssetPerspective,
-): string {
-  const base = stripPerspectiveClause(rawQuery)
-  if (perspective === "all") {
-    if (/^(?:srccat|sourcecategory):[^\s()]+$/i.test(base)) {
-      return ""
-    }
-    return base
-  }
-  const clause =
-    perspective === "mainstream"
-      ? MAINSTREAM_PERSPECTIVE_QUERY
-      : FREE_POOL_PERSPECTIVE_QUERY
-  if (!base) return clause
-  return `(${clause}) AND ${groupNodeQuery(base)}`
-}
-
-export function detectAssetPerspective(
-  rawQuery: string,
-  sourceCategory: string,
-): AssetPerspective {
-  const trimmed = rawQuery.trim()
-  if (
-    trimmed === FREE_POOL_PERSPECTIVE_QUERY ||
-    trimmed.includes(FREE_POOL_PERSPECTIVE_QUERY)
-  ) {
-    return "free"
-  }
-  if (
-    trimmed === MAINSTREAM_PERSPECTIVE_QUERY ||
-    trimmed.includes(MAINSTREAM_PERSPECTIVE_QUERY)
-  ) {
-    return "mainstream"
-  }
-  if (sourceCategory === "public_free" || sourceCategory === "wild") {
-    return "free"
-  }
-  if (sourceCategory === "paid_subscription" || sourceCategory === "unclassified") {
-    return "mainstream"
-  }
-  return "all"
 }
 
 // Reachability facet values returned by /nodes/facets.
@@ -198,10 +160,6 @@ export const NODE_RANGE_KEYS: readonly NodeRangeKey[] = [
 
 export const LAST_SEEN_WITHIN = ["24h", "7d", "30d", "90d"] as const
 export const LAST_CHECKED_WITHIN = ["24h", "7d", "30d"] as const
-
-// Bound enough for the backend int32 range columns; the UI only needs
-// practical latencies and counts.
-export const RANGE_INTEGER_MAX = 2_147_483_647
 
 export const EMPTY_FILTERS: NodeFilterState = {
   protocol: "",
@@ -331,162 +289,6 @@ export function rangeStateFromFilters(filters: NodeFilterState): NodeRangeState 
   }
 }
 
-/** Mbps text to integer bps, or null when the value is unusable. */
-export function mbpsToBps(value: string): number | null {
-  if (!value.trim()) return null
-  const mbps = Number(value)
-  if (!Number.isFinite(mbps) || mbps < 0) return null
-  const bps = Math.round(mbps * 1_000_000)
-  return Number.isSafeInteger(bps) ? bps : null
-}
-
-/** Strips a Mbps draft to digits, one dot and at most six decimals. */
-export function sanitizeSpeedText(raw: string): string {
-  const negative = raw.trimStart().startsWith("-")
-  let cleaned = raw.replace(/[^\d.]/g, "")
-  const dot = cleaned.indexOf(".")
-  if (dot >= 0) {
-    const whole = cleaned.slice(0, dot) || "0"
-    const fraction = cleaned
-      .slice(dot + 1)
-      .replace(/\./g, "")
-      .slice(0, 6)
-    cleaned = `${whole}.${fraction}`
-  }
-  if (!/\d/.test(cleaned)) return negative ? "-" : ""
-  return (negative ? "-" : "") + cleaned.slice(0, 12)
-}
-
-/** Canonical Mbps text: no leading/trailing zeros and at most six decimals. */
-export function normalizeSpeedText(value: string): string {
-  return String(Number(value))
-}
-
-export const RANGE_INTEGER_DRAFT = /^\d{1,9}$/
-// A trailing decimal point is a typeable intermediate state, not an error.
-export const RANGE_SPEED_DRAFT = /^\d{1,12}(\.\d{0,6})?$/
-export const RANGE_SPEED_COMPLETE = /^\d{1,12}(\.\d{1,6})?$/
-
-export function isRangeIntegerDraft(value: string): boolean {
-  return value === "" || RANGE_INTEGER_DRAFT.test(value)
-}
-
-export type NodeRangeField =
-  | "latencyMin"
-  | "latencyMax"
-  | "minSpeedMbps"
-  | "minScore"
-  | "minUnlockCount"
-
-export interface NodeRangeDraftError {
-  field: NodeRangeField
-  message: string
-}
-
-export const RANGE_ORDER_MESSAGE =
-  "Minimum latency must be less than or equal to maximum latency."
-export const RANGE_SCORE_MESSAGE = "Score must be between 0 and 100."
-export const RANGE_INTEGER_MESSAGE = "Enter a whole number."
-export const RANGE_SPEED_MESSAGE = "Enter a non-negative speed in Mbps."
-
-/** Field-level draft errors; each input marks itself invalid from this list. */
-export function rangeDraftErrors(state: NodeRangeState): NodeRangeDraftError[] {
-  const errors: NodeRangeDraftError[] = []
-  for (const field of [
-    "latencyMin",
-    "latencyMax",
-    "minScore",
-    "minUnlockCount",
-  ] as const) {
-    if (!isRangeIntegerDraft(state[field])) {
-      errors.push({ field, message: RANGE_INTEGER_MESSAGE })
-    }
-  }
-  if (state.minSpeedMbps && !RANGE_SPEED_DRAFT.test(state.minSpeedMbps)) {
-    errors.push({ field: "minSpeedMbps", message: RANGE_SPEED_MESSAGE })
-  } else if (
-    state.minSpeedMbps &&
-    RANGE_SPEED_COMPLETE.test(state.minSpeedMbps) &&
-    mbpsToBps(state.minSpeedMbps) === null
-  ) {
-    // Values whose bps form exceeds a safe integer would silently drop the
-    // throughput token on apply; reject them while the user can still fix it.
-    errors.push({ field: "minSpeedMbps", message: RANGE_SPEED_MESSAGE })
-  }
-  if (
-    isRangeIntegerDraft(state.latencyMin) &&
-    isRangeIntegerDraft(state.latencyMax) &&
-    state.latencyMin &&
-    state.latencyMax &&
-    Number(state.latencyMin) > Number(state.latencyMax)
-  ) {
-    errors.push(
-      { field: "latencyMin", message: RANGE_ORDER_MESSAGE },
-      { field: "latencyMax", message: RANGE_ORDER_MESSAGE },
-    )
-  }
-  if (
-    isRangeIntegerDraft(state.minScore) &&
-    state.minScore &&
-    Number(state.minScore) > 100
-  ) {
-    errors.push({ field: "minScore", message: RANGE_SCORE_MESSAGE })
-  }
-  return errors
-}
-
-/** A draft applies only when every field is complete and no error is showing. */
-export function rangeStateApplicable(state: NodeRangeState): boolean {
-  if (rangeDraftErrors(state).length > 0) return false
-  // "1." is a typeable intermediate state; defer until a decimal digit lands.
-  if (state.minSpeedMbps.endsWith(".")) return false
-  return true
-}
-
-/** Collapses leading zeros and trailing decimals before applying. */
-export function normalizeRangeState(state: NodeRangeState): NodeRangeState {
-  const integer = (value: string) =>
-    value && Number.isSafeInteger(Number(value)) ? String(Number(value)) : ""
-  const speed =
-    state.minSpeedMbps && RANGE_SPEED_COMPLETE.test(state.minSpeedMbps)
-      ? normalizeSpeedText(state.minSpeedMbps)
-      : ""
-  return {
-    latencyMin: integer(state.latencyMin),
-    latencyMax: integer(state.latencyMax),
-    minSpeedMbps: speed,
-    minScore: integer(state.minScore),
-    minUnlockCount: integer(state.minUnlockCount),
-    lastSeenWithin: state.lastSeenWithin,
-    lastCheckedWithin: state.lastCheckedWithin,
-  }
-}
-
-/** Keeps numeric drafts typeable. Whole-number fields keep the raw text so a
- * pasted "1.5" stays visible and invalid instead of silently becoming 15. */
-export function sanitizeRangeInput(key: NodeRangeKey, raw: string): string {
-  if (key === "lastSeenWithin" || key === "lastCheckedWithin") return raw
-  if (key === "minSpeedMbps") return sanitizeSpeedText(raw)
-  return raw.slice(0, 12)
-}
-
-export function rangeIntegerParam(raw: string | null): string {
-  const value = (raw ?? "").trim()
-  if (!/^\d{1,9}$/.test(value)) return ""
-  const parsed = Number(value)
-  if (!Number.isSafeInteger(parsed) || parsed > RANGE_INTEGER_MAX) return ""
-  return String(parsed)
-}
-
-export function rangeSpeedParam(raw: string | null): string {
-  // Same cleaning as the input: over-precise URLs are normalized to six
-  // decimals instead of dropping the filter entirely.
-  const value = sanitizeSpeedText(raw ?? "")
-  if (!value || !RANGE_SPEED_COMPLETE.test(value)) return ""
-  const normalized = normalizeSpeedText(value)
-  return mbpsToBps(normalized) == null ? "" : normalized
-}
-
 export function rangeChoiceParam<T extends string>(
   raw: string | null,
   allowed: readonly T[],
@@ -542,10 +344,7 @@ export function composeQuery(
   terms.push(...quickFilterTokens(quick), ...rangeFilterTokens(filters))
   // AND binds tighter than OR, so a raw expression with a top-level OR must
   // be grouped before the filter terms can constrain the whole expression.
-  const rawQuery = groupNodeQuery(raw)
-  if (!rawQuery) return terms.join(" AND ")
-  if (terms.length === 0) return rawQuery
-  return [rawQuery, ...terms].join(" AND ")
+  return composeNodeQuery(raw, terms)
 }
 
 export function nodeSourceLabel(node: ProxyNode) {
@@ -568,86 +367,7 @@ export function useMediaQuery(query: string) {
   return matches
 }
 
-/** Maps the UI sort state to list query parameters; empty means server default. */
-export function serverSortParams(sort: SortState): {
-  sort?: string
-  dir?: "asc" | "desc"
-  sort2?: string
-  dir2?: "asc" | "desc"
-} {
-  const out: {
-    sort?: string
-    dir?: "asc" | "desc"
-    sort2?: string
-    dir2?: "asc" | "desc"
-  } = {}
-  const serverKey = sort.key ? SERVER_SORT_KEYS[sort.key] : undefined
-  if (serverKey) {
-    out.sort = serverKey
-    out.dir = sort.dir
-  }
-  const effectivePrimary = serverKey ?? "last_seen"
-  const secondaryKey = sort.key2 ? SERVER_SORT_KEYS[sort.key2] : undefined
-  if (secondaryKey && secondaryKey !== effectivePrimary) {
-    out.sort2 = secondaryKey
-    out.dir2 = sort.dir2 ?? "desc"
-  }
-  return out
-}
-
-/** True when two sort states request the same server ordering. */
-export function sameServerSort(a: SortState, b: SortState): boolean {
-  const left = serverSortParams(a)
-  const right = serverSortParams(b)
-  return (
-    left.sort === right.sort &&
-    left.dir === right.dir &&
-    left.sort2 === right.sort2 &&
-    left.dir2 === right.dir2
-  )
-}
-
 /** Count for one facet value. Absent and zero values are not rendered. */
-export function facetCount(
-  buckets: NodeFacetValue[] | undefined,
-  value: string,
-): number | undefined {
-  if (!buckets) return undefined
-  // Country facets are normalized to uppercase by the API while the URL keeps
-  // its existing lowercase-friendly semantics; compare without case so a
-  // selected region chip and its dropdown row always find their bucket.
-  const needle = value.toLowerCase()
-  const bucket = buckets.find((item) => item.value.toLowerCase() === needle)
-  return bucket ? bucket.count : undefined
-}
-
-export function sumFacetCounts(
-  buckets: NodeFacetValue[] | undefined,
-  values: string[],
-): number | undefined {
-  if (!buckets) return undefined
-  let found = false
-  let total = 0
-  for (const value of values) {
-    const count = facetCount(buckets, value)
-    if (count == null) continue
-    found = true
-    total += count
-  }
-  return found ? total : undefined
-}
-
-/** Appends " · N" only when the facet actually has rows, never " · 0". */
-export function facetCountSuffix(count: number | undefined): string {
-  return count != null && count > 0 ? ` · ${count}` : ""
-}
-
-/**
- * Unlock sorts are ordered by the server over the maintained metric columns.
- * The API projects those same values onto inspectionUnlockStatus/Granted/Total,
- * so the table order, the Unlock cell and the export stay consistent, including
- * NULLS LAST for nodes without an ai_unlock report.
- */
 export const SORT_OPTIONS: ReadonlyArray<{
   value: string
   key: NodeSortKey | null
@@ -692,10 +412,6 @@ export const SORT_KEY_LABELS: Record<NodeSortKey, string> = {
   reachability: "Reachable",
 }
 
-export function sortStateValue(sort: SortState) {
-  return sort.key ? `${sort.key}:${sort.dir}` : "default"
-}
-
 export type NodeView = "table" | "cards"
 
 export interface CellMenuState {
@@ -719,8 +435,7 @@ export interface ColumnResizeState {
 }
 
 export function clampNodeColumnWidth(width: number, column: NodeColumnKey) {
-  const minWidth = NODE_COLUMN_BY_KEY[column].minWidth
-  return Math.min(NODE_COLUMN_MAX_WIDTH, Math.max(minWidth, Math.round(width)))
+  return clampWidth(width, NODE_COLUMN_BY_KEY[column].minWidth, NODE_COLUMN_MAX_WIDTH)
 }
 
 /** "1 node" / "N nodes" in English; "N 个节点" in Chinese. */

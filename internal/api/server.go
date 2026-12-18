@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"haomesh/internal/app"
 	"haomesh/internal/auth"
 	"haomesh/internal/catalog"
 	catalogstore "haomesh/internal/catalog/storeadapter"
@@ -30,6 +31,7 @@ import (
 	ingeststore "haomesh/internal/ingest/storeadapter"
 	"haomesh/internal/inspectioncenter"
 	"haomesh/internal/metrics"
+	"haomesh/internal/notify"
 	"haomesh/internal/pool"
 	"haomesh/internal/poolusage"
 	poolusagestore "haomesh/internal/poolusage/storeadapter"
@@ -57,6 +59,7 @@ type Server struct {
 	store          *store.Store
 	credentials    credential.Resolver
 	catalog        *catalog.Service
+	appSvc         *app.Service
 	detectionplans *detectionplans.Service
 	inspectCenter  *inspectioncenter.Service
 	gatewayAdmin   *gatewayadmin.Service
@@ -83,6 +86,7 @@ type Server struct {
 	loginLimiter   *auth.Limiter
 	captchaLimiter *auth.Limiter
 	captcha        *auth.CaptchaService
+	notifier       *notify.Notifier
 }
 
 func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server {
@@ -152,6 +156,7 @@ func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server 
 			Logger:      logger,
 		}),
 		catalog:        catalogService,
+		appSvc:         app.New(st),
 		detectionplans: detectionplansService,
 		inspectCenter:  inspectioncenterService,
 		gatewayAdmin:   gatewayAdminService,
@@ -171,6 +176,10 @@ func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server 
 		sessions:       store.NewSessionRepository(st),
 		apiTokens:      store.NewAPITokenRepository(st),
 		systemSettings: store.NewSystemSettingsRepository(st),
+		notifier: notify.New(notify.Config{
+			URLs: cfg.WebhookURLs, Secret: cfg.WebhookSecret, Timeout: cfg.WebhookTimeout, Events: cfg.WebhookEvents,
+			TelegramBotToken: cfg.TelegramBotToken, TelegramChatID: cfg.TelegramChatID, TelegramAPIBase: cfg.TelegramAPIBase,
+		}, logger),
 		loginLimiter:   auth.NewLimiter(),
 		captchaLimiter: auth.NewLimiterWith(20, auth.LimiterWindow),
 		captcha:        auth.NewCaptchaService(),
@@ -267,12 +276,19 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/sources/{id}/refresh", s.handleRefreshSource)
 	mux.HandleFunc("POST /api/v1/sources/{id}/backfill-country", s.handleBackfillSourceCountry)
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
+	mux.HandleFunc("GET /api/v1/node-groups", s.handleListNodeGroups)
+	mux.HandleFunc("POST /api/v1/node-groups", s.handleCreateNodeGroup)
+	mux.HandleFunc("PATCH /api/v1/node-groups/{id}", s.handleUpdateNodeGroup)
+	mux.HandleFunc("DELETE /api/v1/node-groups/{id}", s.handleDeleteNodeGroup)
+	mux.HandleFunc("GET /api/v1/node-groups/{id}/members", s.handleListNodeGroupMembers)
+	mux.HandleFunc("POST /api/v1/node-groups/{id}/members", s.handleNodeGroupMembers)
 	mux.HandleFunc("GET /api/v1/nodes/stats", s.handleNodeStats)
 	mux.HandleFunc("GET /api/v1/nodes/facets", s.handleNodeFacets)
 	mux.HandleFunc("GET /api/v1/nodes/groups", s.handleNodeGroups)
 	mux.HandleFunc("GET /api/v1/nodes/{id}", s.handleGetNode)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}", s.handleUpdateNode)
 	mux.HandleFunc("POST /api/v1/nodes/enabled", s.handleBulkUpdateNodes)
+	mux.HandleFunc("POST /api/v1/nodes/bulk", s.handleBulkMutateNodes)
 	mux.HandleFunc("POST /api/v1/nodes/{id}/tags", s.handleTagNode)
 	mux.HandleFunc("GET /api/v1/nodes/{id}/inspections", s.handleListInspections)
 	mux.HandleFunc("POST /api/v1/nodes/{id}/unlock-check", s.handleRunNodeUnlockCheck)
@@ -303,6 +319,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/shares/{id}/rotate-token", s.handleRotateShareToken)
 	mux.HandleFunc("GET /api/v1/shares/{id}/preview", s.handlePreviewShare)
 	mux.HandleFunc("GET /api/v1/shares/{id}/access-logs", s.handleListShareAccesses)
+	mux.HandleFunc("GET /api/v1/shares/{id}/devices", s.handleListShareDevices)
+	mux.HandleFunc("POST /api/v1/shares/{id}/devices", s.handleAddShareDevice)
+	mux.HandleFunc("DELETE /api/v1/shares/{id}/devices/{hash}", s.handleDeleteShareDevice)
 	mux.HandleFunc("GET /api/v1/shares/{id}/diff", s.handleShareDiff)
 	mux.HandleFunc("GET /api/v1/share/{token}", s.handlePublicShare)
 	mux.HandleFunc("GET /api/v1/pools", s.handleListPools)

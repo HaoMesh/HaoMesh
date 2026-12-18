@@ -124,7 +124,7 @@ func TestLoadProbeDefaults(t *testing.T) {
 	if cfg.ProbeTimeout != 8*time.Second || cfg.ProbeLease != 120*time.Second || cfg.ProbeRefill != 30*time.Second {
 		t.Fatalf("probe durations = timeout:%s lease:%s refill:%s", cfg.ProbeTimeout, cfg.ProbeLease, cfg.ProbeRefill)
 	}
-	if cfg.ProbeL1Enabled || cfg.ProbeMihomoBin != "mihomo" || cfg.ProbeTestURL == "" {
+	if cfg.ProbeL1Enabled || cfg.ProbeMihomoBin != "embedded" || cfg.ProbeTestURL == "" {
 		t.Fatalf("probe L1 defaults = enabled:%t bin:%q url:%q", cfg.ProbeL1Enabled, cfg.ProbeMihomoBin, cfg.ProbeTestURL)
 	}
 	if cfg.ProbeAllowPrivate {

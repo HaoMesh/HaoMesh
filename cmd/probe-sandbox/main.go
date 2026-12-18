@@ -31,10 +31,14 @@ import (
 	"time"
 
 	"haomesh/internal/engine/mihomo"
+	"haomesh/internal/kernel"
 	"haomesh/internal/sandbox"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "kernel" {
+		os.Exit(kernel.Main(os.Args[2:]))
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "probe-sandbox:", err)
 		os.Exit(1)
@@ -50,7 +54,7 @@ func run() error {
 	logger := newLogger(os.Getenv("SANDBOX_LOG_LEVEL"))
 	socketPath := strings.TrimSpace(os.Getenv("SANDBOX_SOCKET"))
 	addr := getenv("SANDBOX_ADDR", ":8081")
-	mihomoBin := getenv("MIHOMO_BIN", "mihomo")
+	mihomoBin := getenv("MIHOMO_BIN", "embedded")
 	testURL := getenv("PROBE_TEST_URL", mihomo.DefaultTestURL)
 	requestTimeout := getenvDuration("SANDBOX_REQUEST_TIMEOUT_SEC", sandbox.DefaultTimeout)
 	probeTimeout := getenvDuration("PROBE_TIMEOUT_SEC", mihomo.DefaultRequestTimeout)
@@ -122,9 +126,11 @@ func run() error {
 		attrs = append(attrs, "addr", addr)
 	}
 	logger.Info("starting probe sandbox", attrs...)
-	if _, err := exec.LookPath(mihomoBin); err != nil {
-		logger.Warn("mihomo binary not found at startup; probes will fail until it is available",
-			"mihomo_bin", mihomoBin)
+	if bin := strings.ToLower(strings.TrimSpace(mihomoBin)); bin != "" && bin != "embedded" {
+		if _, err := exec.LookPath(mihomoBin); err != nil {
+			logger.Warn("mihomo binary not found at startup; probes will fail until it is available",
+				"mihomo_bin", mihomoBin)
+		}
 	}
 
 	httpServer := &http.Server{

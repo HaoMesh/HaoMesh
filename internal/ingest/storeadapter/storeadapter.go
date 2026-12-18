@@ -69,6 +69,7 @@ func (l *SourceLister) ListEnabledSources(ctx context.Context) ([]ingest.DueSour
 				Enabled:             source.Enabled,
 				ScheduleDisabled:    !source.ScheduleEnabled,
 				RefreshIntervalSec:  source.RefreshIntervalSec,
+				RefreshCron:         source.RefreshCron,
 				LastFetchAt:         source.LastFetchAt,
 				LastSuccessAt:       source.LastSuccessAt,
 				ConsecutiveFailures: source.ConsecutiveFailures,

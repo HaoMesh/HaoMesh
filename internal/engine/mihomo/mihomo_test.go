@@ -299,7 +299,7 @@ func TestBuildConfigRejectsBadTargets(t *testing.T) {
 		},
 		{
 			name:    "unsupported protocol",
-			targets: []Target{{Name: "a", Node: &domain.Node{Protocol: "wireguard", Server: "x", Port: 1}}},
+			targets: []Target{{Name: "a", Node: &domain.Node{Protocol: "mieru", Server: "x", Port: 1}}},
 			want:    "unsupported protocol",
 		},
 	}

@@ -1,46 +1,27 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
-  type Ref,
 } from "react"
 import {
-  AlertTriangle,
   CalendarClock,
-  Clock3,
   Loader2,
-  Pencil,
-  Play,
   Plus,
   RefreshCw,
-  Search,
   RotateCcw,
   SlidersHorizontal,
   Trash2,
   XCircle,
 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   ConfirmDialog,
   type ConfirmRequest,
 } from "@/components/ui/confirm-dialog"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { IconTooltip } from "@/components/ui/icon-tooltip"
-import { Input } from "@/components/ui/input"
 
-import { InspectionStatusBadge } from "@/components/ui/inspection-status-badge"
 import {
   cancelInspectionJob,
   cleanupInspectionJobs,
@@ -51,16 +32,11 @@ import {
 
   listInspectionJobs,
   listInspectionSchedules,
-  listNodeInspectionRuns,
-  listNodeInspections,
   runInspectionSchedule,
   updateInspectionSchedule,
-  type Inspection,
-  type InspectionItemStatus,
   type InspectionJob,
   type InspectionJobDetail,
   type InspectionJobItem,
-  type InspectionJobStatus,
   type InspectionSchedule,
 } from "@/lib/api"
 import {
@@ -75,735 +51,30 @@ import { buildHash } from "@/lib/use-url-state"
 import { cn } from "@/lib/utils"
 import { JobCreateDialog } from "./inspection-dialogs"
 import { ScheduleEditor } from "./schedule-editor"
-import { inspectionErrorMessage } from "./inspection-helpers"
+import {
+  inspectionErrorMessage,
+} from "./inspection-helpers"
 
-const AUTO_REFRESH_MS = 3000
-const ITEM_PAGE_SIZE = 100
-// Backend cap per request; item offsets are supported up to 1e6.
-const MAX_ITEM_REQUEST = 500
-const JOBS_PAGE_SIZE = 50
-const MAX_JOBS_REQUEST = 200
-// The running strip asks for queued and running batches directly instead of
-// deriving them from the status-filtered Batches list.
-const ACTIVE_JOBS_LIMIT = 50
-const MAX_NAME_LENGTH = 128
+import {
+  collectFailedNodeIds,
+  AUTO_REFRESH_MS,
+  ITEM_PAGE_SIZE,
+  MAX_ITEM_REQUEST,
+  JOBS_PAGE_SIZE,
+  MAX_JOBS_REQUEST,
+  ACTIVE_JOBS_LIMIT,
+  isActiveJob,
+  mergeActiveJobs,
+  retryJobName,
+  type JobStatusFilter,
+} from "@/pages/detection/inspection-format"
+import { StatusBadge } from "@/pages/detection/inspection-status-badge"
+import { ItemInspectionDialog } from "@/pages/detection/item-inspection-dialog"
+import { JobProgress, RunningBatchStrip } from "@/pages/detection/inspection-job-widgets"
+import { ScheduleRow } from "@/pages/detection/schedule-row"
+import { BatchFilterBar } from "@/pages/detection/batch-filter-bar"
+import { InspectionJobRow } from "@/pages/detection/inspection-job-row"
 
-const JOB_STATUS_FILTERS = [
-  "all",
-  "queued",
-  "running",
-  "completed",
-  "partial",
-  "failed",
-  "cancelled",
-] as const
-type JobStatusFilter = (typeof JOB_STATUS_FILTERS)[number]
-
-type InspectionStatusValue = InspectionJobStatus | InspectionItemStatus
-
-const STATUS_META: Record<
-  InspectionStatusValue,
-  { label: string; className: string }
-> = {
-  queued: { label: "Queued", className: "badge-warning" },
-  running: { label: "Running", className: "badge-info" },
-  completed: { label: "Completed", className: "badge-success" },
-  partial: { label: "Partially completed", className: "badge-warning" },
-  failed: { label: "Failed", className: "badge-danger" },
-  skipped: { label: "Skipped", className: "badge-warning" },
-  cancelled: { label: "Cancelled", className: "border-border text-ink-2" },
-}
-
-function isActiveStatus(status: InspectionStatusValue) {
-  return status === "queued" || status === "running"
-}
-
-function isActiveJob(job: InspectionJob) {
-  return isActiveStatus(job.status)
-}
-
-/** Merge the queued and running lists into one newest-first active snapshot. */
-function mergeActiveJobs(
-  queued: InspectionJob[] = [],
-  running: InspectionJob[] = [],
-): InspectionJob[] {
-  const byId = new Map<string, InspectionJob>()
-  for (const job of [...running, ...queued]) {
-    if (isActiveJob(job)) byId.set(job.id, job)
-  }
-  return [...byId.values()].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-  )
-}
-
-function progressDone(job: InspectionJob) {
-  return job.completed + job.failed + job.skipped + job.cancelled
-}
-
-function progressPercent(job: InspectionJob): number | null {
-  if (job.total <= 0) return null
-  return Math.min(100, Math.round((progressDone(job) / job.total) * 100))
-}
-
-function formatDuration(start?: string, end?: string) {
-  if (!start) return "—"
-  const startMs = new Date(start).getTime()
-  if (Number.isNaN(startMs)) return "—"
-  const endMs = end ? new Date(end).getTime() : Date.now()
-  const seconds = Math.max(0, Math.floor((endMs - startMs) / 1000))
-  if (seconds < 60) return t("{seconds}s", { seconds })
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) {
-    return t("{minutes}m {seconds}s", { minutes, seconds: seconds % 60 })
-  }
-  const hours = Math.floor(minutes / 60)
-  return t("{hours}h {minutes}m", { hours, minutes: minutes % 60 })
-}
-
-function retryJobName(name: string) {
-  const suffix = t(" (retry)")
-  const limit = MAX_NAME_LENGTH - suffix.length
-  return `${name.slice(0, Math.max(1, limit))}${suffix}`
-}
-
-async function collectFailedNodeIds(job: InspectionJob) {
-  const nodeIds: string[] = []
-  for (
-    let offset = 0;
-    offset < job.total && nodeIds.length < job.failed;
-    offset += MAX_ITEM_REQUEST
-  ) {
-    const page = await getInspectionJob(job.id, {
-      itemLimit: MAX_ITEM_REQUEST,
-      itemOffset: offset,
-    })
-    for (const item of page.items) {
-      if (item.status === "failed") nodeIds.push(item.nodeId)
-    }
-    if (page.items.length === 0) break
-  }
-  return nodeIds
-}
-
-function StatusBadge({ status }: { status: InspectionStatusValue }) {
-  const meta = STATUS_META[status] ?? {
-    label: status,
-    className: "border-border text-ink-2",
-  }
-  return (
-    <Badge variant="outline" className={meta.className}>
-      {t(meta.label)}
-    </Badge>
-  )
-}
-
-function inspectionDataText(data: unknown): string {
-  if (typeof data === "string") return data
-  try {
-    return JSON.stringify(data, null, 2) ?? String(data)
-  } catch {
-    return String(data)
-  }
-}
-
-/**
- * Read-only inspection result for one batch item. Results are fetched on demand
- * from the node inspection history (latest 5) instead of loading every result
- * of the whole batch. A node has one inspection row whose id is stable across
- * runs (each run only replaces run_id), so the item's run_id is the only
- * reliable identity when deciding whether the row belongs to this item.
- */
-function ItemInspectionDialog({
-  request,
-  onClose,
-}: {
-  request: { item: InspectionJobItem; trigger: HTMLElement } | null
-  onClose: () => void
-}) {
-  // DialogContent's modal close handler prevents the default restore and only
-  // focuses a DialogTrigger, which this table button is not. Remember the
-  // trigger explicitly so Esc/close returns focus to the row it came from.
-  const returnFocusRef = useRef<HTMLElement | null>(null)
-  useEffect(() => {
-    if (request) returnFocusRef.current = request.trigger
-  }, [request])
-
-  return (
-    <Dialog
-      open={request !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      <DialogContent
-        onCloseAutoFocus={(event) => {
-          const target = returnFocusRef.current
-          if (!target?.isConnected) return
-          event.preventDefault()
-          target.focus()
-        }}
-      >
-        {request ? (
-          <ItemInspectionDialogBody
-            key={request.item.id}
-            item={request.item}
-            onClose={onClose}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function ItemInspectionDialogBody({
-  item,
-  onClose,
-}: {
-  item: InspectionJobItem
-  onClose: () => void
-}) {
-  const [inspections, setInspections] = useState<Inspection[] | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
-  const resultsHeadingId = useId()
-
-  useEffect(() => {
-    let cancelled = false
-    queueMicrotask(() => {
-      if (cancelled) return
-      setLoading(true)
-      setError(null)
-      setInspections(null)
-    })
-    Promise.all([
-      listNodeInspectionRuns(item.nodeId, 50),
-      listNodeInspections(item.nodeId, 1),
-    ])
-      .then(([runsData, latestData]) => {
-        if (cancelled) return
-        const merged: Inspection[] = []
-        const seenRuns = new Set<string>()
-        for (const run of runsData.runs ?? []) {
-          merged.push(run)
-          if (run.runId) seenRuns.add(run.runId)
-        }
-        for (const row of latestData.inspections ?? []) {
-          if (!row.runId || !seenRuns.has(row.runId)) {
-            merged.push(row)
-          }
-        }
-        setInspections(merged)
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(
-            inspectionErrorMessage(
-              err,
-              t("Failed to load inspection results"),
-            ),
-          )
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [item.nodeId, reloadKey])
-
-  // A node inspection row id is stable across runs; the backend only replaces
-  // run_id when a later run overwrites it. Match the item's recorded run first
-  // so a later run's report can never pass as this item's result. The id match
-  // only chooses which row to show when there is no usable run id; it never
-  // suppresses the overwrite warning.
-  const runMatched =
-    item.runId && inspections
-      ? inspections.find((candidate) => candidate.runId === item.runId)
-      : undefined
-  const idMatched =
-    item.inspectionId && inspections
-      ? inspections.find(
-          (candidate) =>
-            candidate.id === item.inspectionId ||
-            candidate.inspectionId === item.inspectionId,
-        )
-      : undefined
-  const inspection = !inspections || inspections.length === 0
-    ? null
-    : runMatched ?? idMatched ?? inspections[0]
-  const isFallback =
-    inspection !== null &&
-    (!item.runId || inspection.runId !== item.runId)
-  // D-047: a failed run only updates status, so results/completed_at still
-  // belong to the last successful run. Never present them as this run's result.
-  const hasResults =
-    inspection !== null &&
-    inspection.results !== undefined &&
-    Object.keys(inspection.results).length > 0
-  const retainedResults =
-    inspection !== null && inspection.status === "failed" && hasResults
-  const failedWithoutResults =
-    inspection !== null && inspection.status === "failed" && !hasResults
-  // A failed run keeps the previous successful run's results while replacing
-  // checks with the failed run's list. Render retained results by their own
-  // keys so a check missing from the failed run is not hidden.
-  const resultCheckIds: string[] = retainedResults
-    ? Object.keys(inspection.results ?? {})
-    : (inspection?.checks ?? [])
-  const retainedAt = retainedResults
-    ? formatDateTime(inspection.completedAt)
-    : ""
-
-  return (
-    <>
-      <DialogHeader>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 pr-8">
-          <DialogTitle className="min-w-0 break-words">
-            {item.nodeName || item.nodeId}
-          </DialogTitle>
-          <StatusBadge status={item.status} />
-        </div>
-        <DialogDescription className="break-all font-mono text-xs">
-          {item.nodeServer || item.nodeId}
-        </DialogDescription>
-      </DialogHeader>
-
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
-        <div className="min-w-0">
-          <dt className="text-ink-2">{t("Error")}</dt>
-          <dd className="mt-0.5 break-words">
-            {item.errorCode || item.errorMessage ? (
-              <>
-                {item.errorCode ? (
-                  <span className="font-mono">{item.errorCode}</span>
-                ) : null}
-                {item.errorCode && item.errorMessage ? (
-                  <span className="text-ink-2"> · </span>
-                ) : null}
-                {item.errorMessage}
-              </>
-            ) : (
-              "—"
-            )}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-ink-2">{t("Run ID")}</dt>
-          <dd className="mt-0.5 break-all font-mono">{item.runId || "—"}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-ink-2">{t("Started")}</dt>
-          <dd className="mt-0.5 break-words">{formatDateTime(item.startedAt)}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-ink-2">{t("Finished")}</dt>
-          <dd className="mt-0.5 break-words">{formatDateTime(item.finishedAt)}</dd>
-        </div>
-      </dl>
-
-      {loading ? (
-        <p role="status" className="text-sm text-ink-2">
-          {t("Loading inspection results…")}
-        </p>
-      ) : error ? (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setReloadKey((current) => current + 1)}
-          >
-            {t("Retry")}
-          </Button>
-        </div>
-      ) : !inspection ? (
-        <p className="rounded-lg border border-hairline px-3 py-4 text-sm text-ink-2">
-          {t(
-            "This item has no available inspection result. It may have been skipped, failed, or overwritten by a later run.",
-          )}
-        </p>
-      ) : (
-        <>
-          {isFallback ? (
-            <p className="badge-warning flex items-start gap-2 rounded-md px-3 py-2 text-xs">
-              <AlertTriangle
-                className="mt-0.5 size-3.5 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
-                {t(
-                  "The result for this batch item was overwritten by a later run. Showing the node's latest result.",
-                )}
-              </span>
-            </p>
-          ) : null}
-
-          {retainedResults ? (
-            <p className="badge-warning flex items-start gap-2 rounded-md px-3 py-2 text-xs">
-              <AlertTriangle
-                className="mt-0.5 size-3.5 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
-                {t(
-                  "This run failed. Showing the last successful result, completed at {time}.",
-                  { time: formatDateTime(inspection.completedAt) },
-                )}
-              </span>
-            </p>
-          ) : null}
-
-          <section aria-labelledby={resultsHeadingId} className="space-y-2">
-            <h3 id={resultsHeadingId} className="text-sm font-semibold">
-              {t("Inspection results")}
-            </h3>
-            <p className="text-xs text-ink-2">
-              {retainedResults
-                ? t("Retained results · completed {time}", {
-                    time: retainedAt,
-                  })
-                : t("Inspection run {runId} · started {time}", {
-                    runId: inspection.runId,
-                    time: formatDateTime(inspection.createdAt),
-                  })}
-            </p>
-            {failedWithoutResults ? (
-              <p className="rounded-lg border border-hairline px-3 py-4 text-sm text-ink-2">
-                {t("This run failed and there are no results to show.")}
-              </p>
-            ) : resultCheckIds.length === 0 ? (
-              <p className="text-sm text-ink-2">
-                {t("No inspection checks recorded for this run.")}
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {resultCheckIds.map((checkId) => {
-                  const result = inspection.results?.[checkId]
-                  const data = result?.data
-                  return (
-                    <li
-                      key={checkId}
-                      className="rounded-lg border border-border/60 p-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-medium">
-                          {t(inspectionCheckLabel(checkId))}
-                        </span>
-                        {result ? (
-                          <InspectionStatusBadge status={result.status} />
-                        ) : (
-                          <span className="text-xs text-ink-2">
-                            {t("Not checked in this run")}
-                          </span>
-                        )}
-                      </div>
-                      {result?.evidence?.trim() ? (
-                        <p className="mt-2 whitespace-pre-wrap break-words text-xs text-ink-2">
-                          {result.evidence}
-                        </p>
-                      ) : null}
-                      {data !== undefined && data !== null ? (
-                        <details className="group mt-2">
-                          <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
-                            <span className="group-open:hidden">
-                              {t("Show data")}
-                            </span>
-                            <span className="hidden group-open:inline">
-                              {t("Hide data")}
-                            </span>
-                          </summary>
-                          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/60 p-2 font-mono text-[11px] leading-relaxed">
-                            {inspectionDataText(data)}
-                          </pre>
-                        </details>
-                      ) : null}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
-
-      <DialogFooter showCloseButton>
-        <Button
-          variant="outline"
-          onClick={() => setReloadKey((current) => current + 1)}
-          disabled={loading}
-          aria-busy={loading}
-          aria-label={t("Refresh inspection results")}
-        >
-          <RefreshCw
-            className={cn("size-4", loading && "animate-spin")}
-            aria-hidden="true"
-          />
-          {t("Refresh")}
-        </Button>
-        <Button asChild variant="outline">
-          <a
-            href={buildHash("nodes", { node: item.nodeId })}
-            aria-label={t("Open node details")}
-            onClick={onClose}
-          >
-            {t("Open node details")}
-          </a>
-        </Button>
-      </DialogFooter>
-    </>
-  )
-}
-
-/**
- * Always-visible summary of queued/running batches. The parent fetches the
- * active batches directly (status=queued and status=running) rather than
- * deriving them from the status-filtered Batches list, so a filter can never
- * hide an active batch or stop the 3s polling loop while one exists.
- */
-function RunningBatchStrip({
-  jobs,
-  lastFinishedAt,
-  titleRef,
-  busyAction,
-  onView,
-  onCancel,
-}: {
-  jobs: InspectionJob[]
-  lastFinishedAt?: string
-  titleRef?: Ref<HTMLDivElement>
-  busyAction: string | null
-  onView: (id: string) => void
-  onCancel: (job: InspectionJob, returnFocus: HTMLElement | null) => void
-}) {
-  const activeJobs = jobs.filter(isActiveJob)
-
-  return (
-    <section
-      className="min-w-0"
-      role="region"
-      aria-label={t("Running batches")}
-    >
-      {activeJobs.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3 text-xs text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
-            <span
-              ref={titleRef}
-              tabIndex={-1}
-              className="font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {t("Running batches")}
-            </span>
-            <span>·</span>
-            <span>{t("No batches running")}</span>
-          </div>
-          {lastFinishedAt ? (
-            <span className="font-mono text-[11px] tabular-nums">
-              {t("last completed {time}", {
-                time: formatDateTime(lastFinishedAt),
-              })}
-            </span>
-          ) : null}
-        </div>
-      ) : (
-        <div className="space-y-2 border-b border-border/70 pb-4">
-          <div className="flex items-center gap-2 text-xs font-medium text-foreground">
-            <span className="size-2 rounded-full bg-status-info" aria-hidden="true" />
-            <h2
-              ref={titleRef}
-              tabIndex={-1}
-              className="outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {t("Running batches")} ({activeJobs.length})
-            </h2>
-          </div>
-          <ul className="divide-y divide-border/60 border-y border-border/70">
-            {activeJobs.map((job) => {
-              const busy = busyAction === `cancel:${job.id}`
-              return (
-                <li key={job.id} className="space-y-2 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className="min-w-0 flex-1 truncate text-sm font-medium"
-                      title={job.name}
-                    >
-                      {job.name}
-                    </span>
-                    <StatusBadge status={job.status} />
-                  </div>
-                  <JobProgress job={job} />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-ink-2">
-                      {t("Elapsed")}{" "}
-                      {formatDuration(
-                        job.startedAt ?? job.createdAt,
-                        job.finishedAt,
-                      )}
-                    </span>
-                    <div className="ml-auto flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => onView(job.id)}
-                      >
-                        {t("View")}
-                      </Button>
-                      {job.queued > 0 ? (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          onClick={(event) =>
-                            onCancel(job, event.currentTarget)
-                          }
-                          disabled={busy}
-                          aria-busy={busy}
-                          className="text-destructive hover:text-destructive"
-                        >
-                          {busy ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <XCircle className="size-3.5" />
-                          )}
-                          {t("Cancel not started")}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
-    </section>
-  )
-}
-
-// Per-item outliers only. Completed items are already implied by the progress
-// bar's done/total, so repeating them here just collides with the job status
-// badge of the same name.
-const JOB_COUNT_BADGES = [
-  { key: "running", label: "Running", className: "badge-info" },
-  { key: "queued", label: "Queued", className: "badge-warning" },
-  { key: "failed", label: "Failed", className: "badge-danger" },
-  { key: "skipped", label: "Skipped", className: "badge-warning" },
-  { key: "cancelled", label: "Cancelled", className: "border-hairline text-muted-foreground" },
-] as const satisfies ReadonlyArray<{
-  key: keyof InspectionJob
-  label: string
-  className: string
-}>
-
-function JobCounts({ job }: { job: InspectionJob }) {
-  const present = JOB_COUNT_BADGES.map((item) => ({
-    ...item,
-    value: typeof job[item.key] === "number" ? (job[item.key] as number) : 0,
-  })).filter((item) => item.value > 0)
-  if (present.length === 0) return null
-  return (
-    <ul aria-label={t("Item status counts")} className="flex flex-wrap items-center gap-1">
-      {present.map((item) => (
-        <li key={item.key}>
-          <Badge variant="outline" className={item.className}>
-            {t(item.label)}
-            <span className="font-mono tabular-nums">{item.value}</span>
-          </Badge>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function JobProgress({
-  job,
-  label = "Progress",
-}: {
-  job: InspectionJob
-  label?: string
-}) {
-  const done = progressDone(job)
-  const percent = progressPercent(job)
-  return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-ink-2">
-        <span>{t(label)}</span>
-        <span className="font-mono tabular-nums">
-          {done} / {job.total} · {percent === null ? "—" : `${percent}%`}
-        </span>
-      </div>
-      <div
-        role="progressbar"
-        aria-label={t("Batch progress for {name}", { name: job.name })}
-        aria-valuenow={done}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(job.total, 1)}
-        className="h-1.5 overflow-hidden rounded-full bg-muted"
-      >
-        <div
-          className="h-full rounded-full bg-primary transition-[width] duration-300"
-          style={{ width: `${percent ?? 0}%` }}
-        />
-      </div>
-      <JobCounts job={job} />
-    </div>
-  )
-}
-
-function ScheduleSwitch({
-  schedule,
-  busy,
-  onToggle,
-}: {
-  schedule: InspectionSchedule
-  busy: boolean
-  onToggle: (enabled: boolean) => void
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={schedule.enabled}
-        aria-label={t("Toggle schedule {name}", { name: schedule.name })}
-        disabled={busy}
-        onClick={() => onToggle(!schedule.enabled)}
-        className={cn(
-          "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
-          schedule.enabled
-            ? "border-primary bg-primary"
-            : "border-border bg-muted",
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-4 rounded-full bg-card shadow-sm transition-transform",
-            schedule.enabled ? "translate-x-[22px]" : "translate-x-[3px]",
-          )}
-        />
-      </button>
-      <span className="text-xs text-ink-2">
-        {schedule.enabled ? t("Enabled") : t("Disabled")}
-      </span>
-    </div>
-  )
-}
-
-function scheduleIntervalLabel(intervalSec: number) {
-  if (intervalSec % 60 === 0) {
-    return t("{minutes} min", { minutes: intervalSec / 60 })
-  }
-  return t("{seconds} s", { seconds: intervalSec })
-}
-
-/**
- * Node inspection batches and schedules. The parent owns the selected batch
- * id so the selection survives tab switches through the URL.
- */
 export function InspectionCenter({
   jobId,
   active,
@@ -1310,6 +581,10 @@ export function InspectionCenter({
         void loadSchedules(true)
         return
       }
+      // A due schedule just created its batch and advanced next_run_at.
+      if (event.type === "inspection.job" && event.scheduleId) {
+        void loadSchedules(true)
+      }
       void loadActiveJobs()
       if (!jobsLoadingMoreRef.current) void loadJobs(true)
       const selectedId = jobIdRef.current
@@ -1792,47 +1067,12 @@ export function InspectionCenter({
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         {/* Left flat hairline log list */}
         <div className="min-w-0 space-y-3 xl:border-r xl:border-border/70 xl:pr-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-foreground">{t("Detection logs")}</h2>
-            <div className="relative w-full sm:max-w-xs">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                value={logQuery}
-                onChange={(event) => setLogQuery(event.target.value)}
-                placeholder={t("Search batches…")}
-                aria-label={t("Search batches")}
-                className="h-8 pl-9 text-xs"
-              />
-            </div>
-            <div
-              role="group"
-              aria-label={t("Filter logs by status")}
-              className="flex flex-wrap gap-1"
-            >
-              {JOB_STATUS_FILTERS.map((status) => {
-                const selected = jobStatusFilter === status
-                return (
-                  <button
-                    key={status}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => changeJobStatusFilter(status)}
-                    className={cn(
-                      "rounded-md px-2 py-0.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      selected
-                        ? "bg-primary/12 font-medium text-primary"
-                        : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                    )}
-                  >
-                    {status === "all" ? t("All") : t(STATUS_META[status].label)}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+          <BatchFilterBar
+            query={logQuery}
+            onQueryChange={setLogQuery}
+            statusFilter={jobStatusFilter}
+            onStatusFilterChange={changeJobStatusFilter}
+          />
 
           <div>
             {jobsError && jobs.length > 0 ? (
@@ -1884,83 +1124,17 @@ export function InspectionCenter({
                   aria-label={t("Batches")}
                   className="divide-y divide-border/60 border-y border-border/70"
                 >
-                  {visibleJobs.slice(0, visibleJobCount).map((job) => {
-                    const selected = job.id === jobId
-                    const canDelete = !isActiveJob(job)
-                    return (
-                      <li key={job.id} className="group flex items-stretch even:bg-sunken/35 hover:bg-hover/40 t-color">
-                        <button
-                          ref={(element) => {
-                            if (element) {
-                              jobButtonRefs.current.set(job.id, element)
-                            } else {
-                              jobButtonRefs.current.delete(job.id)
-                            }
-                          }}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => selectJob(job.id)}
-                          className={cn(
-                            "min-w-0 flex-1 border-l-2 px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            selected
-                              ? "border-l-primary bg-primary/6"
-                              : "border-l-transparent hover:bg-muted/35",
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className="min-w-0 flex-1 truncate text-sm font-medium"
-                              title={job.name}
-                            >
-                              {job.name}
-                            </span>
-                            <span className="shrink-0">
-                              <StatusBadge status={job.status} />
-                            </span>
-                          </div>
-                          <div className="mt-1.5">
-                            <JobProgress job={job} />
-                          </div>
-                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-muted-foreground">
-                            <span>{formatDateTime(job.createdAt)}</span>
-                            <span>
-                              {t("Duration")}{" "}
-                              {formatDuration(
-                                job.startedAt ?? job.createdAt,
-                                job.finishedAt,
-                              )}
-                            </span>
-                          </div>
-                        </button>
-                        {canDelete ? (
-                          <div className="flex items-center pr-2">
-                            <IconTooltip label={t("Delete this detection log")}>
-                              <span className="inline-flex">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="size-7 text-muted-foreground opacity-60 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
-                                  aria-label={t("Delete detection log {name}", { name: job.name })}
-                                  disabled={busyAction !== null}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    requestDeleteJob(job)
-                                  }}
-                                >
-                                  {busyAction === `delete:${job.id}` ? (
-                                    <Loader2 className="size-3.5 animate-spin" />
-                                  ) : (
-                                    <Trash2 className="size-3.5" />
-                                  )}
-                                </Button>
-                              </span>
-                            </IconTooltip>
-                          </div>
-                        ) : null}
-                      </li>
-                    )
-                  })}
+                  {visibleJobs.slice(0, visibleJobCount).map((job) => (
+                    <InspectionJobRow
+                      key={job.id}
+                      job={job}
+                      selected={job.id === jobId}
+                      jobButtonRefs={jobButtonRefs}
+                      busyAction={busyAction}
+                      onSelect={selectJob}
+                      onRequestDelete={requestDeleteJob}
+                    />
+                  ))}
                 </ul>
                 {jobsHasMore ? (
                   <Button
@@ -2362,86 +1536,15 @@ export function InspectionCenter({
               className="divide-y divide-border/60 border-y border-border/70"
             >
               {schedules.map((schedule) => (
-                <li
+                <ScheduleRow
                   key={schedule.id}
-                  className={cn(
-                    "flex flex-col gap-3 px-2 py-3.5 transition-colors hover:bg-muted/25 lg:flex-row lg:items-center lg:justify-between",
-                    !schedule.enabled && "opacity-65",
-                  )}
-                >
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <div className="pt-0.5">
-                      <ScheduleSwitch
-                        schedule={schedule}
-                        busy={busyAction === `toggle:${schedule.id}`}
-                        onToggle={(enabled) =>
-                          void handleToggleSchedule(schedule, enabled)
-                        }
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditSchedule(schedule)}
-                          className="max-w-full cursor-pointer truncate text-left text-sm font-medium text-foreground transition-colors hover:text-primary"
-                          title={t("Edit schedule: {name}", { name: schedule.name })}
-                        >
-                          {schedule.name}
-                        </button>
-                        {schedule.enabled ? null : (
-                          <span className="inline-flex items-center rounded bg-status-warning/10 px-1.5 py-0.5 text-[11px] font-medium text-status-warning">
-                            {t("Paused")}
-                          </span>
-                        )}
-                        <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                          <Clock3 className="size-3" aria-hidden="true" />
-                          {scheduleIntervalLabel(schedule.intervalSec)}
-                        </span>
-                        {schedule.scopeExpression &&
-                        schedule.scopeExpression.trim() !== "" &&
-                        schedule.scopeExpression.trim() !== "enabled:true" ? (
-                          <a
-                            href={buildHash("nodes", { q: schedule.scopeExpression })}
-                            className="max-w-xs truncate font-mono text-[11px] text-primary/90 hover:underline"
-                            title={schedule.scopeExpression}
-                          >
-                            {schedule.scopeExpression}
-                          </a>
-                        ) : null}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                        {(schedule.checks ?? []).map((chk) => (
-                          <span
-                            key={chk}
-                            className="rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-foreground/80"
-                          >
-                            {t(inspectionCheckLabel(chk))}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-4 pl-12 lg:justify-end lg:pl-0">
-                    <div className="space-y-0.5 text-right font-mono text-[11px] text-muted-foreground">
-                      <p>
-                        {t("Last run")}: {formatDateTime(schedule.lastRunAt)}
-                      </p>
-                      <p>
-                        {t("Next run")}:{" "}
-                        {schedule.enabled ? formatDateTime(schedule.nextRunAt) : "—"}
-                      </p>
-                    </div>
-                    <ScheduleActions
-                      schedule={schedule}
-                      busy={busyAction === `run:${schedule.id}`}
-                      onRun={() => void handleRunSchedule(schedule)}
-                      onEdit={() => openEditSchedule(schedule)}
-                      onDelete={() => handleDeleteSchedule(schedule)}
-                    />
-                  </div>
-                </li>
+                  schedule={schedule}
+                  busyAction={busyAction}
+                  onToggle={(item, enabled) => void handleToggleSchedule(item, enabled)}
+                  onOpenEdit={openEditSchedule}
+                  onRun={(item) => void handleRunSchedule(item)}
+                  onDelete={handleDeleteSchedule}
+                />
               ))}
             </ul>
           )}
@@ -2467,59 +1570,6 @@ export function InspectionCenter({
         request={detailRequest}
         onClose={() => setDetailRequest(null)}
       />
-    </div>
-  )
-}
-
-function ScheduleActions({
-  schedule,
-  busy,
-  onRun,
-  onEdit,
-  onDelete,
-}: {
-  schedule: InspectionSchedule
-  busy: boolean
-  onRun: () => void
-  onEdit: () => void
-  onDelete: () => void
-}) {
-  return (
-    <div className="flex shrink-0 flex-nowrap items-center gap-1">
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={onRun}
-        disabled={busy}
-        aria-busy={busy}
-      >
-        {busy ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <Play className="size-4" />
-        )}
-        {t("Run now")}
-      </Button>
-      <IconTooltip label={t("Edit")}>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={onEdit}
-          aria-label={t("Edit {name}", { name: schedule.name })}
-        >
-          <Pencil className="size-3.5" />
-        </Button>
-      </IconTooltip>
-      <IconTooltip label={t("Delete")}>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={onDelete}
-          aria-label={t("Delete {name}", { name: schedule.name })}
-        >
-          <Trash2 className="size-3.5" />
-        </Button>
-      </IconTooltip>
     </div>
   )
 }

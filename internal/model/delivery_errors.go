@@ -17,6 +17,8 @@ const (
 	// DeviceLimitWindow is the trailing window used for distinct-device counts.
 	DeviceLimitWindow = 24 * time.Hour
 	MaxShareDevices   = 10000
+	// MaxShareLatencyMs caps the per-share latency filter (10 minutes).
+	MaxShareLatencyMs = 600000
 )
 
 var (

@@ -10,6 +10,7 @@ export interface CreateSourceInput {
   trustClass: TrustClass
   category?: SourceCategory
   refreshIntervalSec?: number
+  refreshCron?: string
   scheduleEnabled?: boolean
   userAgent?: string
   headers?: Record<string, string>

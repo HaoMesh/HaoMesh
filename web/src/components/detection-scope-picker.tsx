@@ -45,6 +45,11 @@ const GROUP_OPTIONS: Array<{ value: string; label: string; expr: string }> = [
   },
   { value: "wild", label: "Wild / unstable sources", expr: "srccat:wild" },
   {
+    value: "transparent",
+    label: "Transparent proxies",
+    expr: "srccat:transparent",
+  },
+  {
     value: "tier_core_good",
     label: "Core & Good tiers",
     expr: "(tier:core OR tier:good)",
@@ -61,6 +66,8 @@ function categoryShortLabel(category: SourceCategory): string {
       return t("Public free")
     case "wild":
       return t("Wild")
+    case "transparent":
+      return t("Transparent")
     default:
       return t("Unclassified")
   }

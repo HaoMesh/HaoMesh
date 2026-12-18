@@ -43,7 +43,9 @@ const (
 )
 
 // Config controls process launch. WorkDir is the parent directory for one
-// private directory per pool. MihomoBin must be resolvable at Start time.
+// private directory per pool. MihomoBin selects the kernel: the literal value
+// "embedded" (or an empty value) re-executes the gateway binary in its
+// `kernel` mode; any other value is treated as an external mihomo path.
 type Config struct {
 	MihomoBin      string
 	WorkDir        string
@@ -73,6 +75,8 @@ type Process struct {
 	baseYAML       []byte
 	startedAt      time.Time
 
+	kernelMode bool
+
 	cmd    *exec.Cmd
 	done   chan struct{}
 	output *boundedBuffer
@@ -85,7 +89,7 @@ type Process struct {
 // Start validates and launches one Mihomo process. Any error includes only
 // sanitized engine output, never the rendered credentials.
 func Start(ctx context.Context, cfg Config, opts StartOptions) (*Process, error) {
-	if strings.TrimSpace(cfg.MihomoBin) == "" {
+	if !isEmbeddedKernel(cfg.MihomoBin) && strings.TrimSpace(cfg.MihomoBin) == "" {
 		return nil, errors.New("runtime: mihomo binary is required")
 	}
 	if strings.TrimSpace(opts.PoolID) == "" {
@@ -138,11 +142,14 @@ func Start(ctx context.Context, cfg Config, opts StartOptions) (*Process, error)
 	if err := os.WriteFile(configPath, configData, 0o600); err != nil {
 		return nil, fmt.Errorf("runtime: write config: %w", err)
 	}
-	if err := preflight(ctx, cfg.MihomoBin, workDir, configPath); err != nil {
+	if err := preflight(ctx, cfg, workDir, configPath); err != nil {
 		return nil, err
 	}
 
-	cmd := exec.Command(cfg.MihomoBin, "-d", workDir, "-f", configPath)
+	cmd, err := kernelCommand(ctx, cfg, workDir, configPath, false)
+	if err != nil {
+		return nil, err
+	}
 	cmd.Env = safeEnv()
 	output := newBoundedBuffer(maxOutput)
 	cmd.Stdout = output
@@ -160,6 +167,7 @@ func Start(ctx context.Context, cfg Config, opts StartOptions) (*Process, error)
 		poolID:         opts.PoolID,
 		poolName:       opts.PoolName,
 		baseYAML:       append([]byte(nil), opts.BaseYAML...),
+		kernelMode:     isEmbeddedKernel(cfg.MihomoBin),
 		startedAt:      time.Now().UTC(),
 		cmd:            cmd,
 		done:           make(chan struct{}),
@@ -213,10 +221,13 @@ func MergeController(base []byte, controllerURL, secret string) ([]byte, error) 
 	return data, nil
 }
 
-func preflight(ctx context.Context, bin, workDir, configPath string) error {
+func preflight(ctx context.Context, cfg Config, workDir, configPath string) error {
 	runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, bin, "-t", "-d", workDir, "-f", configPath)
+	cmd, err := kernelCommand(runCtx, cfg, workDir, configPath, true)
+	if err != nil {
+		return err
+	}
 	cmd.Env = safeEnv()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -233,7 +244,7 @@ func preflight(ctx context.Context, bin, workDir, configPath string) error {
 // process. It uses a temporary private directory and never persists the
 // controller secret. It is safe to call before replacing a running instance.
 func Preflight(ctx context.Context, cfg Config, baseYAML []byte) error {
-	if strings.TrimSpace(cfg.MihomoBin) == "" {
+	if !isEmbeddedKernel(cfg.MihomoBin) && strings.TrimSpace(cfg.MihomoBin) == "" {
 		return errors.New("runtime: mihomo binary is required")
 	}
 	if len(baseYAML) == 0 {
@@ -262,7 +273,7 @@ func Preflight(ctx context.Context, cfg Config, baseYAML []byte) error {
 	if err := os.WriteFile(configPath, configData, 0o600); err != nil {
 		return fmt.Errorf("runtime: write preflight config: %w", err)
 	}
-	return preflight(ctx, cfg.MihomoBin, workDir, configPath)
+	return preflight(ctx, cfg, workDir, configPath)
 }
 
 func (p *Process) waitReady(ctx context.Context, timeout time.Duration) error {
@@ -475,7 +486,11 @@ func (p *Process) Reload(ctx context.Context, newBase []byte) error {
 	if len(newBase) == 0 {
 		return errors.New("runtime: base config is empty")
 	}
-	if err := Preflight(ctx, Config{MihomoBin: p.binaryPath(), WorkDir: p.workDir, GeodataDir: p.geodataDir}, newBase); err != nil {
+	preflightBin := p.binaryPath()
+	if p.kernelMode {
+		preflightBin = EmbeddedKernel
+	}
+	if err := Preflight(ctx, Config{MihomoBin: preflightBin, WorkDir: p.workDir, GeodataDir: p.geodataDir}, newBase); err != nil {
 		return err
 	}
 	newData, err := MergeController(newBase, p.controllerAddr, p.secret)
@@ -505,6 +520,35 @@ func (p *Process) Reload(ctx context.Context, newBase []byte) error {
 	p.baseYAML = append([]byte(nil), newBase...)
 	p.mu.Unlock()
 	return nil
+}
+
+// EmbeddedKernel is the MihomoBin value that selects the built-in kernel.
+const EmbeddedKernel = "embedded"
+
+func isEmbeddedKernel(bin string) bool {
+	value := strings.ToLower(strings.TrimSpace(bin))
+	return value == "" || value == EmbeddedKernel
+}
+
+// kernelCommand builds the exec.Cmd for either the embedded kernel (the
+// gateway binary re-executed with the `kernel` subcommand) or an external
+// mihomo binary, preserving the mihomo CLI flags used by preflight.
+func kernelCommand(ctx context.Context, cfg Config, workDir, configPath string, test bool) (*exec.Cmd, error) {
+	args := make([]string, 0, 6)
+	if test {
+		args = append(args, "-t")
+	}
+	if isEmbeddedKernel(cfg.MihomoBin) {
+		exe, err := os.Executable()
+		if err != nil {
+			return nil, fmt.Errorf("runtime: resolve own executable: %w", err)
+		}
+		args = append([]string{"kernel"}, args...)
+		args = append(args, "-d", workDir, "-f", configPath)
+		return exec.CommandContext(ctx, exe, args...), nil
+	}
+	args = append(args, "-d", workDir, "-f", configPath)
+	return exec.CommandContext(ctx, cfg.MihomoBin, args...), nil
 }
 
 func (p *Process) binaryPath() string {

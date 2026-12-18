@@ -19,10 +19,13 @@ import (
 
 	"github.com/google/uuid"
 
+	"haomesh/internal/app"
 	"haomesh/internal/domain"
 	"haomesh/internal/ingest"
 	"haomesh/internal/model"
 	"haomesh/internal/netguard"
+	"haomesh/internal/notify"
+	"haomesh/internal/schedule"
 )
 
 type sourceResponse struct {
@@ -35,6 +38,7 @@ type sourceResponse struct {
 	TrustClass          string                  `json:"trustClass"`
 	Category            string                  `json:"category"`
 	RefreshIntervalSec  int                     `json:"refreshIntervalSec"`
+	RefreshCron         string                  `json:"refreshCron,omitempty"`
 	ScheduleEnabled     bool                    `json:"scheduleEnabled"`
 	UserAgent           string                  `json:"userAgent,omitempty"`
 	Headers             map[string]string       `json:"headers,omitempty"`
@@ -81,6 +85,7 @@ type createSourceRequest struct {
 	TrustClass              string                  `json:"trustClass"`
 	Category                string                  `json:"category"`
 	RefreshIntervalSec      int                     `json:"refreshIntervalSec"`
+	RefreshCron             string                  `json:"refreshCron,omitempty"`
 	ScheduleEnabled         *bool                   `json:"scheduleEnabled"`
 	UserAgent               string                  `json:"userAgent"`
 	Headers                 map[string]string       `json:"headers"`
@@ -112,6 +117,7 @@ type updateSourceRequest struct {
 	TrustClass              *string                  `json:"trustClass"`
 	Category                *string                  `json:"category"`
 	RefreshIntervalSec      *int                     `json:"refreshIntervalSec"`
+	RefreshCron             *string                  `json:"refreshCron"`
 	ScheduleEnabled         *bool                    `json:"scheduleEnabled"`
 	UserAgent               *string                  `json:"userAgent"`
 	Headers                 *map[string]string       `json:"headers"`
@@ -148,11 +154,44 @@ type updateNodeRequest struct {
 	Enabled *bool   `json:"enabled"`
 	Alias   *string `json:"alias"`
 	Note    *string `json:"note"`
+
+	// Endpoint edits. Any non-nil field recomputes identity and re-seals the
+	// credential envelope. Credentials are write-only and never echoed back.
+	Protocol          *string            `json:"protocol"`
+	Server            *string            `json:"server"`
+	Port              *int               `json:"port"`
+	Transport         *domain.Transport  `json:"transport"`
+	Security          *domain.Security   `json:"security"`
+	Mux               *domain.Mux        `json:"mux"`
+	Extra             *map[string]string `json:"extra"`
+	Method            *string            `json:"method"`
+	UUID              *string            `json:"uuid"`
+	Username          *string            `json:"username"`
+	Password          *string            `json:"password"`
+	Flow              *string            `json:"flow"`
+	DialerProxyNodeID *string            `json:"dialerProxyNodeId"`
+}
+
+func (r updateNodeRequest) hasEndpointChanges() bool {
+	return r.Protocol != nil || r.Server != nil || r.Port != nil ||
+		r.Transport != nil || r.Security != nil || r.Mux != nil || r.Extra != nil ||
+		r.Method != nil || r.UUID != nil || r.Username != nil || r.Password != nil || r.Flow != nil ||
+		r.DialerProxyNodeID != nil
 }
 
 type bulkUpdateNodeRequest struct {
 	NodeIDs []string `json:"nodeIds"`
 	Enabled *bool    `json:"enabled"`
+}
+
+type bulkMutateNodeRequest struct {
+	NodeIDs           []string `json:"nodeIds"`
+	Delete            bool     `json:"delete"`
+	GroupID           string   `json:"groupId"`
+	Visibility        *string  `json:"visibility"`
+	TrustClass        *string  `json:"trustClass"`
+	Country           *string  `json:"country"`
+	DialerProxyNodeID *string  `json:"dialerProxyNodeId"`
 }
 
 type nodeResponse struct {
@@ -178,6 +217,7 @@ type nodeResponse struct {
 	Transport              domain.Transport     `json:"transport"`
 	Security               domain.Security      `json:"security"`
 	Mux                    domain.Mux           `json:"mux"`
+	DialerProxyNodeID      string               `json:"dialerProxyNodeId,omitempty"`
 	TagDetails             []tagDetailResponse  `json:"tagDetails"`
 	Sources                []nodeSourceResponse `json:"sources"`
 	PrimarySource          *nodeSourceSummary   `json:"primarySource"`
@@ -294,7 +334,7 @@ func (s *Server) handleCreateSource(w http.ResponseWriter, r *http.Request) {
 		req.Category = model.SourceCategoryUnclassified
 	}
 	if !model.ValidSourceCategory(req.Category) {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid_category", "category must be paid_subscription, public_free, wild or unclassified")
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_category", "category must be paid_subscription, public_free, wild, transparent or unclassified")
 		return
 	}
 	if req.Kind == "subscription_url" && req.URL == "" {
@@ -348,6 +388,7 @@ func (s *Server) handleCreateSource(w http.ResponseWriter, r *http.Request) {
 		TrustClass:              req.TrustClass,
 		Category:                req.Category,
 		RefreshIntervalSec:      req.RefreshIntervalSec,
+		RefreshCron:             req.RefreshCron,
 		ScheduleEnabled:         scheduleEnabled,
 		UserAgent:               req.UserAgent,
 		Headers:                 headers,
@@ -428,7 +469,11 @@ func (s *Server) handleUpdateSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Category != nil && !model.ValidSourceCategory(*req.Category) {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid_category", "category must be paid_subscription, public_free, wild or unclassified")
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_category", "category must be paid_subscription, public_free, wild, transparent or unclassified")
+		return
+	}
+	if req.RefreshCron != nil && strings.TrimSpace(*req.RefreshCron) != "" && !schedule.Valid(*req.RefreshCron) {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_refresh_cron", "refreshCron must be a valid 5-field cron expression")
 		return
 	}
 	if req.RefreshIntervalSec != nil && (*req.RefreshIntervalSec < 60 || *req.RefreshIntervalSec > 30*24*3600) {
@@ -531,6 +576,7 @@ func (s *Server) handleUpdateSource(w http.ResponseWriter, r *http.Request) {
 		TrustClass:              req.TrustClass,
 		Category:                req.Category,
 		RefreshIntervalSec:      req.RefreshIntervalSec,
+		RefreshCron:             req.RefreshCron,
 		ScheduleEnabled:         req.ScheduleEnabled,
 		UserAgent:               req.UserAgent,
 		Headers:                 req.Headers,
@@ -916,8 +962,8 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
-	if req.Enabled == nil && req.Alias == nil && req.Note == nil {
-		writeAPIError(w, r, http.StatusBadRequest, "empty_update", "at least one of enabled, alias or note is required")
+	if req.Enabled == nil && req.Alias == nil && req.Note == nil && !req.hasEndpointChanges() {
+		writeAPIError(w, r, http.StatusBadRequest, "empty_update", "at least one node field is required")
 		return
 	}
 	if err := validateNodeMetadata("alias", req.Alias); err != nil {
@@ -929,9 +975,22 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	node, err := s.catalog.UpdateNode(r.Context(), scope, r.PathValue("id"), model.UpdateNodeInput{
-		Enabled: req.Enabled,
-		Alias:   req.Alias,
-		Note:    req.Note,
+		Enabled:           req.Enabled,
+		Alias:             req.Alias,
+		Note:              req.Note,
+		Protocol:          req.Protocol,
+		Server:            req.Server,
+		Port:              req.Port,
+		Transport:         req.Transport,
+		Security:          req.Security,
+		Mux:               req.Mux,
+		Extra:             req.Extra,
+		Method:            req.Method,
+		UUID:              req.UUID,
+		Username:          req.Username,
+		Password:          req.Password,
+		Flow:              req.Flow,
+		DialerProxyNodeID: req.DialerProxyNodeID,
 	})
 	if err != nil {
 		s.writeStoreError(w, r, err)
@@ -958,6 +1017,35 @@ func validateNodeMetadata(field string, value *string) error {
 		}
 	}
 	return nil
+}
+
+func (s *Server) handleBulkMutateNodes(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	var req bulkMutateNodeRequest
+	if err := readJSON(w, r, &req); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	count, err := s.appSvc.BulkMutateNodes(r.Context(), scope, app.BulkNodeMutateInput{
+		NodeIDs: req.NodeIDs, Delete: req.Delete, GroupID: req.GroupID,
+		Visibility: req.Visibility, TrustClass: req.TrustClass, Country: req.Country, DialerProxyNodeID: req.DialerProxyNodeID,
+	})
+	if err != nil {
+		if errors.Is(err, model.ErrNotFound) {
+			writeAPIError(w, r, http.StatusNotFound, "not_found", "one or more nodes or the group were not found in this tenant")
+			return
+		}
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_bulk_operation", err.Error())
+		return
+	}
+	if req.Delete && s.notifier != nil {
+		s.notifier.Publish(r.Context(), notify.EventNodeBulkDeleted, "", fmt.Sprintf("%d nodes deleted via bulk operation", count))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "nodes": count})
 }
 
 func (s *Server) handleBulkUpdateNodes(w http.ResponseWriter, r *http.Request) {
@@ -1016,6 +1104,7 @@ func toNodeResponse(node model.Node) nodeResponse {
 		Transport:            node.Transport,
 		Security:             node.Security,
 		Mux:                  node.Mux,
+		DialerProxyNodeID:    node.DialerProxyNodeID,
 		TagDetails:           make([]tagDetailResponse, 0, len(node.TagDetails)),
 		Sources:              make([]nodeSourceResponse, 0, len(node.Sources)),
 		LatencyMS:            node.LastLatencyMS,
@@ -1192,6 +1281,7 @@ func toSourceResponse(s model.Source) sourceResponse {
 		TrustClass:          s.TrustClass,
 		Category:            s.Category,
 		RefreshIntervalSec:  s.RefreshIntervalSec,
+		RefreshCron:         s.RefreshCron,
 		ScheduleEnabled:     s.ScheduleEnabled,
 		UserAgent:           s.UserAgent,
 		Headers:             s.Headers,

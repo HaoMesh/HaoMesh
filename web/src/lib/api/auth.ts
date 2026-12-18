@@ -1,4 +1,4 @@
-import { request, requestText } from "./client"
+import { request, requestText } from "./client.ts"
 
 export interface AuthUser {
   id: string
@@ -46,7 +46,10 @@ export interface CaptchaChallenge {
 }
 
 export function getAuthCaptcha(): Promise<CaptchaChallenge> {
-  return request("/api/v1/auth/captcha")
+  // Captcha challenges are single-use and consumed on the first verify. Serving
+  // one from the 30s read cache hands back a dead id, so every retry fails and
+  // the refresh button paints the same image. Always ask the server.
+  return request("/api/v1/auth/captcha", { cache: "no-store" })
 }
 
 export function login(

@@ -12,10 +12,15 @@ import (
 
 	"haomesh/internal/api"
 	"haomesh/internal/config"
+	"haomesh/internal/kernel"
 	"haomesh/internal/store"
 )
 
 func main() {
+	// `kernel ...` hosts an embedded Mihomo instance for probes; see internal/kernel.
+	if len(os.Args) > 1 && os.Args[1] == "kernel" {
+		os.Exit(kernel.Main(os.Args[2:]))
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("load config", "error", err)
@@ -33,6 +38,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
+	st.SetIdentityKey([]byte(cfg.TenantIdentityKey))
 
 	warmCtx, warmCancel := context.WithTimeout(ctx, 10*time.Second)
 	if err := st.WarmPool(warmCtx, 4); err != nil {

@@ -12,6 +12,8 @@
 | 清洗与分类 | ✅ | 名称正则替换、协议白/黑名单、来源分类、标签规则、国家推断、可见性/信任等级。 |
 | 节点查询 | ✅ | `proto:`、`country:`、`tag:`、`vis:`、`trust:`、`tier:`、`src:` 等表达式（AND/OR/NOT/括号/范围）与游标分页。 |
 | 快照与原始条目安全 | ✅ | 订阅正文信封加密存 `content_ref`；`raw_entry` 凭据脱敏；`content` 不再写明文（旧历史行需升级清理）。 |
+| 来源启停开关 | ✅ | 来源列表行内开关切换 `enabled`；停用的来源不参与调度/刷新，且仅由其提供的节点不出现在节点管理（列表/统计/分面/分组一致），重新启用即恢复。 |
+| 透明代理独立分类 | ✅ | `transparent` 来源分类与 `srccat:transparent`；来源页签 订阅/自部署/打野/透明 互斥分桶；节点管理新增透明池视角与分类筛选，不与高匿免费池混类。 |
 | 数据保留 | ✅ | `DATA_RETENTION_DAYS`（默认 30）清理日志/探测/访问记录；`SNAPSHOT_RETENTION_DAYS`（默认 7）清理旧快照并保留每源最新一条；`MAINTENANCE_INTERVAL_SEC` 定时执行。 |
 
 ## 探测与分级
@@ -32,7 +34,7 @@
 | 出口回显 `local_network` | ✅ | Cloudflare trace 的 IP、IP 版本、HTTP/TLS、SNI、WARP、colo（如 LAX/HKG）与 loc。 |
 | 连通性/解锁/Cloudflare/CDN | ✅ | 严格 204 验证、假阳性检测、AI/流媒体解锁矩阵、Cloudflare 头与 CDN PoP 解析（Cloudflare/CloudFront/Akamai/Fastly/Varnish 识别）。 |
 | WebRTC/DNS 泄露 | 🟡 | 服务端无法执行浏览器 RTCPeerConnection/DNS 解析，固定返回 `unknown` 并附明确提示；需在客户端浏览器侧检测。 |
-| 检查中心批量任务/计划/策略 | ✅ | API 进程内队列、单节点并发与付费订阅串行防风控、任务进度、取消、重跑、周期计划。 |
+| 检查中心批量任务/计划/策略 | ✅ | API 进程内队列、单节点并发与付费订阅串行防风控、任务进度、取消、重跑、周期计划；空表首次进入时写入 5 条默认关闭的内置定时检测（延迟 6h / AI 解锁 12h / 出口画像 24h / 打野池 12h / 透明池 24h），需手动开启。 |
 | 节点详情自动补全 | ✅ | 节点抽屉完整展示新字段；点击“Run inspection”运行全部检查项。 |
 
 ## 路由、代理池与网关

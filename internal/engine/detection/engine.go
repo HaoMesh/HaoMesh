@@ -1,19 +1,16 @@
-// Package detection executes configured unlock-detection plans. It reuses the
-// platform's short-lived Mihomo process pattern (private work dir, controller
-// select API, loopback mixed-port HTTP fetch) and the shared netguard policy.
+// Package detection executes configured unlock-detection plans. Nodes dial
+// in-process through the embedded mihomo proxy adapters (no child process,
+// no temp config, no loopback mixed-port), behind the shared netguard policy.
 // No persistent listener is created and no provider list is hard-coded.
 package detection
 
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -21,12 +18,9 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
-
 	"haomesh/internal/domain"
-	"haomesh/internal/engine/runtime"
+	"haomesh/internal/engine/embedded"
 	"haomesh/internal/netguard"
-	"haomesh/internal/protocol"
 	"haomesh/internal/tenancy"
 )
 
@@ -297,12 +291,15 @@ func (r *Runner) RunPlan(ctx context.Context, scope tenancy.Scope, plan Plan, re
 	return observations, nil
 }
 
-// session owns one short-lived Mihomo process and its mixed-port fetcher.
+// session owns one embedded dialer per rendered node plus its HTTP fetchers.
+// There is no child process, temp directory or mixed-port: every node dials
+// in-process through mihomo's proxy adapter and nodes can be fetched
+// concurrently without a shared selector lock.
 type session struct {
-	proc      *runtime.Process
-	mixedPort int
-	names     map[string]string
-	fetch     FetchFunc
+	names    map[string]string
+	fetch    FetchFunc // test hook or shared fetcher (all nodes)
+	fetchers map[string]FetchFunc
+	dialers  []*embedded.Dialer
 }
 
 func (s *session) proxyName(nodeID string) string {
@@ -326,21 +323,45 @@ func (s *session) hasNode(nodeID string) bool {
 	return ok
 }
 
-func (s *session) Close() {
-	if s == nil || s.proc == nil {
-		return
+// fetchFor returns the node's own fetcher, falling back to the shared fetch
+// hook used by unit tests.
+func (s *session) fetchFor(nodeID string) FetchFunc {
+	if s == nil {
+		return nil
 	}
-	_ = s.proc.Close()
+	if s.fetchers != nil {
+		if f, ok := s.fetchers[nodeID]; ok {
+			return f
+		}
+		if s.fetch == nil {
+			return nil
+		}
+	}
+	return s.fetch
 }
 
-// loadSessionNodes resolves the tenant nodes that can be rendered into one
-// engine config. Proxy names are assigned from the renderable slice, not from
-// the original scope order, so skipping an unusable node cannot shift the
-// name of every node after it. Skipped nodes are absent from the map and are
-// reported explicitly by RunPlan.
-func (r *Runner) loadSessionNodes(ctx context.Context, scope tenancy.Scope, nodeIDs []string) ([]*domain.Node, map[string]string) {
-	targets := make([]*domain.Node, 0, len(nodeIDs))
-	names := make(map[string]string, len(nodeIDs))
+func (s *session) Close() {
+	if s == nil {
+		return
+	}
+	for _, d := range s.dialers {
+		_ = d.Close()
+	}
+	s.dialers = nil
+}
+
+// sessionTarget is one node ready for dialing plus its stable proxy name.
+type sessionTarget struct {
+	nodeID string
+	name   string
+	node   *domain.Node
+}
+
+// loadSessionTargets resolves the tenant nodes that can be rendered and
+// assigns proxy names from the renderable slice, not the original scope
+// order, so skipping an unusable node cannot shift later names.
+func (r *Runner) loadSessionTargets(ctx context.Context, scope tenancy.Scope, nodeIDs []string) []sessionTarget {
+	out := make([]sessionTarget, 0, len(nodeIDs))
 	for _, nodeID := range nodeIDs {
 		node, creds, err := r.nodes.Node(ctx, scope, nodeID)
 		if err != nil {
@@ -353,15 +374,30 @@ func (r *Runner) loadSessionNodes(ctx context.Context, scope tenancy.Scope, node
 			node.Method, node.UUID, node.Username, node.Password, node.Flow =
 				creds.Method, creds.UUID, creds.Username, creds.Password, creds.Flow
 		}
-		name := "probe-" + strconv.Itoa(len(targets))
-		names[nodeID] = name
-		targets = append(targets, node)
+		out = append(out, sessionTarget{
+			nodeID: nodeID,
+			name:   "probe-" + strconv.Itoa(len(out)),
+			node:   node,
+		})
 	}
-	return targets, names
+	return out
 }
 
-// startSession launches one process for all selected nodes when no test fetch
-// hook is set. Controller and mixed-port are loopback-only with random secrets.
+// loadSessionNodes returns the renderable nodes and their assigned proxy
+// names. Skipped nodes are absent from the map and reported by RunPlan.
+func (r *Runner) loadSessionNodes(ctx context.Context, scope tenancy.Scope, nodeIDs []string) ([]*domain.Node, map[string]string) {
+	targets := r.loadSessionTargets(ctx, scope, nodeIDs)
+	nodes := make([]*domain.Node, 0, len(targets))
+	names := make(map[string]string, len(targets))
+	for _, t := range targets {
+		nodes = append(nodes, t.node)
+		names[t.nodeID] = t.name
+	}
+	return nodes, names
+}
+
+// startSession builds one embedded dialer per selected node when no test
+// fetch hook is set. Nothing is spawned and nothing listens on a port.
 func (r *Runner) startSession(ctx context.Context, scope tenancy.Scope, nodeIDs []string) (*session, error) {
 	if r.cfg.Fetch != nil {
 		names := make(map[string]string, len(nodeIDs))
@@ -370,64 +406,50 @@ func (r *Runner) startSession(ctx context.Context, scope tenancy.Scope, nodeIDs 
 		}
 		return &session{names: names, fetch: r.cfg.Fetch}, nil
 	}
-	targets, names := r.loadSessionNodes(ctx, scope, nodeIDs)
+	targets := r.loadSessionTargets(ctx, scope, nodeIDs)
 	if len(targets) == 0 {
 		return nil, fmt.Errorf("%s: no usable nodes in scope", ErrorCodeNodeCredentials)
 	}
-	controllerPort, err := runtime.FreeLoopbackPort()
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ErrorCodeEngine, err)
-	}
-	mixedPort, err := runtime.FreeLoopbackPort()
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ErrorCodeEngine, err)
-	}
-	controllerSecret, err := runtime.RandomHex(24)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ErrorCodeEngine, err)
-	}
-	inboundSecret, err := runtime.RandomHex(24)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ErrorCodeEngine, err)
-	}
-	configData, err := renderEngineConfig(GroupName, targets, controllerPort, mixedPort,
-		controllerSecret, "haomesh:"+inboundSecret)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ErrorCodeEngine, err)
-	}
-	proc, err := runtime.Start(ctx, ctx, runtime.Config{
-		Binary:         r.cfg.Binary,
-		TempPrefix:     "haomesh-detection-*",
-		StartupTimeout: r.cfg.StartupTimeout,
-		StopGrace:      r.cfg.StopGrace,
-		Env:            runtime.SafeEnv(),
-		ControllerAddr: "127.0.0.1:" + strconv.Itoa(controllerPort),
-		Secret:         controllerSecret,
-	}, configData)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", ErrorCodeEngine, err)
-	}
 	s := &session{
-		proc:      proc,
-		mixedPort: mixedPort,
-		names:     names,
+		names:    make(map[string]string, len(targets)),
+		fetchers: make(map[string]FetchFunc, len(targets)),
 	}
-	proxyUser := "haomesh"
-	proxyPass := inboundSecret
-	proxyURL := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(mixedPort))}
+	for _, t := range targets {
+		dialer, err := embedded.New(t.node, t.name)
+		if err != nil {
+			if r.logger != nil {
+				r.logger.Warn("detection node dialer unavailable", "node_id", t.nodeID, "error", err)
+			}
+			continue
+		}
+		s.dialers = append(s.dialers, dialer)
+		s.names[t.nodeID] = t.name
+		s.fetchers[t.nodeID] = r.newNodeFetcher(dialer)
+	}
+	if len(s.names) == 0 {
+		s.Close()
+		return nil, fmt.Errorf("%s: no usable nodes in scope", ErrorCodeEngine)
+	}
+	return s, nil
+}
+
+// newNodeFetcher builds the HTTP client for one embedded dialer. Redirects
+// are re-validated through netguard and /generate_204 probes never follow
+// them silently (Google /sorry CAPTCHA pages and captive portals must
+// classify as non-204).
+func (r *Runner) newNodeFetcher(dialer *embedded.Dialer) FetchFunc {
+	transport := &http.Transport{
+		DialContext:        dialer.DialContext,
+		DisableKeepAlives:  true,
+		DisableCompression: true,
+		ForceAttemptHTTP2:  true,
+	}
 	client := &http.Client{
-		Transport: &http.Transport{
-			Proxy:              http.ProxyURL(proxyURL),
-			ProxyConnectHeader: http.Header{"Proxy-Authorization": []string{"Basic " + basicAuth(proxyUser, proxyPass)}},
-			DisableKeepAlives:  true,
-			DisableCompression: true,
-		},
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if err := r.ValidateTargetURL(req.Context(), req.URL.String()); err != nil {
 				return err
 			}
-			// Never silently follow redirects on /generate_204 connectivity probes so
-			// Google /sorry CAPTCHA pages and captive portals are detected as non-204.
 			if len(via) > 0 && strings.Contains(strings.ToLower(via[0].URL.Path), "generate_204") {
 				return http.ErrUseLastResponse
 			}
@@ -437,7 +459,7 @@ func (r *Runner) startSession(ctx context.Context, scope tenancy.Scope, nodeIDs 
 			return nil
 		},
 	}
-	s.fetch = func(ctx context.Context, rawURL string, headers http.Header, _ int64) (*http.Response, error) {
+	return func(ctx context.Context, rawURL string, headers http.Header, _ int64) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 		if err != nil {
 			return nil, err
@@ -447,39 +469,8 @@ func (r *Runner) startSession(ctx context.Context, scope tenancy.Scope, nodeIDs 
 				req.Header.Add(key, value)
 			}
 		}
-		req.Header.Set("Proxy-Authorization", "Basic "+basicAuth(proxyUser, proxyPass))
 		return client.Do(req)
 	}
-	return s, nil
-}
-
-// selectProxy switches the select group to name via the authenticated controller.
-func (s *session) selectProxy(ctx context.Context, name string, timeout time.Duration) error {
-	if s == nil || s.proc == nil {
-		return nil
-	}
-	payload, err := json.Marshal(map[string]string{"name": name})
-	if err != nil {
-		return fmt.Errorf("encode selection: %w", err)
-	}
-	reqCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodPut,
-		s.proc.ControllerURL()+"/proxies/"+url.PathEscape(GroupName), bytes.NewReader(payload))
-	if err != nil {
-		return fmt.Errorf("build selection request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	s.proc.Authorize(req)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("controller selection: %w", err)
-	}
-	defer func() { _, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024)); _ = resp.Body.Close() }()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("controller selection returned HTTP %d", resp.StatusCode)
-	}
-	return nil
 }
 
 // observe classifies one target through the selected proxy.
@@ -498,20 +489,12 @@ func (r *Runner) observe(ctx context.Context, nodeID, proxyName string, target T
 		finish()
 		return obs
 	}
-	if session != nil && session.proc != nil {
-		if err := session.selectProxy(ctx, proxyName, r.cfg.RequestTimeout); err != nil {
-			obs.Evidence = sanitizeEvidence(err.Error())
-			obs.ErrorCode = ErrorCodeEngine
-			finish()
-			return obs
-		}
-	}
 	reqCtx, cancel := context.WithTimeout(ctx, r.cfg.RequestTimeout)
 	defer cancel()
 	var resp *http.Response
 	var err error
-	if session != nil && session.fetch != nil {
-		resp, err = session.fetch(reqCtx, target.URL, nil, r.cfg.MaxBodyBytes)
+	if fetch := session.fetchFor(nodeID); fetch != nil {
+		resp, err = fetch(reqCtx, target.URL, nil, r.cfg.MaxBodyBytes)
 	} else {
 		err = errors.New("detection: no fetcher configured")
 	}
@@ -539,40 +522,6 @@ func (r *Runner) observe(ctx context.Context, nodeID, proxyName string, target T
 	}
 	finish()
 	return obs
-}
-
-func renderEngineConfig(group string, nodes []*domain.Node, controllerPort, mixedPort int, controllerSecret, inboundAuth string) ([]byte, error) {
-	proxies := make([]map[string]any, 0, len(nodes))
-	names := make([]string, 0, len(nodes))
-	for i, node := range nodes {
-		name := "probe-" + strconv.Itoa(i)
-		proxy, err := protocol.RenderClashProxy(node, name)
-		if err != nil {
-			return nil, fmt.Errorf("render proxy %s: %w", name, err)
-		}
-		proxies = append(proxies, proxy)
-		names = append(names, name)
-	}
-	doc := map[string]any{
-		"mixed-port":          mixedPort,
-		"bind-address":        "127.0.0.1",
-		"allow-lan":           false,
-		"mode":                "rule",
-		"log-level":           "warning",
-		"external-controller": "127.0.0.1:" + strconv.Itoa(controllerPort),
-		"secret":              controllerSecret,
-		"geodata-mode":        false,
-		"geo-auto-update":     false,
-		"authentication":      []string{inboundAuth},
-		"proxies":             proxies,
-		"proxy-groups":        []map[string]any{{"name": group, "type": "select", "proxies": names}},
-		"rules":               []string{"MATCH," + group},
-	}
-	data, err := yaml.Marshal(doc)
-	if err != nil {
-		return nil, fmt.Errorf("marshal engine config: %w", err)
-	}
-	return data, nil
 }
 
 func readBounded(body io.Reader, limit int64) ([]byte, error) {
@@ -616,8 +565,4 @@ func sanitizeEvidence(s string) string {
 		s = s[:300]
 	}
 	return s
-}
-
-func basicAuth(user, pass string) string {
-	return base64.StdEncoding.EncodeToString([]byte(user + ":" + pass))
 }

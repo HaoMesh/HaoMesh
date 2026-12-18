@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"haomesh/internal/engine/detection"
@@ -201,12 +202,151 @@ func firstTarget(targets map[string][]string, id string) string {
 	return targets[id][0]
 }
 
+// connectivityProbe is one target's outcome inside the connectivity check.
+type connectivityProbe struct {
+	rawURL       string
+	hostKey      string
+	state        string
+	reason       string
+	httpStatus   int
+	latencyMS    int
+	bodyBytes    int
+	isGoogleMain bool
+	isGstatic    bool
+}
+
+// probeConnectivityTarget fetches one connectivity target and classifies it
+// strictly: a plain 2xx is not proof that the exit really reaches the
+// internet, so a hijacked 200 page, a /sorry redirect, or a trace without ip=
+// all count as blocked.
+func (e *Engine) probeConnectivityTarget(ctx context.Context, session Provider, rawURL string) connectivityProbe {
+	lowerURL := strings.ToLower(rawURL)
+	probe := connectivityProbe{
+		rawURL:       rawURL,
+		hostKey:      providerName(rawURL),
+		state:        StatusUnknown,
+		isGoogleMain: strings.Contains(lowerURL, "google.com") && !strings.Contains(lowerURL, "gstatic.com"),
+		isGstatic:    strings.Contains(lowerURL, "gstatic.com"),
+	}
+	is204 := strings.Contains(lowerURL, "generate_204")
+	isTrace := strings.Contains(lowerURL, "cdn-cgi/trace")
+	start := now()
+	body, headers, status, err := e.fetch(ctx, session, rawURL)
+	probe.latencyMS = elapsedMS(start)
+	if err != nil {
+		probe.state = StatusError
+		probe.reason = "transport_error"
+		return probe
+	}
+	probe.httpStatus = status
+	probe.bodyBytes = len(body)
+	probe.reason = "ok"
+	switch {
+	case is204:
+		switch {
+		case status == http.StatusNoContent && len(body) == 0:
+			probe.state = StatusOK
+			probe.reason = "strict_204_ok"
+		case status >= 300 && status < 400:
+			probe.state = StatusBlocked
+			loc := strings.ToLower(headers.Get("Location"))
+			if strings.Contains(loc, "/sorry") || strings.Contains(loc, "captcha") {
+				probe.reason = "google_sorry_captcha"
+			} else {
+				probe.reason = "redirected_non_204"
+			}
+		case status == http.StatusForbidden || status == http.StatusTooManyRequests:
+			probe.state = StatusBlocked
+			probe.reason = "rate_limited_or_blocked"
+		case status == http.StatusOK:
+			probe.state = StatusBlocked
+			probe.reason = "hijacked_200_non_204"
+		default:
+			probe.state = StatusUnknown
+			probe.reason = fmt.Sprintf("unexpected_http_%d", status)
+		}
+	case isTrace:
+		if status == http.StatusOK && strings.Contains(string(body), "ip=") {
+			probe.state = StatusOK
+			probe.reason = "payload_verified"
+		} else if status == http.StatusForbidden || status == http.StatusTooManyRequests {
+			probe.state = StatusBlocked
+			probe.reason = "cloudflare_blocked"
+		} else {
+			probe.state = StatusBlocked
+			probe.reason = "invalid_trace_payload"
+		}
+	default:
+		if status >= 200 && status < 300 {
+			probe.state = StatusOK
+		} else if status == http.StatusForbidden || status == http.StatusTooManyRequests {
+			probe.state = StatusBlocked
+			probe.reason = "http_blocked"
+		} else {
+			probe.state = StatusUnknown
+			probe.reason = fmt.Sprintf("http_%d", status)
+		}
+	}
+	return probe
+}
+
+// probeHTTPSConnect reports whether the node can tunnel HTTPS at all (an HTTP
+// proxy that only forwards plain HTTP answers CONNECT with 400).
+func (e *Engine) probeHTTPSConnect(ctx context.Context, session Provider) map[string]any {
+	caps := map[string]any{"httpsConnect": false}
+	probe := strings.TrimSpace(e.cfg.ConnectivityHTTPSProbe)
+	if probe == "" {
+		return caps
+	}
+	start := now()
+	_, _, status, err := e.fetch(ctx, session, probe)
+	caps["httpsLatencyMs"] = elapsedMS(start)
+	switch {
+	case err == nil && status < http.StatusBadRequest:
+		caps["httpsConnect"] = true
+		caps["httpsStatus"] = status
+	case err != nil:
+		caps["httpsError"] = detection.SanitizeEvidence(err.Error())
+	default:
+		caps["httpsStatus"] = status
+	}
+	return caps
+}
+
 func (e *Engine) checkConnectivity(ctx context.Context, session Provider) Response {
 	targets := e.cfg.Targets[CheckConnectivity]
+	connectivityMode := "default"
+	if nodeContextFrom(ctx).CNConnectivity() && len(e.cfg.CNConnectivityTargets) > 0 {
+		targets = e.cfg.CNConnectivityTargets
+		connectivityMode = "cn"
+	}
 	if len(targets) == 0 {
 		return Response{Status: StatusError, Data: map[string]any{}, Evidence: "no configured targets"}
 	}
-	perTarget := make(map[string]any, len(targets))
+
+	// Every target is probed concurrently: a dead proxy burns the full timeout
+	// per target, and a sequential loop made one node take up to 40s (three
+	// targets plus the CONNECT probe) instead of one timeout.
+	probes := make([]connectivityProbe, len(targets))
+	var caps map[string]any
+	var wg sync.WaitGroup
+	for i, rawURL := range targets {
+		wg.Add(1)
+		go func(i int, rawURL string) {
+			defer wg.Done()
+			probes[i] = e.probeConnectivityTarget(ctx, session, rawURL)
+		}(i, rawURL)
+	}
+	if connectivityMode == "cn" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			caps = e.probeHTTPSConnect(ctx, session)
+		}()
+	}
+	wg.Wait()
+
+	perTarget := make(map[string]any, len(probes))
 	ok := 0
 	blockedCount := 0
 	var (
@@ -217,109 +357,41 @@ func (e *Engine) checkConnectivity(ctx context.Context, session Provider) Respon
 		latencySum int
 		latencyCnt int
 	)
-
-	for _, rawURL := range targets {
-		lowerURL := strings.ToLower(rawURL)
-		hostKey := providerName(rawURL)
+	for _, probe := range probes {
+		hostKey := probe.hostKey
 		if _, exists := perTarget[hostKey]; exists {
-			hostKey = rawURL
+			hostKey = probe.rawURL
 		}
-		is204 := strings.Contains(lowerURL, "generate_204")
-		isTrace := strings.Contains(lowerURL, "cdn-cgi/trace")
-		isGoogleMain := strings.Contains(lowerURL, "google.com") && !strings.Contains(lowerURL, "gstatic.com")
-		isGstatic := strings.Contains(lowerURL, "gstatic.com")
-		if isGoogleMain {
+		var httpStatus any
+		if probe.httpStatus > 0 {
+			httpStatus = probe.httpStatus
+		}
+		perTarget[hostKey] = map[string]any{
+			"status":     probe.state,
+			"httpStatus": httpStatus,
+			"latencyMs":  probe.latencyMS,
+			"bodyBytes":  probe.bodyBytes,
+			"reason":     probe.reason,
+		}
+		if probe.isGoogleMain {
 			hasGoogle = true
 		}
-		if isGstatic {
+		if probe.isGstatic {
 			hasGstatic = true
 		}
-
-		start := now()
-		body, headers, status, err := e.fetch(ctx, session, rawURL)
-		latency := elapsedMS(start)
-		if err != nil {
-			perTarget[hostKey] = map[string]any{
-				"status":     StatusError,
-				"httpStatus": nil,
-				"latencyMs":  latency,
-				"reason":     "transport_error",
-			}
-			continue
-		}
-
-		targetState := statusFromHTTP(status)
-		reason := "ok"
-		// Connectivity is always verified strictly: a plain 2xx is not proof
-		// that the exit really reaches the internet, so a hijacked 200 page, a
-		// /sorry redirect, or a trace without ip= all count as blocked.
-		switch {
-		case is204:
-			switch {
-			case status == http.StatusNoContent && len(body) == 0:
-				targetState = StatusOK
-				reason = "strict_204_ok"
-			case status >= 300 && status < 400:
-				targetState = StatusBlocked
-				loc := strings.ToLower(headers.Get("Location"))
-				if strings.Contains(loc, "/sorry") || strings.Contains(loc, "captcha") {
-					reason = "google_sorry_captcha"
-				} else {
-					reason = "redirected_non_204"
-				}
-			case status == http.StatusForbidden || status == http.StatusTooManyRequests:
-				targetState = StatusBlocked
-				reason = "rate_limited_or_blocked"
-			case status == http.StatusOK:
-				targetState = StatusBlocked
-				reason = "hijacked_200_non_204"
-			default:
-				targetState = StatusUnknown
-				reason = fmt.Sprintf("unexpected_http_%d", status)
-			}
-		case isTrace:
-			if status == http.StatusOK && strings.Contains(string(body), "ip=") {
-				targetState = StatusOK
-				reason = "payload_verified"
-			} else if status == http.StatusForbidden || status == http.StatusTooManyRequests {
-				targetState = StatusBlocked
-				reason = "cloudflare_blocked"
-			} else {
-				targetState = StatusBlocked
-				reason = "invalid_trace_payload"
-			}
-		default:
-			if status >= 200 && status < 300 {
-				targetState = StatusOK
-			} else if status == http.StatusForbidden || status == http.StatusTooManyRequests {
-				targetState = StatusBlocked
-				reason = "http_blocked"
-			} else {
-				targetState = StatusUnknown
-				reason = fmt.Sprintf("http_%d", status)
-			}
-		}
-
-		if targetState == StatusOK {
+		switch probe.state {
+		case StatusOK:
 			ok++
-			latencySum += latency
+			latencySum += probe.latencyMS
 			latencyCnt++
-			if isGoogleMain {
+			if probe.isGoogleMain {
 				googleOK = true
 			}
-			if isGstatic {
+			if probe.isGstatic {
 				gstaticOK = true
 			}
-		} else if targetState == StatusBlocked {
+		case StatusBlocked:
 			blockedCount++
-		}
-
-		perTarget[hostKey] = map[string]any{
-			"status":     targetState,
-			"httpStatus": status,
-			"latencyMs":  latency,
-			"bodyBytes":  len(body),
-			"reason":     reason,
 		}
 	}
 
@@ -342,12 +414,16 @@ func (e *Engine) checkConnectivity(ctx context.Context, session Provider) Respon
 		"total":                len(targets),
 		"usable":               state == StatusOK,
 		"falsePositiveLatency": falsePositiveLatency,
+		"connectivityMode":     connectivityMode,
 	}
 	if hasGoogle {
 		data["googleReachable"] = googleOK
 	}
 	if latencyCnt > 0 {
 		data["avgLatencyMs"] = latencySum / latencyCnt
+	}
+	if connectivityMode == "cn" && caps != nil {
+		data["capabilities"] = caps
 	}
 
 	evidenceDetail := fmt.Sprintf("%d/%d reachable", ok, len(targets))

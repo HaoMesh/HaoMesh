@@ -167,7 +167,8 @@ export function OverviewPage() {
     const freeSources = sources.filter(
       (source) =>
         source.category === "public_free" ||
-        source.category === "wild",
+        source.category === "wild" ||
+        source.category === "transparent",
     ).length
     const paidSources = sources.length - freeSources
     const activeShares = shares.filter((share) => {
@@ -226,14 +227,17 @@ export function OverviewPage() {
   const assetPartition = useMemo(() => {
     let mainstream = 0
     let free = 0
+    let transparent = 0
     for (const item of nodeFacets?.sourceCategory ?? []) {
       if (item.value === "public_free" || item.value === "wild") {
         free += item.count
+      } else if (item.value === "transparent") {
+        transparent += item.count
       } else {
         mainstream += item.count
       }
     }
-    return { mainstream, free }
+    return { mainstream, free, transparent }
   }, [nodeFacets])
   const attentionItems = useMemo(() => {
     const items: Array<{
@@ -428,9 +432,10 @@ export function OverviewPage() {
               {stats.nodes.toLocaleString()}
             </span>
             <span className="text-xs text-muted-foreground">
-              {t("{main} stable · {free} free", {
+              {t("{main} stable · {free} free · {transparent} transparent", {
                 main: assetPartition.mainstream.toLocaleString(),
                 free: assetPartition.free.toLocaleString(),
+                transparent: assetPartition.transparent.toLocaleString(),
               })}
             </span>
           </div>

@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"haomesh/internal/model"
+	"haomesh/internal/schedule"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -59,6 +61,10 @@ func (r *SourceRepository) Create(ctx context.Context, scope TenantScope, s Sour
 			s.ProbeTrafficBudgetBytes = nil
 		}
 	}
+	s.RefreshCron = strings.TrimSpace(s.RefreshCron)
+	if s.RefreshCron != "" && !schedule.Valid(s.RefreshCron) {
+		return nil, fmt.Errorf("invalid refreshCron expression")
+	}
 	if s.RefreshIntervalSec == 0 {
 		s.RefreshIntervalSec = 3600
 	}
@@ -86,10 +92,10 @@ func (r *SourceRepository) Create(ctx context.Context, scope TenantScope, s Sour
 		  etag, last_modified, no_speedtest, quota_bytes, used_bytes, expires_at, probe_traffic_budget_bytes,
 		  note, headers, schedule_enabled, name_filter, protocol_allow, protocol_deny,
 		  logo, group_name, parse_usage, insecure_tls, recheck_after_refresh, auto_country,
-		  name_replacements, unique_names, proxy_node_id, name_exclude)
+		  name_replacements, unique_names, proxy_node_id, name_exclude, refresh_cron)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
 		         $20,$21::jsonb,$22,$23,$24,$25,
-		         $26,$27,$28,$29,$30,$31,$32::jsonb,$33,$34::uuid,$35)
+		         $26,$27,$28,$29,$30,$31,$32::jsonb,$33,$34::uuid,$35,$36)
 		 RETURNING created_at, updated_at`,
 		s.ID, s.TenantID, s.Name, s.NamePrefix, s.Kind, nullableString(s.URL), s.Visibility, s.TrustClass, s.Category,
 		s.RefreshIntervalSec, s.UserAgent, s.Enabled, nullableString(s.ETag), nullableString(s.LastModified),
@@ -97,7 +103,7 @@ func (r *SourceRepository) Create(ctx context.Context, scope TenantScope, s Sour
 		s.Note, string(headersJSON), s.ScheduleEnabled, s.NameFilter,
 		stringSliceArg(s.ProtocolAllow), stringSliceArg(s.ProtocolDeny),
 		s.Logo, s.GroupName, s.ParseUsage, s.InsecureTLS, s.RecheckAfterRefresh, s.AutoCountry,
-		string(replacementsJSON), s.UniqueNames, nullableString(s.ProxyNodeID), s.NameExclude).
+		string(replacementsJSON), s.UniqueNames, nullableString(s.ProxyNodeID), s.NameExclude, s.RefreshCron).
 		Scan(&s.CreatedAt, &s.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -180,6 +186,13 @@ func (r *SourceRepository) Update(ctx context.Context, scope TenantScope, id str
 		}
 		in.Category = &category
 	}
+	if in.RefreshCron != nil {
+		trimmed := strings.TrimSpace(*in.RefreshCron)
+		if trimmed != "" && !schedule.Valid(trimmed) {
+			return nil, fmt.Errorf("invalid refreshCron expression")
+		}
+		in.RefreshCron = &trimmed
+	}
 	var setBudget bool
 	var budgetVal int64
 	if in.ProbeTrafficBudgetBytes != nil {
@@ -224,6 +237,7 @@ func (r *SourceRepository) Update(ctx context.Context, scope TenantScope, id str
 		   unique_names = COALESCE($41, unique_names),
 		   proxy_node_id = CASE WHEN $42::boolean THEN NULLIF($43, '')::uuid ELSE proxy_node_id END,
 		   kind = COALESCE($44, kind),
+		   refresh_cron = CASE WHEN $47::boolean THEN $48 ELSE refresh_cron END,
 		   probe_traffic_budget_bytes = CASE
 		     WHEN $16::boolean THEN NULLIF($17::bigint, 0)
 		     ELSE probe_traffic_budget_bytes
@@ -248,7 +262,7 @@ func (r *SourceRepository) Update(ctx context.Context, scope TenantScope, id str
 		in.ParseUsage, in.InsecureTLS, in.RecheckAfterRefresh, in.AutoCountry,
 		in.NameReplacements != nil, replacementsArg(in.NameReplacements), in.UniqueNames,
 		in.ProxyNodeID != nil, optionalString(in.ProxyNodeID), optionalString(in.Kind),
-		in.NameExclude != nil, optionalString(in.NameExclude))
+		in.NameExclude != nil, optionalString(in.NameExclude), in.RefreshCron != nil, optionalString(in.RefreshCron))
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +353,7 @@ func (r *SourceRepository) scanOne(ctx context.Context, where string, args ...an
 // latest content snapshot keeps the last successful/parse_error entry counts;
 // not_modified rows are attempts only and do not affect content metrics.
 const sourceSelect = `SELECT s.id::text, s.tenant_id::text, s.name, COALESCE(s.name_prefix,''), s.kind, COALESCE(s.url,''), s.visibility, s.trust_class, s.category,
-	       s.refresh_interval_sec, s.user_agent, s.enabled, s.archived_at, COALESCE(s.etag,''), COALESCE(s.last_modified,''),
+	       s.refresh_interval_sec, COALESCE(s.refresh_cron,''), s.user_agent, s.enabled, s.archived_at, COALESCE(s.etag,''), COALESCE(s.last_modified,''),
 	       s.note, s.headers::text, s.schedule_enabled, s.name_filter, s.name_exclude, s.protocol_allow, s.protocol_deny,
 	       s.logo, s.group_name, s.parse_usage, s.insecure_tls, s.recheck_after_refresh, s.auto_country,
 	       s.name_replacements::text, s.unique_names, s.proxy_node_id::text,
@@ -376,7 +390,7 @@ func scanSource(row rowScanner) (*Source, error) {
 	var headersJSON, replacementsJSON string
 	var proxyNodeID pgtype.UUID
 	err := row.Scan(&s.ID, &s.TenantID, &s.Name, &s.NamePrefix, &s.Kind, &s.URL, &s.Visibility, &s.TrustClass, &s.Category,
-		&s.RefreshIntervalSec, &s.UserAgent, &s.Enabled, &archived, &s.ETag, &s.LastModified,
+		&s.RefreshIntervalSec, &s.RefreshCron, &s.UserAgent, &s.Enabled, &archived, &s.ETag, &s.LastModified,
 		&s.Note, &headersJSON, &s.ScheduleEnabled, &s.NameFilter, &s.NameExclude, &s.ProtocolAllow, &s.ProtocolDeny,
 		&s.Logo, &s.GroupName, &s.ParseUsage, &s.InsecureTLS, &s.RecheckAfterRefresh, &s.AutoCountry,
 		&replacementsJSON, &s.UniqueNames, &proxyNodeID,

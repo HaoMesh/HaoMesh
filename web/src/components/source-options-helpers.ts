@@ -35,6 +35,7 @@ export interface SourceNameReplacementRow {
 export interface SourceOptionsDraft {
   scheduleEnabled: boolean
   refreshInterval: string
+  refreshCron: string
   userAgent: string
   headers: SourceHeaderRow[]
   note: string
@@ -76,6 +77,7 @@ export function sourceNameReplacements(
 
 export function createSourceOptionsDraft(source?: {
   refreshIntervalSec?: number
+  refreshCron?: string
   scheduleEnabled?: boolean
   userAgent?: string
   headers?: Record<string, string>
@@ -100,6 +102,7 @@ export function createSourceOptionsDraft(source?: {
   return {
     scheduleEnabled: source?.scheduleEnabled ?? true,
     refreshInterval: String(source?.refreshIntervalSec ?? 3600),
+    refreshCron: source?.refreshCron ?? "",
     userAgent: source?.userAgent ?? "",
     headers: headers.length > 0 ? headers : [],
     note: source?.note ?? "",

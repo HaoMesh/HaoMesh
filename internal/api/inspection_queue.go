@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
 
 	"haomesh/internal/config"
+	"haomesh/internal/engine/inspection"
 	"haomesh/internal/inspectioncenter"
 	"haomesh/internal/model"
 	"haomesh/internal/rules"
@@ -43,6 +45,9 @@ type InspectionQueue struct {
 	wg             sync.WaitGroup
 	taggedMu       sync.Mutex
 	taggedJobs     map[string]time.Time
+	relayMu        sync.Mutex
+	relayIDs       []string
+	relayAt        time.Time
 }
 
 // StartInspectionQueue builds and starts the queue. The caller owns ctx (the
@@ -263,6 +268,23 @@ func (q *InspectionQueue) runSchedulesOnce(ctx context.Context) {
 	}
 }
 
+// nodeContextFor returns the node attributes that decide whether the
+// connectivity check uses the CN-facing target list.
+func (q *InspectionQueue) nodeContextFor(ctx context.Context, scope tenancy.Scope, nodeID string) inspection.NodeContext {
+	if q.exec == nil || q.exec.store == nil {
+		return inspection.NodeContext{}
+	}
+	node, err := store.NewNodeRepository(q.exec.store).GetByID(ctx, scope, nodeID)
+	if err != nil || node == nil {
+		return inspection.NodeContext{}
+	}
+	return inspection.NodeContext{
+		SourceCategory: node.SourceCategory,
+		Country:        node.LastCountry,
+		DisplayName:    node.DisplayName,
+	}
+}
+
 // executeItem runs one claimed item through the inspector. Every path stores a
 // terminal item state; node_inspections is marked failed whenever the run
 // created a pending row but could not complete it.
@@ -307,12 +329,20 @@ func (q *InspectionQueue) executeItem(ctx context.Context, scope tenancy.Scope, 
 			"engine_unavailable", err.Error())
 		return
 	}
-	results, err := engine.Run(execCtx, scope, item.NodeID, item.Checks)
+	nodeCtx := q.nodeContextFor(execCtx, scope, item.NodeID)
+	results, err := engine.RunWithNodeContext(execCtx, scope, item.NodeID, item.Checks, nodeCtx)
 	if err != nil {
 		q.failNodeInspection(scope, created, "run_failed", err)
 		q.finishItem(scope, item, model.InspectionItemStatusFailed, created.ID, created.RunID,
 			"run_failed", err.Error())
 		return
+	}
+	// Direct connectivity failed: give the node one second opinion through a
+	// HK/SG/US relay before calling it unreachable.
+	if conn, ok := results[inspection.CheckConnectivity]; ok && shouldRecheckConnectivity(conn, nodeCtx) {
+		if rechecked, ok := q.recheckViaRelay(execCtx, scope, item.NodeID, nodeCtx, conn); ok {
+			results[inspection.CheckConnectivity] = rechecked
+		}
 	}
 	encoded := make(map[string]json.RawMessage, len(results))
 	for id, response := range results {
@@ -461,4 +491,84 @@ func (q *InspectionQueue) autoApplyTagRules(scope tenancy.Scope, jobID string) {
 		JobID:  jobID,
 		Status: "tagged",
 	})
+}
+
+// relayCandidates returns (and caches for a minute) the HK/SG/US relay nodes
+// used for the cross-region connectivity recheck. role:relay tags win; when
+// none is configured it falls back to trustable non-transparent HK/SG/US nodes.
+func (q *InspectionQueue) relayCandidates(ctx context.Context, scope tenancy.Scope) []string {
+	q.relayMu.Lock()
+	defer q.relayMu.Unlock()
+	if !q.relayAt.IsZero() && time.Since(q.relayAt) < time.Minute {
+		return q.relayIDs
+	}
+	repo := store.NewInspectionRepository(q.exec.store)
+	ids, err := repo.RelayCandidateIDs(ctx, scope, 1)
+	if err != nil || len(ids) == 0 {
+		ids, _ = repo.RelayFallbackIDs(ctx, scope, 1)
+	}
+	q.relayIDs = ids
+	q.relayAt = time.Now()
+	return ids
+}
+
+// recheckViaRelay retries the connectivity check through a HK/SG/US relay
+// node when the direct attempt failed. On success the returned response is
+// marked with data.viaRelay (which makes Complete() record the role:landing and
+// flag:cn_blocked auto tags and resets the validity backoff).
+func (q *InspectionQueue) recheckViaRelay(ctx context.Context, scope tenancy.Scope, nodeID string,
+	nodeCtx inspection.NodeContext, direct inspection.Response) (inspection.Response, bool) {
+	relayIDs := q.relayCandidates(ctx, scope)
+	if len(relayIDs) == 0 {
+		return inspection.Response{}, false
+	}
+	engine, err := q.exec.forScope(ctx, scope)
+	if err != nil {
+		return inspection.Response{}, false
+	}
+	runner := newDetectionRunner(q.exec.cfg, q.exec.store, q.exec.logger)
+	for _, relayID := range relayIDs {
+		// One attempt is enough: a relay that cannot reach the target will not
+		// be fixed by trying more relays in sequence, and each attempt can burn
+		// a full probe timeout.
+		attemptCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		sess, err := runner.StartChainedInspectionSession(attemptCtx, scope, relayID, nodeID)
+		if err != nil {
+			cancel()
+			continue
+		}
+		out := engine.RunWithSession(attemptCtx, sess, []string{inspection.CheckConnectivity}, nodeCtx)
+		sess.Close()
+		cancel()
+		resp, ok := out[inspection.CheckConnectivity]
+		if !ok || resp.Status != inspection.StatusOK {
+			continue
+		}
+		if resp.Data == nil {
+			resp.Data = map[string]any{}
+		}
+		resp.Data["viaRelay"] = relayID
+		resp.Data["directStatus"] = direct.Status
+		resp.Data["directEvidence"] = direct.Evidence
+		resp.Evidence = fmt.Sprintf("via relay %s: %s", relayID, resp.Evidence)
+		return resp, true
+	}
+	return inspection.Response{}, false
+}
+
+// shouldRecheckConnectivity applies the relay recheck to connectivity results
+// that did not prove the node usable: unknown (all targets unreachable) and
+// blocked (reachable but blocked) both get one second opinion from a relay.
+func shouldRecheckConnectivity(resp inspection.Response, nodeCtx inspection.NodeContext) bool {
+	// Only a transport-level failure gets a second opinion: a blocked verdict
+	// means the exit is reachable but filtered, and a relay on the same exit
+	// cannot change that. Transparent junk dominates the pool, so it is kept
+	// out of the relay path entirely.
+	switch nodeCtx.SourceCategory {
+	case "transparent", "public_free", "wild":
+		// Free pools are cheap to replace and dominate the node table; a
+		// chain attempt per dead free node would multiply the sweep runtime.
+		return false
+	}
+	return resp.Status == inspection.StatusUnknown
 }

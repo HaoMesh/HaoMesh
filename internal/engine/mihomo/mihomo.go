@@ -175,7 +175,7 @@ type Engine struct {
 // controller secret. It does not touch the filesystem or start a process.
 func New(cfg Config) (*Engine, error) {
 	if strings.TrimSpace(cfg.Binary) == "" {
-		return nil, fmt.Errorf("mihomo: Binary is required")
+		cfg.Binary = runtime.EmbeddedKernel
 	}
 	if cfg.TestURL == "" {
 		cfg.TestURL = DefaultTestURL
@@ -258,8 +258,10 @@ func (e *Engine) Start(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, err := exec.LookPath(e.cfg.Binary); err != nil {
-		return fmt.Errorf("%s: mihomo binary %q: %w", ErrorCodeEngineStartFailed, e.cfg.Binary, err)
+	if !runtime.IsEmbeddedKernel(e.cfg.Binary) {
+		if _, err := exec.LookPath(e.cfg.Binary); err != nil {
+			return fmt.Errorf("%s: mihomo binary %q: %w", ErrorCodeEngineStartFailed, e.cfg.Binary, err)
+		}
 	}
 	return nil
 }

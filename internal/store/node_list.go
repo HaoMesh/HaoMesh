@@ -262,6 +262,24 @@ func nodeSortSpecFor(key NodeSortKey) (nodeSortSpec, bool) {
 type NodeSearchInput = model.NodeSearchInput
 type NodeSearchResult = model.NodeSearchResult
 
+// nodeVisiblePredicate keeps a node in the node catalog while it either has
+// no sighting at all (a node no source owns), or at least one sighting from a
+// source that is switched on and not archived. Every sighting, active or
+// superseded, records that the source contributed the node, so switching a
+// source off in Sources hides every node only that source ever provided; a
+// node another enabled source still (or once) listed stays visible, and
+// switching the source back on brings its nodes back. Shared by every
+// node-management read (list, stats, facets, groups) so their counts agree.
+const nodeVisiblePredicate = `(
+		NOT EXISTS (SELECT 1 FROM sightings vs WHERE vs.tenant_id = n.tenant_id AND vs.node_id = n.id)
+		OR EXISTS (
+			SELECT 1 FROM sightings vs
+			JOIN sources vsrc ON vsrc.id = vs.source_id AND vsrc.tenant_id = vs.tenant_id
+			WHERE vs.tenant_id = n.tenant_id AND vs.node_id = n.id
+			  AND vsrc.enabled AND vsrc.archived_at IS NULL
+		)
+	)`
+
 // buildNodeWhere compiles the shared list/stats/facets predicate. $1 is the
 // tenant id; query parameters start at $2. The flag:blocked exclusion is part
 // of every read path, matching the pre-D-049 list. When groupBy is set, the
@@ -271,7 +289,7 @@ func buildNodeWhere(q string, groupBy NodeGroupKey, group string) (string, []any
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: %v", ErrInvalidQuery, err)
 	}
-	sql := `n.tenant_id = $1 AND NOT ('flag:blocked' = ANY(n.tag_keys)) AND (` + where + `)`
+	sql := `n.tenant_id = $1 AND NOT ('flag:blocked' = ANY(n.tag_keys)) AND ` + nodeVisiblePredicate + ` AND (` + where + `)`
 	if groupBy == "" {
 		if group != "" {
 			return "", nil, fmt.Errorf("%w: group requires groupBy", ErrInvalidGroupBy)

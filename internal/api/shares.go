@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"haomesh/internal/model"
+	"haomesh/internal/notify"
 	"haomesh/internal/query"
 	"haomesh/internal/share"
 	"haomesh/internal/tenancy"
@@ -40,6 +41,8 @@ type createShareRequest struct {
 	IncludeRegex    string            `json:"includeRegex"`
 	Deduplicate     *bool             `json:"deduplicate"`
 	OnlyHealthy     bool              `json:"onlyHealthy"`
+	MaxLatencyMs    int               `json:"maxLatencyMs"`
+	NameTemplate    string            `json:"nameTemplate"`
 	ChainIDs        []string          `json:"chainIds"`
 }
 
@@ -66,6 +69,8 @@ type shareResponse struct {
 	IncludeRegex     string            `json:"includeRegex,omitempty"`
 	Deduplicate      bool              `json:"deduplicate"`
 	OnlyHealthy      bool              `json:"onlyHealthy"`
+	MaxLatencyMs     int               `json:"maxLatencyMs"`
+	NameTemplate     string            `json:"nameTemplate"`
 	ChainIDs         []string          `json:"chainIds"`
 	CreatedAt        string            `json:"createdAt"`
 	UpdatedAt        string            `json:"updatedAt"`
@@ -117,6 +122,8 @@ type updateShareRequest struct {
 	IncludeRegex    *string            `json:"includeRegex"`
 	Deduplicate     *bool              `json:"deduplicate"`
 	OnlyHealthy     *bool              `json:"onlyHealthy"`
+	MaxLatencyMs    *int               `json:"maxLatencyMs"`
+	NameTemplate    *string            `json:"nameTemplate"`
 	ChainIDs        *[]string          `json:"chainIds"`
 }
 
@@ -136,7 +143,7 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !model.ValidShareFormat(req.Format) {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid_format", "format must be auto, clash, singbox, surge, base64, links or v2ray")
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_format", "format must be auto, clash, singbox, surge, base64, links, v2ray, stash, surfboard or loon")
 		return
 	}
 	selectionMode := strings.ToLower(strings.TrimSpace(req.SelectionMode))
@@ -186,6 +193,10 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.MaxDevices < 0 || req.MaxDevices > model.MaxShareDevices {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_max_devices", "maxDevices must be 0 (unlimited) or between 1 and 10000")
+		return
+	}
+	if req.MaxLatencyMs < 0 || req.MaxLatencyMs > model.MaxShareLatencyMs {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_max_latency", "maxLatencyMs must be 0 (no cap) or between 1 and 600000")
 		return
 	}
 	maxNodes := req.MaxNodes
@@ -246,6 +257,8 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		IncludeRegex:    req.IncludeRegex,
 		Deduplicate:     req.Deduplicate,
 		OnlyHealthy:     req.OnlyHealthy,
+		MaxLatencyMs:    req.MaxLatencyMs,
+		NameTemplate:    req.NameTemplate,
 		ChainIDs:        req.ChainIDs,
 	})
 	if err != nil {
@@ -305,6 +318,8 @@ func (s *Server) handleUpdateShare(w http.ResponseWriter, r *http.Request) {
 		IncludeRegex:    req.IncludeRegex,
 		Deduplicate:     req.Deduplicate,
 		OnlyHealthy:     req.OnlyHealthy,
+		MaxLatencyMs:    req.MaxLatencyMs,
+		NameTemplate:    req.NameTemplate,
 		ChainIDs:        req.ChainIDs,
 	})
 	if err != nil {
@@ -506,7 +521,7 @@ func (s *Server) handlePreviewShare(w http.ResponseWriter, r *http.Request) {
 	}
 	formatOverride := strings.TrimSpace(r.URL.Query().Get("format"))
 	if formatOverride != "" && !model.ValidConcreteShareFormat(strings.ToLower(formatOverride)) {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid_format", "format must be clash, singbox, surge, base64, links or v2ray")
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_format", "format must be clash, singbox, surge, base64, links, v2ray, stash, surfboard or loon")
 		return
 	}
 	doc, err := s.shares.RenderWithOptions(r.Context(), sh, share.RenderOptions{
@@ -550,6 +565,17 @@ func (s *Server) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 	// Device limits are checked before rendering and before recording any
 	// access: a rejected request must neither leak content nor create a device.
 	deviceHash := s.shareDeviceHash(r)
+	if allowed, err := s.appSvc.ShareDeviceAllowed(r.Context(), tenancy.Scope{TenantID: sh.TenantID}, sh.ID, deviceHash); err != nil {
+		s.logger.Error("check share device allowlist", "share_id", sh.ID, "error", err, "request_id", requestIDFrom(r.Context()))
+		writeAPIError(w, r, http.StatusInternalServerError, "internal_error", "internal server error")
+		return
+	} else if !allowed {
+		if s.notifier != nil {
+			s.notifier.Publish(r.Context(), notify.EventShareDeviceBlocked, sh.ID, "subscription fetch rejected by device allowlist")
+		}
+		writeAPIError(w, r, http.StatusForbidden, "device_not_allowed", "this device is not on the share allowlist")
+		return
+	}
 	if sh.MaxDevices > 0 {
 		count, err := s.shares.CountDistinctDevices(r.Context(), tenancy.Scope{TenantID: sh.TenantID}, sh.ID, model.DeviceLimitWindow, deviceHash)
 		if err != nil {
@@ -566,7 +592,7 @@ func (s *Server) handlePublicShare(w http.ResponseWriter, r *http.Request) {
 
 	formatOverride := strings.TrimSpace(r.URL.Query().Get("format"))
 	if formatOverride != "" && !model.ValidConcreteShareFormat(strings.ToLower(formatOverride)) {
-		writeAPIError(w, r, http.StatusBadRequest, "invalid_format", "format must be clash, singbox, surge, base64, links or v2ray")
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_format", "format must be clash, singbox, surge, base64, links, v2ray, stash, surfboard or loon")
 		return
 	}
 	doc, err := s.shares.RenderWithOptions(r.Context(), sh, share.RenderOptions{
@@ -680,6 +706,8 @@ func toShareResponse(sh model.Share) shareResponse {
 		IncludeRegex:    sh.IncludeRegex,
 		Deduplicate:     sh.Deduplicate,
 		OnlyHealthy:     sh.OnlyHealthy,
+		MaxLatencyMs:    sh.MaxLatencyMs,
+		NameTemplate:    sh.NameTemplate,
 		ChainIDs:        chainIDs,
 		CreatedAt:       sh.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:       sh.UpdatedAt.UTC().Format(time.RFC3339),

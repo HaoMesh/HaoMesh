@@ -32,7 +32,7 @@ func NewNodeRepository(s *Store) *NodeRepository {
 // nodeInnerColumns is the page/filter stage. Laterals deliberately live in the
 // outer stage so they run for the returned page only, not for every candidate
 // row before ORDER BY/LIMIT.
-const nodeInnerColumns = `n.id, n.tenant_id, n.protocol, n.server, n.port, n.transport, n.security, n.mux,
+const nodeInnerColumns = `n.id, n.tenant_id, n.protocol, n.server, n.port, n.transport, n.security, n.mux, n.extra, n.dialer_proxy_node_id,
 	n.display_name, n.alias, n.note, n.sort_name, n.visibility, n.trust_class, n.tier, n.source_category, n.score, n.enabled,
 	n.last_seen_at, n.last_probe_ok, n.last_probe_at, n.last_checked_at, n.tag_keys,
 	n.metric_latency_ms, n.metric_probe_level, n.metric_country, n.metric_exit_ip,
@@ -41,7 +41,7 @@ const nodeInnerColumns = `n.id, n.tenant_id, n.protocol, n.server, n.port, n.tra
 // nodeOuterColumns must stay in sync with scanNodeRow's Scan order.
 const nodeOuterColumns = `SELECT n.id::text, n.protocol, n.server, n.port, n.display_name, n.alias, n.note, n.sort_name, n.visibility,
 	n.trust_class, n.tier, n.source_category, n.score::float8, n.enabled, n.last_seen_at, n.last_probe_ok, n.last_probe_at, n.last_checked_at, n.tag_keys,
-	n.transport::text, n.security::text, n.mux::text,
+	n.transport::text, n.security::text, n.mux::text, n.extra::text, COALESCE(n.dialer_proxy_node_id::text, ''),
 	n.metric_latency_ms, n.metric_probe_level, COALESCE(n.metric_country, ''), split_part(COALESCE(n.metric_exit_ip, ''), '/', 1), n.metric_throughput_bps,
 	n.metric_unlock_granted, n.metric_unlock_total, n.metric_unlock_rank,
 	COALESCE(li.ip_type, ''), li.asn,
@@ -246,12 +246,15 @@ func (r *NodeRepository) Update(ctx context.Context, scope TenantScope, id strin
 	if err := scope.Validate(); err != nil {
 		return nil, err
 	}
-	if in.Enabled == nil && in.Alias == nil && in.Note == nil {
+	if in.Enabled == nil && in.Alias == nil && in.Note == nil && !in.HasEndpointChanges() {
 		return nil, errors.New("no node fields to update")
 	}
 	nodeID, err := parseUUID("node id", id)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotFound, err)
+	}
+	if in.HasEndpointChanges() {
+		return r.updateNodeEndpoint(ctx, scope, nodeID, in)
 	}
 	var alias, note any
 	if in.Alias != nil && *in.Alias != "" {
@@ -373,13 +376,13 @@ func scanNodeRow(row rowScanner) (*Node, error) {
 	var inspectionGranted, inspectionTotal pgtype.Int4
 	var country, exitIP, unlock, inspectionID, inspectionStatus string
 	var ipType, city, region string
-	var transportJSON, securityJSON, muxJSON, tagDetailsJSON, sourcesJSON string
+	var transportJSON, securityJSON, muxJSON, extraJSON, dialerProxyID, tagDetailsJSON, sourcesJSON string
 	var alias, note pgtype.Text
 	if err := row.Scan(&n.ID, &n.Protocol, &n.Server, &n.Port, &n.DisplayName,
 		&alias, &note, &n.SortName,
 		&n.Visibility, &n.TrustClass, &n.Tier, &n.SourceCategory, &n.Score, &n.Enabled, &n.LastSeenAt,
 		&lastProbeOK, &lastProbeAt, &lastCheckedAt, &n.Tags,
-		&transportJSON, &securityJSON, &muxJSON,
+		&transportJSON, &securityJSON, &muxJSON, &extraJSON, &dialerProxyID,
 		&latency, &level, &country, &exitIP, &throughput,
 		&metricUnlockGranted, &metricUnlockTotal, &metricUnlockRank,
 		&ipType, &asn,
@@ -422,6 +425,7 @@ func scanNodeRow(row rowScanner) (*Node, error) {
 		v := lastCheckedAt.Time
 		n.LastCheckedAt = &v
 	}
+	n.DialerProxyNodeID = dialerProxyID
 	n.IPType = ipType
 	if asn.Valid {
 		v := int(asn.Int32)
@@ -441,7 +445,7 @@ func scanNodeRow(row rowScanner) (*Node, error) {
 		v := lastSuccessAt.Time
 		n.LastSuccessAt = &v
 	}
-	if err := decodeNodeConfig(&n, transportJSON, securityJSON, muxJSON); err != nil {
+	if err := decodeNodeConfig(&n, transportJSON, securityJSON, muxJSON, extraJSON); err != nil {
 		return nil, err
 	}
 	if err := decodeNodeTagDetails(&n, tagDetailsJSON); err != nil {
@@ -458,7 +462,7 @@ func scanNodeRow(row rowScanner) (*Node, error) {
 // credential filter: nothing outside the domain transport/security/mux shapes
 // can reach an API response. In particular nodes.extra (which may contain
 // obfs-password/plugin-opts) is never read here.
-func decodeNodeConfig(n *Node, transportJSON, securityJSON, muxJSON string) error {
+func decodeNodeConfig(n *Node, transportJSON, securityJSON, muxJSON, extraJSON string) error {
 	fields := []struct {
 		name string
 		raw  string
@@ -467,6 +471,7 @@ func decodeNodeConfig(n *Node, transportJSON, securityJSON, muxJSON string) erro
 		{"transport", transportJSON, &n.Transport},
 		{"security", securityJSON, &n.Security},
 		{"mux", muxJSON, &n.Mux},
+		{"extra", extraJSON, &n.Extra},
 	}
 	for _, f := range fields {
 		if f.raw == "" {

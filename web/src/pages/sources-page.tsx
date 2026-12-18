@@ -4,6 +4,7 @@ import {
   Boxes,
   Clock3,
   Database,
+  Eye,
   FileUp,
   KeyRound,
   Layers,
@@ -50,6 +51,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { SourceLogo } from "@/components/source-logo"
 import { SourceOptionsFields } from "@/components/source-options-fields"
@@ -81,6 +83,7 @@ import {
   type SourceCategory,
   type SourceKind,
   type TrustClass,
+  type Visibility,
 } from "@/lib/api"
 import { readCacheStale } from "@/lib/api/cache"
 import { useProgressiveCount } from "@/lib/use-progressive-count"
@@ -114,24 +117,39 @@ const SOURCE_CATEGORY_FILTERS = [
   "paid_subscription",
   "public_free",
   "wild",
+  "transparent",
   "unclassified",
 ] as const
 type SourceCategoryFilter = (typeof SOURCE_CATEGORY_FILTERS)[number]
 
 const SOURCE_TABS = [
   "subscriptions",
-  "imports",
-  "free",
+  "selfhosted",
+  "wild",
+  "transparent",
   "all",
 ] as const
 type SourceTab = (typeof SOURCE_TABS)[number]
 
-function isUnstableFreeCategory(category: SourceCategory): boolean {
+// Free pools scraped from the open internet split into two categories:
+// public_free / wild (the high-anonymity "wild-caught" batch) and transparent
+// (proxies that add X-Forwarded-For / Via). They stay apart everywhere in the
+// Sources workspace so transparent nodes never mix with the high-anonymity ones.
+function isWildCategory(category: SourceCategory): boolean {
   return category === "public_free" || category === "wild"
 }
 
+function isTransparentCategory(category: SourceCategory): boolean {
+  return category === "transparent"
+}
+
+/** Anything scraped from the open internet: wild/high-anonymity or transparent. */
+function isFreePoolCategory(category: SourceCategory): boolean {
+  return isWildCategory(category) || isTransparentCategory(category)
+}
+
 interface SourcePreset {
-  id: "paid_sub" | "free_sub" | "free_import" | "manual_import"
+  id: "paid_sub" | "free_sub" | "free_import" | "manual_import" | "transparent_import"
   label: string
   description: string
   kind: SourceKind
@@ -172,13 +190,23 @@ const SOURCE_PRESETS: SourcePreset[] = [
     category: "unclassified",
     trustClass: "T2",
   },
+  {
+    id: "transparent_import",
+    label: "Transparent proxy list",
+    description: "Transparent proxies that reveal the upstream hop through X-Forwarded-For / Via; kept apart from high-anonymity free nodes.",
+    kind: "manual",
+    category: "transparent",
+    trustClass: "T4",
+  },
 ]
 
 function presetForTab(tab: SourceTab): SourcePreset {
   switch (tab) {
-    case "imports":
+    case "selfhosted":
       return SOURCE_PRESETS[3]
-    case "free":
+    case "transparent":
+      return SOURCE_PRESETS[4]
+    case "wild":
       return SOURCE_PRESETS[1]
     default:
       return SOURCE_PRESETS[0]
@@ -193,6 +221,8 @@ function sourceCategoryLabel(category: SourceCategory) {
       return t("Public free")
     case "wild":
       return t("Wild")
+    case "transparent":
+      return t("Transparent")
     case "unclassified":
       return t("Unclassified")
     default:
@@ -401,6 +431,7 @@ export function SourcesPage() {
   const [errorsSource, setErrorsSource] = useState<Source | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Source | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
   const [refreshingAll, setRefreshingAll] = useState(false)
   const [refreshAllNotice, setRefreshAllNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -476,18 +507,42 @@ export function SourcesPage() {
     }
   }
 
+  // The per-source switch toggles the source's `enabled` flag. A disabled
+  // source is skipped by the scheduler and its nodes leave node management;
+  // switching it back on restores both, so the row flips optimistically and
+  // rolls back if the PATCH fails.
+  const handleToggleSource = async (source: Source, enabled: boolean) => {
+    setTogglingId(source.id)
+    setActionError(null)
+    setSources((prev) => prev.map((item) => (item.id === source.id ? { ...item, enabled } : item)))
+    try {
+      await updateSource(source.id, { enabled })
+    } catch (err) {
+      setSources((prev) => prev.map((item) => (item.id === source.id ? { ...item, enabled: source.enabled } : item)))
+      setActionError(err instanceof Error ? err.message : t("Failed to update source"))
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
   const stats = useMemo(() => {
     const subscriptionCount = sources.filter((s) => s.kind === "subscription_url").length
-    const importCount = sources.filter((s) => s.kind !== "subscription_url").length
     const paidCount = sources.filter((s) => s.category === "paid_subscription").length
-    const freeCount = sources.filter((s) => isUnstableFreeCategory(s.category)).length
+    const wildCount = sources.filter((s) => isWildCategory(s.category)).length
+    const transparentCount = sources.filter((s) => isTransparentCategory(s.category)).length
+    // Self-hosted = everything that is neither a subscription URL nor a free
+    // pool scraped from the open internet.
+    const selfhostedCount = sources.filter(
+      (s) => s.kind !== "subscription_url" && !isFreePoolCategory(s.category),
+    ).length
     const failing = sources.filter((s) => Boolean(s.lastError)).length
     return {
       total: sources.length,
       subscriptionCount,
-      importCount,
       paidCount,
-      freeCount,
+      wildCount,
+      transparentCount,
+      selfhostedCount,
       failing,
     }
   }, [sources])
@@ -497,10 +552,12 @@ export function SourcesPage() {
       switch (urlState.stab) {
         case "subscriptions":
           return source.kind === "subscription_url"
-        case "imports":
-          return source.kind !== "subscription_url"
-        case "free":
-          return isUnstableFreeCategory(source.category)
+        case "selfhosted":
+          return source.kind !== "subscription_url" && !isFreePoolCategory(source.category)
+        case "wild":
+          return source.kind !== "subscription_url" && isWildCategory(source.category)
+        case "transparent":
+          return source.kind !== "subscription_url" && isTransparentCategory(source.category)
         case "all":
         default:
           return true
@@ -516,9 +573,7 @@ export function SourcesPage() {
       if (urlState.status === "enabled" && !source.enabled) return false
       if (urlState.status === "disabled" && source.enabled) return false
       if (urlState.status === "errors" && !source.lastError) return false
-      if (urlState.stab !== "subscriptions" && urlState.stab !== "imports") {
-        if (urlState.kind !== "all" && source.kind !== urlState.kind) return false
-      }
+      if (urlState.kind !== "all" && source.kind !== urlState.kind) return false
       if (urlState.category !== "all" && source.category !== urlState.category) {
         return false
       }
@@ -535,7 +590,7 @@ export function SourcesPage() {
   const hasSourceFilters =
     urlState.q.trim() !== "" ||
     urlState.status !== "all" ||
-    (urlState.stab !== "subscriptions" && urlState.stab !== "imports" && urlState.kind !== "all") ||
+    urlState.kind !== "all" ||
     urlState.category !== "all"
 
   const handleRefreshAll = async () => {
@@ -643,10 +698,11 @@ export function SourcesPage() {
         </p>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard icon={Database} label={t("Total sources")} value={stats.total} />
         <StatCard icon={Lock} label={t("Paid subscriptions")} value={stats.paidCount} />
-        <StatCard icon={ShieldAlert} label={t("Free & wild sources")} value={stats.freeCount} />
+        <StatCard icon={ShieldAlert} label={t("Wild sources")} value={stats.wildCount} />
+        <StatCard icon={Eye} label={t("Transparent sources")} value={stats.transparentCount} />
         <StatCard icon={AlertTriangle} label={t("With errors")} value={stats.failing} />
       </div>
 
@@ -667,18 +723,25 @@ export function SourcesPage() {
                 {stats.subscriptionCount}
               </span>
             </TabsTrigger>
-            <TabsTrigger value="imports">
+            <TabsTrigger value="selfhosted">
               <FileUp className="size-4" aria-hidden="true" />
-              {t("Manual & file imports")}
+              {t("Self-hosted")}
               <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-                {stats.importCount}
+                {stats.selfhostedCount}
               </span>
             </TabsTrigger>
-            <TabsTrigger value="free">
+            <TabsTrigger value="wild">
               <ShieldAlert className="size-4" aria-hidden="true" />
-              {t("Free & wild sources")}
+              {t("Wild")}
               <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-                {stats.freeCount}
+                {stats.wildCount}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="transparent">
+              <Eye className="size-4" aria-hidden="true" />
+              {t("Transparent")}
+              <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                {stats.transparentCount}
               </span>
             </TabsTrigger>
             <TabsTrigger value="all">
@@ -689,29 +752,46 @@ export function SourcesPage() {
               </span>
             </TabsTrigger>
           </TabsList>
-          {urlState.stab === "free" ? (
+          {urlState.stab === "wild" || urlState.stab === "transparent" ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" asChild>
-                <a href={buildHash("nodes", { q: "srccat:public_free OR srccat:wild" })}>
+                <a
+                  href={buildHash("nodes", {
+                    q:
+                      urlState.stab === "transparent"
+                        ? "srccat:transparent"
+                        : "srccat:public_free OR srccat:wild",
+                  })}
+                >
                   <Boxes className="size-4" />
-                  {t("View free nodes")}
+                  {urlState.stab === "transparent" ? t("View nodes") : t("View free nodes")}
                 </a>
               </Button>
-              <Button variant="outline" size="sm" asChild>
-                <a href={buildHash("detection", { dtab: "tasks", new: "1", draftQ: "srccat:public_free OR srccat:wild" })}>
-                  <Radar className="size-4" />
-                  {t("Inspect free nodes")}
-                </a>
-              </Button>
+              {urlState.stab === "wild" ? (
+                <Button variant="outline" size="sm" asChild>
+                  <a href={buildHash("detection", { dtab: "tasks", new: "1", draftQ: "srccat:public_free OR srccat:wild" })}>
+                    <Radar className="size-4" />
+                    {t("Inspect free nodes")}
+                  </a>
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>
 
-        {urlState.stab === "free" ? (
+        {urlState.stab === "wild" ? (
           <div className="flex items-start gap-2.5 rounded-lg border border-warn/30 bg-warn-soft/50 px-3.5 py-2.5 text-xs text-foreground">
             <ShieldAlert className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden="true" />
             <p className="leading-relaxed">
               {t("Free public and wild internet sources are managed separately from paid airport subscriptions. Unstable nodes remain tagged with their source category (public_free / wild) for isolated probing and routing.")}
+            </p>
+          </div>
+        ) : null}
+        {urlState.stab === "transparent" ? (
+          <div className="flex items-start gap-2.5 rounded-lg border border-warn/30 bg-warn-soft/50 px-3.5 py-2.5 text-xs text-foreground">
+            <Eye className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden="true" />
+            <p className="leading-relaxed">
+              {t("Transparent proxies belong to their own category (transparent), separate from high-anonymity free nodes: they add X-Forwarded-For / Via headers that reveal the upstream hop.")}
             </p>
           </div>
         ) : null}
@@ -748,7 +828,7 @@ export function SourcesPage() {
               <SelectItem value="errors">{t("With errors")}</SelectItem>
             </SelectContent>
           </Select>
-          {urlState.stab !== "subscriptions" && urlState.stab !== "imports" ? (
+          {urlState.stab !== "subscriptions" && urlState.stab !== "selfhosted" ? (
             <Select
               value={urlState.kind}
               onValueChange={(value) =>
@@ -767,7 +847,7 @@ export function SourcesPage() {
               </SelectContent>
             </Select>
           ) : null}
-          {urlState.stab !== "free" ? (
+          {urlState.stab !== "transparent" ? (
             <Select
               value={urlState.category}
               onValueChange={(value) =>
@@ -782,6 +862,7 @@ export function SourcesPage() {
                 <SelectItem value="paid_subscription">{t("Paid subscription")}</SelectItem>
                 <SelectItem value="public_free">{t("Public free")}</SelectItem>
                 <SelectItem value="wild">{t("Wild")}</SelectItem>
+                <SelectItem value="transparent">{t("Transparent")}</SelectItem>
                 <SelectItem value="unclassified">{t("Unclassified")}</SelectItem>
               </SelectContent>
             </Select>
@@ -853,11 +934,13 @@ export function SourcesPage() {
                 ? t("No sources match the current filters.")
                 : urlState.stab === "subscriptions"
                   ? t("No subscription URL sources yet.")
-                  : urlState.stab === "imports"
-                    ? t("No manual or file import sources yet.")
-                    : urlState.stab === "free"
-                      ? t("No free or wild sources yet.")
-                      : t("No sources match the current filters.")}
+                  : urlState.stab === "selfhosted"
+                    ? t("No self-hosted sources yet.")
+                    : urlState.stab === "wild"
+                      ? t("No wild sources yet.")
+                      : urlState.stab === "transparent"
+                        ? t("No transparent sources yet.")
+                        : t("No sources match the current filters.")}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
               {hasSourceFilters ? (
@@ -892,6 +975,8 @@ export function SourcesPage() {
                   onEdit={() => setUrlState({ source: source.id })}
                   onDelete={() => setDeleteTarget(source)}
                   onErrors={() => setErrorsSource(source)}
+                  onToggleEnabled={(enabled) => void handleToggleSource(source, enabled)}
+                  toggling={togglingId === source.id}
                   onRefresh={async () => {
                     const result = await refreshSource(source.id)
                     await load()
@@ -953,6 +1038,8 @@ function SourceRow({
   onDelete,
   onErrors,
   onRefresh,
+  onToggleEnabled,
+  toggling,
 }: {
   source: Source
   onImport: () => void
@@ -960,6 +1047,8 @@ function SourceRow({
   onDelete: () => void
   onErrors: () => void
   onRefresh: () => Promise<IngestResult>
+  onToggleEnabled: (enabled: boolean) => void
+  toggling: boolean
 }) {
   const [refreshing, setRefreshing] = useState(false)
   const [refreshMessage, setRefreshMessage] = useState<string | null>(null)
@@ -1024,7 +1113,7 @@ function SourceRow({
                 variant="outline"
                 className={cn(
                   "h-5 px-1.5 text-[10px]",
-                  isUnstableFreeCategory(source.category)
+                  isFreePoolCategory(source.category)
                     ? "badge-warning"
                     : source.category === "paid_subscription"
                       ? "border-primary/30 bg-primary/5 text-primary"
@@ -1196,6 +1285,22 @@ function SourceRow({
 
       <td className="px-3.5 py-3 text-right align-top">
         <div className="inline-flex items-center justify-end gap-1">
+          <IconTooltip
+            label={
+              source.enabled
+                ? t("Disable {name}", { name: source.name })
+                : t("Enable {name}", { name: source.name })
+            }
+          >
+            <Switch
+              checked={source.enabled}
+              disabled={toggling}
+              onCheckedChange={onToggleEnabled}
+              aria-label={t("Enable {name}", { name: source.name })}
+              aria-busy={toggling}
+              className="mr-1"
+            />
+          </IconTooltip>
           {source.url ? (
             <IconTooltip label={t("Fetch now")}>
               <Button
@@ -1402,6 +1507,7 @@ function CreateSourceDialog({
   const [kind, setKind] = useState<SourceKind>(defaultPreset.kind)
   const [trustClass, setTrustClass] = useState<TrustClass>(defaultPreset.trustClass)
   const [category, setCategory] = useState<SourceCategory>(defaultPreset.category)
+  const [visibility, setVisibility] = useState<Visibility>("public")
   const [url, setUrl] = useState("")
   const [options, setOptions] = useState<SourceOptionsDraft>(() => createSourceOptionsDraft())
   const [noSpeedtest, setNoSpeedtest] = useState(false)
@@ -1435,6 +1541,7 @@ function CreateSourceDialog({
   const reset = () => {
     setName("")
     applyPreset(defaultPreset)
+    setVisibility("public")
     setUrl("")
     setOptions(createSourceOptionsDraft())
     setNoSpeedtest(false)
@@ -1474,13 +1581,14 @@ function CreateSourceDialog({
       name: name.trim(),
       namePrefix: namePrefix.trim() || undefined,
       kind,
-      visibility: "private",
+      visibility,
       trustClass,
       category,
       noSpeedtest,
       probeTrafficBudgetBytes: budget.bytes > 0 ? budget.bytes : undefined,
       url: kind === "subscription_url" ? url.trim() : undefined,
       refreshIntervalSec: kind === "subscription_url" ? interval : undefined,
+      refreshCron: kind === "subscription_url" && options.refreshCron.trim() ? options.refreshCron.trim() : undefined,
       scheduleEnabled: kind === "subscription_url" ? options.scheduleEnabled : undefined,
       userAgent: kind === "subscription_url" && options.userAgent.trim() ? options.userAgent.trim() : undefined,
       headers: kind === "subscription_url" ? sourceHeadersObject(options.headers) : undefined,
@@ -1587,7 +1695,7 @@ function CreateSourceDialog({
                 />
               </Field>
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field label={t("Kind")} htmlFor="source-kind">
                 <Select value={kind} onValueChange={(value) => setKind(value as SourceKind)}>
                   <SelectTrigger id="source-kind" className="w-full">
@@ -1631,10 +1739,28 @@ function CreateSourceDialog({
                     <SelectItem value="paid_subscription">{t("Paid subscription")}</SelectItem>
                     <SelectItem value="public_free">{t("Public free")}</SelectItem>
                     <SelectItem value="wild">{t("Wild")}</SelectItem>
+                    <SelectItem value="transparent">{t("Transparent")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label={t("Visibility")} htmlFor="source-visibility">
+                <Select
+                  value={visibility}
+                  onValueChange={(value) => setVisibility(value as Visibility)}
+                >
+                  <SelectTrigger id="source-visibility" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">{t("public")}</SelectItem>
+                    <SelectItem value="private">{t("private")}</SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
             </div>
+            <p className="text-[11px] text-muted-foreground">
+              {t("Share links only include public nodes. Private nodes stay visible to administrators only.")}
+            </p>
             {kind === "subscription_url" ? (
               <Field label={t("Subscription URL")} htmlFor="source-url">
                 <Input
@@ -1737,6 +1863,9 @@ function EditSourceDialog({
   const [namePrefix, setNamePrefix] = useState(source?.namePrefix ?? "")
   const [trustClass, setTrustClass] = useState<TrustClass>(source?.trustClass ?? "T2")
   const [category, setCategory] = useState<SourceCategory>(source?.category ?? "unclassified")
+  const [visibility, setVisibility] = useState<Visibility>(
+    source?.visibility === "public" ? "public" : "private",
+  )
   const [url, setUrl] = useState(source?.url ?? "")
   const [options, setOptions] = useState<SourceOptionsDraft>(() =>
     createSourceOptionsDraft(source ?? {}),
@@ -1790,11 +1919,12 @@ function EditSourceDialog({
         name: name.trim(),
         kind,
         namePrefix: namePrefix.trim(),
-        visibility: source.visibility,
+        visibility,
         trustClass,
         category,
         url: source.kind === "subscription_url" ? url.trim() : undefined,
         refreshIntervalSec: interval,
+      refreshCron: options.refreshCron.trim(),
         scheduleEnabled: options.scheduleEnabled,
         userAgent: options.userAgent.trim(),
         headers: sourceHeadersObject(options.headers),
@@ -1853,7 +1983,7 @@ function EditSourceDialog({
                 />
               </Field>
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field label={t("Kind")} htmlFor="edit-source-kind">
                 <Select value={kind} onValueChange={(value) => setKind(value as SourceKind)}>
                   <SelectTrigger id="edit-source-kind" className="w-full">
@@ -1897,10 +2027,28 @@ function EditSourceDialog({
                     <SelectItem value="paid_subscription">{t("Paid subscription")}</SelectItem>
                     <SelectItem value="public_free">{t("Public free")}</SelectItem>
                     <SelectItem value="wild">{t("Wild")}</SelectItem>
+                    <SelectItem value="transparent">{t("Transparent")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label={t("Visibility")} htmlFor="edit-source-visibility">
+                <Select
+                  value={visibility}
+                  onValueChange={(value) => setVisibility(value as Visibility)}
+                >
+                  <SelectTrigger id="edit-source-visibility" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">{t("public")}</SelectItem>
+                    <SelectItem value="private">{t("private")}</SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
             </div>
+            <p className="text-[11px] text-muted-foreground">
+              {t("Share links only include public nodes. Private nodes stay visible to administrators only.")}
+            </p>
             {kind === "subscription_url" ? (
               <Field label={t("Subscription URL")} htmlFor="edit-source-url">
                 <Input
@@ -1946,6 +2094,9 @@ function EditSourceDialog({
                 {t("No speed test")}
               </label>
             </div>
+            <p className="text-xs text-muted-foreground">
+              {t("Disabled sources are not refreshed and their nodes are hidden from node management.")}
+            </p>
             {error ? (
               <p role="alert" className="text-sm text-destructive">
                 {error}

@@ -29,8 +29,10 @@ const (
 	readinessPollInterval = 100 * time.Millisecond
 )
 
-// Config controls one engine process. Binary is required. ControllerAddr and
-// Secret, when set, are used for the readiness request.
+// Config controls one engine process. Binary selects the kernel: the literal
+// value "embedded" (or an empty value) re-executes the current binary in its
+// `kernel` mode; any other value is treated as an external mihomo path.
+// ControllerAddr and Secret, when set, are used for the readiness request.
 type Config struct {
 	Binary         string
 	WorkDir        string // parent for the temp dir; default os.TempDir()
@@ -77,10 +79,31 @@ type Process struct {
 // Start writes config.yaml into a private temp directory, launches the binary
 // and waits for the controller to answer /version. lifeCtx controls the child
 // process (cancel kills it); readyCtx bounds only the readiness wait.
-func Start(lifeCtx, readyCtx context.Context, cfg Config, configData []byte) (*Process, error) {
-	if strings.TrimSpace(cfg.Binary) == "" {
-		return nil, errors.New("runtime: binary is required")
+// EmbeddedKernel is the Binary value that selects the built-in kernel.
+const EmbeddedKernel = "embedded"
+
+// IsEmbeddedKernel reports whether bin selects the built-in kernel.
+func IsEmbeddedKernel(bin string) bool {
+	value := strings.ToLower(strings.TrimSpace(bin))
+	return value == "" || value == EmbeddedKernel
+}
+
+func resolveBinary(bin string) (string, []string, error) {
+	value := strings.ToLower(strings.TrimSpace(bin))
+	if value == "" || value == EmbeddedKernel {
+		exe, err := os.Executable()
+		if err != nil {
+			return "", nil, fmt.Errorf("resolve own executable: %w", err)
+		}
+		return exe, []string{"kernel"}, nil
 	}
+	if _, err := exec.LookPath(bin); err != nil {
+		return "", nil, fmt.Errorf("engine binary %q: %w", bin, err)
+	}
+	return bin, nil, nil
+}
+
+func Start(lifeCtx, readyCtx context.Context, cfg Config, configData []byte) (*Process, error) {
 	if len(configData) == 0 {
 		return nil, errors.New("runtime: config is empty")
 	}
@@ -106,8 +129,9 @@ func Start(lifeCtx, readyCtx context.Context, cfg Config, configData []byte) (*P
 	if parent == "" {
 		parent = os.TempDir()
 	}
-	if _, err := exec.LookPath(cfg.Binary); err != nil {
-		return nil, fmt.Errorf("engine binary %q: %w", cfg.Binary, err)
+	binary, prefixArgs, err := resolveBinary(cfg.Binary)
+	if err != nil {
+		return nil, err
 	}
 	workDir, err := os.MkdirTemp(parent, cfg.TempPrefix)
 	if err != nil {
@@ -125,7 +149,8 @@ func Start(lifeCtx, readyCtx context.Context, cfg Config, configData []byte) (*P
 		return nil, fmt.Errorf("write config: %w", err)
 	}
 
-	cmd := exec.CommandContext(lifeCtx, cfg.Binary, "-d", workDir, "-f", configPath)
+	args := append(append([]string{}, prefixArgs...), "-d", workDir, "-f", configPath)
+	cmd := exec.CommandContext(lifeCtx, binary, args...)
 	if cfg.Env != nil {
 		cmd.Env = cfg.Env
 	}

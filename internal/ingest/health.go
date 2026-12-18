@@ -2,7 +2,10 @@ package ingest
 
 import (
 	"math"
+	"strings"
 	"time"
+
+	"haomesh/internal/schedule"
 )
 
 // Health policy constants follow the fully-decided source-health design
@@ -136,6 +139,25 @@ func sourceDue(lastFetchAt *time.Time, refreshIntervalSec, consecutiveFailures i
 	}
 	due := nextFetchAt(lastFetchAt, refreshIntervalSec, consecutiveFailures, now, rng)
 	return !now.Before(due)
+}
+
+// sourceDueWithCron applies a cron override when configured. The cron is
+// evaluated in UTC against the last fetch time; an invalid expression falls
+// back to the interval schedule.
+func sourceDueWithCron(lastFetchAt *time.Time, refreshIntervalSec, consecutiveFailures int, lastSuccessAt *time.Time, now time.Time, rng float64, cronSpec string) bool {
+	if strings.TrimSpace(cronSpec) != "" {
+		if isSoftPaused(consecutiveFailures, lastSuccessAt, now) {
+			return false
+		}
+		if lastFetchAt == nil {
+			return true
+		}
+		next, err := schedule.NextCron(cronSpec, *lastFetchAt)
+		if err == nil && !next.IsZero() {
+			return !now.Before(next)
+		}
+	}
+	return sourceDue(lastFetchAt, refreshIntervalSec, consecutiveFailures, lastSuccessAt, now, rng)
 }
 
 // isSoftPaused is the scheduler gate: >=10 consecutive failures and no success

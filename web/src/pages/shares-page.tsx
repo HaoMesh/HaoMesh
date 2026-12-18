@@ -26,6 +26,7 @@ import {
   RotateCw,
   Search,
   Share2,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from "lucide-react"
@@ -41,6 +42,7 @@ import {
 } from "@/components/ui/card"
 import { ShareEditorForm } from "@/components/share-editor-form"
 import { SharePreviewWorkbench } from "@/components/share-preview-workbench"
+import { ShareDevicesDialog } from "@/components/share-devices-dialog"
 
 const ShareQrPanel = lazy(() =>
   import("@/components/share-qr-panel").then((m) => ({
@@ -115,6 +117,11 @@ const FORMAT_OPTIONS: Array<{ value: ShareFormat; label: string }> = [
   { value: "base64", label: "Base64 links" },
   { value: "links", label: "Plain links" },
   { value: "v2ray", label: "v2ray (base64 links)" },
+  { value: "stash", label: "Stash (Clash YAML)" },
+  { value: "surfboard", label: "Surfboard (Surge INI)" },
+  { value: "loon", label: "Loon INI" },
+  { value: "quantumultx", label: "Quantumult X INI" },
+  { value: "egern", label: "Egern YAML" },
 ]
 
 const PREVIEW_CLIENT_FORMATS: Array<{ value: ShareFormat; label: string }> = [
@@ -238,6 +245,7 @@ export function SharesPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [accessTarget, setAccessTarget] = useState<Share | null>(null)
+  const [deviceTarget, setDeviceTarget] = useState<Share | null>(null)
   const [credentials, setCredentials] = useState<Record<string, ShareCredential>>({})
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -689,6 +697,7 @@ export function SharesPage() {
               copied={copiedId === share.id}
               onPreview={() => setUrlState({ share: share.id })}
               onAccessLogs={() => setAccessTarget(share)}
+              onDevices={() => setDeviceTarget(share)}
               onCopy={() => void handleCopyUrl(share)}
               onEdit={() => setEditingShare(share)}
               onRotate={() => handleRotate(share)}
@@ -737,6 +746,11 @@ export function SharesPage() {
         share={accessTarget}
         onClose={() => setAccessTarget(null)}
       />
+      <ShareDevicesDialog
+        key={deviceTarget?.id ?? "share-devices-dialog"}
+        share={deviceTarget}
+        onClose={() => setDeviceTarget(null)}
+      />
       <ConfirmDialog
         request={confirmRequest}
         onOpenChange={(open) => {
@@ -757,6 +771,7 @@ function ShareCard({
   copied,
   onPreview,
   onAccessLogs,
+  onDevices,
   onCopy,
   onEdit,
   onRotate,
@@ -771,6 +786,7 @@ function ShareCard({
   copied: boolean
   onPreview: () => void
   onAccessLogs: () => void
+  onDevices: () => void
   onCopy: () => void
   onEdit: () => void
   onRotate: () => void
@@ -859,6 +875,11 @@ function ShareCard({
           {share.onlyHealthy ? (
             <Badge variant="outline" className="badge-info">
               {t("Healthy only")}
+            </Badge>
+          ) : null}
+          {(share.maxLatencyMs ?? 0) > 0 ? (
+            <Badge variant="outline" className="badge-warning">
+              {t("Latency ≤ {ms} ms", { ms: share.maxLatencyMs ?? 0 })}
             </Badge>
           ) : null}
           {(share.chainIds?.length ?? 0) > 0 ? (
@@ -1023,6 +1044,8 @@ function ShareCard({
           </Button>
           <Button variant="outline" size="sm" onClick={onEdit} disabled={deleting || rotating}>
             <Pencil className="size-4" />{t("Edit")}</Button>
+          <Button variant="outline" size="sm" onClick={onDevices}>
+            <ShieldCheck className="size-4" />{t("Devices")}</Button>
           <Button
             variant="outline"
             size="sm"
@@ -1294,6 +1317,7 @@ function CreateShareDialog({
   onCreated: (result: ShareTokenResult) => void
 }) {
   const [name, setName] = useState("")
+  const [nameTemplate, setNameTemplate] = useState("")
   const [templateId, setTemplateId] = useState(DEFAULT_TEMPLATE_OPTION)
   const [formatTemplates, setFormatTemplates] = useState<Record<string, string>>({})
   const [selectionMode, setSelectionMode] = useState<ShareSelectionMode>("manual")
@@ -1304,6 +1328,7 @@ function CreateShareDialog({
   const [includeRegex, setIncludeRegex] = useState("")
   const [deduplicate, setDeduplicate] = useState(true)
   const [onlyHealthy, setOnlyHealthy] = useState(false)
+  const [maxLatencyMs, setMaxLatencyMs] = useState("")
   const [chainIds, setChainIds] = useState<string[]>([])
   const [format, setFormat] = useState<ShareFormat>("auto")
   const [expiresInDays, setExpiresInDays] = useState("")
@@ -1329,6 +1354,7 @@ function CreateShareDialog({
 
   const reset = () => {
     setName("")
+    setNameTemplate("")
     setTemplateId(DEFAULT_TEMPLATE_OPTION)
     setFormatTemplates({})
     setSelectionMode("manual")
@@ -1339,6 +1365,7 @@ function CreateShareDialog({
     setIncludeRegex("")
     setDeduplicate(true)
     setOnlyHealthy(false)
+    setMaxLatencyMs("")
     setChainIds([])
     setFormat("auto")
     setExpiresInDays("")
@@ -1382,6 +1409,7 @@ function CreateShareDialog({
 
     const input: CreateShareInput = {
       name: name.trim(),
+      nameTemplate: nameTemplate.trim(),
       format,
       selectionMode,
       deduplicate,
@@ -1425,6 +1453,15 @@ function CreateShareDialog({
     if (maxDevices.trim() && Number.isFinite(devices) && devices >= 0 && devices <= 10000) {
       input.maxDevices = devices
     }
+    const latency = Number.parseInt(maxLatencyMs, 10)
+    if (maxLatencyMs.trim() && (!Number.isFinite(latency) || latency < 0 || latency > 600000)) {
+      setError(t("Max latency must be 0 (no cap) or between 1 and 600000 ms."))
+      setSaving(false)
+      return
+    }
+    if (maxLatencyMs.trim()) {
+      input.maxLatencyMs = latency
+    }
 
     try {
       const created = await createShare(input)
@@ -1458,6 +1495,8 @@ function CreateShareDialog({
               idPrefix="create-share"
               name={name}
               onNameChange={setName}
+              nameTemplate={nameTemplate}
+              onNameTemplateChange={setNameTemplate}
               templateId={templateId}
               onTemplateIdChange={setTemplateId}
               formatTemplates={formatTemplates}
@@ -1480,6 +1519,8 @@ function CreateShareDialog({
               onDeduplicateChange={setDeduplicate}
               onlyHealthy={onlyHealthy}
               onOnlyHealthyChange={setOnlyHealthy}
+              maxLatencyMs={maxLatencyMs}
+              onMaxLatencyMsChange={setMaxLatencyMs}
               chainIds={chainIds}
               onChainIdsChange={setChainIds}
               expiresInDays={expiresInDays}
@@ -1758,6 +1799,7 @@ function EditShareDialog({
   onClose: () => void
 }) {
   const [name, setName] = useState(() => share?.name ?? "")
+  const [nameTemplate, setNameTemplate] = useState(() => share?.nameTemplate ?? "")
   const [templateId, setTemplateId] = useState(
     () => share?.templateId || DEFAULT_TEMPLATE_OPTION,
   )
@@ -1776,6 +1818,7 @@ function EditShareDialog({
   const [includeRegex, setIncludeRegex] = useState(() => share?.includeRegex ?? "")
   const [deduplicate, setDeduplicate] = useState(() => share?.deduplicate ?? true)
   const [onlyHealthy, setOnlyHealthy] = useState(() => Boolean(share?.onlyHealthy))
+  const [maxLatencyMs, setMaxLatencyMs] = useState(() => String(share?.maxLatencyMs ?? 0))
   const [chainIds, setChainIds] = useState<string[]>(() => share?.chainIds ?? [])
   const [format, setFormat] = useState<ShareFormat>(() => share?.format ?? "auto")
   const [expiresAt, setExpiresAt] = useState(() => toDateTimeLocal(share?.expiresAt))
@@ -1821,8 +1864,14 @@ function EditShareDialog({
       setError(t("Device limit must be 0 (unlimited) or between 1 and 10000."))
       return
     }
+    const latency = Number.parseInt(maxLatencyMs, 10)
+    if (!Number.isFinite(latency) || latency < 0 || latency > 600000) {
+      setError(t("Max latency must be 0 (no cap) or between 1 and 600000 ms."))
+      return
+    }
     const input: UpdateShareInput = {
       name: trimmedName,
+      nameTemplate: nameTemplate.trim(),
       format,
       templateId: templateId === DEFAULT_TEMPLATE_OPTION ? "" : templateId,
       formatTemplates: format === "auto" ? formatTemplates : {},
@@ -1832,6 +1881,7 @@ function EditShareDialog({
       includeRegex: includeRegex.trim(),
       deduplicate,
       onlyHealthy,
+      maxLatencyMs: latency,
       chainIds,
       maxNodes: maxN,
       maxDevices: devices,
@@ -1895,6 +1945,8 @@ function EditShareDialog({
               idPrefix="edit-share"
               name={name}
               onNameChange={setName}
+              nameTemplate={nameTemplate}
+              onNameTemplateChange={setNameTemplate}
               templateId={templateId}
               onTemplateIdChange={setTemplateId}
               formatTemplates={formatTemplates}
@@ -1917,6 +1969,8 @@ function EditShareDialog({
               onDeduplicateChange={setDeduplicate}
               onlyHealthy={onlyHealthy}
               onOnlyHealthyChange={setOnlyHealthy}
+              maxLatencyMs={maxLatencyMs}
+              onMaxLatencyMsChange={setMaxLatencyMs}
               chainIds={chainIds}
               onChainIdsChange={setChainIds}
               expiresAt={expiresAt}

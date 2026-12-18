@@ -26,6 +26,8 @@ const (
 	EventGatewayQuotaExceeded = "gateway.quota_exceeded"
 	EventGatewayActive        = "gateway.active"
 	EventSourceRefreshFailed  = "source.refresh_failed"
+	EventShareDeviceBlocked   = "share.device_blocked"
+	EventNodeBulkDeleted      = "node.bulk_deleted"
 
 	SignatureHeader = "X-HaoMesh-Signature"
 )
@@ -45,11 +47,24 @@ type Config struct {
 	Secret  string
 	Timeout time.Duration
 	Events  []string
+	// Optional Telegram channel. When both fields are set the notifier also
+	// posts a short text message to the configured chat.
+	TelegramBotToken string
+	TelegramChatID   string
+	// TelegramAPIBase overrides https://api.telegram.org (tests only).
+	TelegramAPIBase string
 }
 
 // Enabled reports whether any delivery can happen.
 func (c Config) Enabled() bool {
-	return len(c.URLs) > 0 && len(c.Events) > 0
+	if len(c.Events) == 0 {
+		return false
+	}
+	return len(c.URLs) > 0 || c.telegramEnabled()
+}
+
+func (c Config) telegramEnabled() bool {
+	return strings.TrimSpace(c.TelegramBotToken) != "" && strings.TrimSpace(c.TelegramChatID) != ""
 }
 
 func (c Config) subscribes(event string) bool {
@@ -121,6 +136,18 @@ func (n *Notifier) Publish(ctx context.Context, event, resourceID, summary strin
 				continue
 			}
 			n.logger.Warn("webhook delivery failed", "event", event)
+		}
+		if n.cfg.telegramEnabled() {
+			text := "HaoMesh: " + event
+			if payload.ResourceID != "" {
+				text += " (" + payload.ResourceID + ")"
+			}
+			if payload.Summary != "" {
+				text += " — " + payload.Summary
+			}
+			if !n.deliverTelegram(base, text) {
+				n.logger.Warn("telegram delivery failed", "event", event)
+			}
 		}
 	}()
 }
@@ -204,4 +231,52 @@ func sanitizeSummary(s string) string {
 	s = sensitiveKV.ReplaceAllString(s, "${1}[REDACTED]")
 	s = bearerValue.ReplaceAllString(s, "${1}[REDACTED]")
 	return truncate(s, maxSummaryLen)
+}
+
+func (n *Notifier) deliverTelegram(ctx context.Context, text string) bool {
+	base := strings.TrimRight(strings.TrimSpace(n.cfg.TelegramAPIBase), "/")
+	if base == "" {
+		base = "https://api.telegram.org"
+	}
+	endpoint := base + "/bot" + n.cfg.TelegramBotToken + "/sendMessage"
+	payload, err := json.Marshal(map[string]any{
+		"chat_id":                  n.cfg.TelegramChatID,
+		"text":                     truncate(text, maxSummaryLen),
+		"disable_web_page_preview": true,
+	})
+	if err != nil {
+		return false
+	}
+	for attempt := 1; attempt <= retryAttempts; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		if err != nil {
+			return false
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := n.client.Do(req)
+		if err != nil {
+			if attempt < retryAttempts {
+				select {
+				case <-ctx.Done():
+					return false
+				case <-time.After(retryDelay):
+					continue
+				}
+			}
+			return false
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			return true
+		}
+		if attempt < retryAttempts {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(retryDelay):
+			}
+		}
+	}
+	return false
 }

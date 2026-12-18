@@ -325,6 +325,7 @@ function SidebarAssetSummary({ activeView }: { activeView: View }) {
     total: number
     mainstream: number
     free: number
+    transparent: number
   } | null>(null)
   const lastFetchedAtRef = useRef(0)
   const inFlightRef = useRef(false)
@@ -350,17 +351,20 @@ function SidebarAssetSummary({ activeView }: { activeView: View }) {
           if (!activeRef.current) return
           let mainstream = 0
           let free = 0
+          let transparent = 0
           let total = 0
           for (const item of facets.sourceCategory ?? []) {
             total += item.count
             if (item.value === "public_free" || item.value === "wild") {
               free += item.count
+            } else if (item.value === "transparent") {
+              transparent += item.count
             } else {
               mainstream += item.count
             }
           }
           lastFetchedAtRef.current = Date.now()
-          setCounts({ total, mainstream, free })
+          setCounts({ total, mainstream, free, transparent })
         })
         .catch(() => {
           // Summary widget is optional; keep sidebar clean on unauthenticated load.
@@ -421,6 +425,15 @@ function SidebarAssetSummary({ activeView }: { activeView: View }) {
           <span>{t("Free & wild pool")}</span>
           <span className="font-mono tabular-nums text-status-warning">
             {counts.free.toLocaleString()}
+          </span>
+        </a>
+        <a
+          href={buildHash("nodes", { q: "srccat:transparent" })}
+          className="flex h-6 items-center justify-between rounded-[4px] px-1.5 text-fg-secondary no-underline t-color hover:bg-hover hover:text-fg"
+        >
+          <span>{t("Transparent pool")}</span>
+          <span className="font-mono tabular-nums text-fg-tertiary">
+            {counts.transparent.toLocaleString()}
           </span>
         </a>
       </div>

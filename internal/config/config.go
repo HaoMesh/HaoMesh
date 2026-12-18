@@ -73,6 +73,9 @@ type Config struct {
 	WebhookSecret              string
 	WebhookTimeout             time.Duration
 	WebhookEvents              []string
+	TelegramBotToken           string
+	TelegramChatID             string
+	TelegramAPIBase            string
 	WebDir                     string
 	GatewayEnabled             bool
 }
@@ -101,7 +104,7 @@ func Load() (Config, error) {
 		ProbeLease:                 time.Duration(getenvInt("PROBE_LEASE_SEC", 120)) * time.Second,
 		ProbeRefill:                time.Duration(getenvInt("PROBE_REFILL_INTERVAL_SEC", 30)) * time.Second,
 		ProbeL1Enabled:             getenvBool("PROBE_L1_ENABLED", false),
-		ProbeMihomoBin:             getenv("PROBE_MIHOMO_BIN", "mihomo"),
+		ProbeMihomoBin:             getenv("PROBE_MIHOMO_BIN", "embedded"),
 		ProbeTestURL:               getenv("PROBE_TEST_URL", "https://www.gstatic.com/generate_204"),
 		ProbeAllowPrivate:          getenvBool("PROBE_ALLOW_PRIVATE", false),
 		ProbeGlobalBudgetBytes:     getenvInt64("PROBE_GLOBAL_BUDGET_BYTES", 0),
@@ -119,7 +122,7 @@ func Load() (Config, error) {
 		ProbeSandboxURL:            getenv("PROBE_SANDBOX_URL", ""),
 		ProbeSandboxToken:          getenv("PROBE_SANDBOX_TOKEN", ""),
 		ProbeSandboxTimeout:        time.Duration(getenvInt("PROBE_SANDBOX_TIMEOUT_SEC", 30)) * time.Second,
-		GatewayMihomoBin:           getenv("GATEWAY_MIHOMO_BIN", "mihomo"),
+		GatewayMihomoBin:           getenv("GATEWAY_MIHOMO_BIN", "embedded"),
 		GatewayWorkDir:             getenv("GATEWAY_WORK_DIR", "./data/gateway"),
 		GatewayGeodataDir:          getenv("GATEWAY_GEODATA_DIR", ""),
 		GatewayPollInterval:        time.Duration(getenvInt("GATEWAY_POLL_INTERVAL_SEC", 2)) * time.Second,
@@ -146,6 +149,9 @@ func Load() (Config, error) {
 		WebhookSecret:              os.Getenv("WEBHOOK_SECRET"),
 		WebhookTimeout:             time.Duration(getenvInt("WEBHOOK_TIMEOUT_SEC", 5)) * time.Second,
 		WebhookEvents:              splitList(getenv("WEBHOOK_EVENTS", "*")),
+		TelegramBotToken:           os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramChatID:             os.Getenv("TELEGRAM_CHAT_ID"),
+		TelegramAPIBase:            os.Getenv("TELEGRAM_API_BASE"),
 		WebDir:                     getenv("WEB_DIR", ""),
 		GatewayEnabled:             getenvBool("GATEWAY_ENABLED", false),
 	}
@@ -192,7 +198,7 @@ func Load() (Config, error) {
 		cfg.ProbeSandboxTimeout = 30 * time.Second
 	}
 	if cfg.GatewayMihomoBin == "" {
-		cfg.GatewayMihomoBin = "mihomo"
+		cfg.GatewayMihomoBin = "embedded"
 	}
 	if cfg.GatewayWorkDir == "" {
 		cfg.GatewayWorkDir = "./data/gateway"

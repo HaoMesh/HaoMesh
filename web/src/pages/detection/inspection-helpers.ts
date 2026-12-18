@@ -29,9 +29,14 @@ const UNIT_SECONDS = [
 /**
  * Human summary used in lists and the form hint. It picks the largest unit that
  * divides the interval evenly, so 3600 reads back as "1 hour" not "60 minutes".
+ * A whole day is spelled "24 hours" (1440 minutes never shows as minutes), while
+ * multi-day intervals stay in days: 7 days reads "Every 7 days".
  */
 export function describeInterval(seconds: number): string {
   const safe = Math.max(MIN_SCHEDULE_SECONDS, Math.floor(seconds))
+  if (safe === 86_400) {
+    return t("Every {count} {unit}", { count: 24, unit: t("Hours") })
+  }
   for (const unit of UNIT_SECONDS) {
     if (safe % unit.seconds === 0) {
       const amount = safe / unit.seconds
@@ -45,6 +50,23 @@ export function describeInterval(seconds: number): string {
     count: Math.ceil(safe / 60),
     unit: t("Minutes"),
   })
+}
+
+/**
+ * Compact live countdown until the next scheduled run: "03:12:05", or
+ * "2 d 03:12:05" once the wait spans days. Values under a second round up so
+ * the display only reaches 00:00:00 at the deadline itself.
+ */
+export function formatCountdown(remainingMs: number): string {
+  const total = Math.max(0, Math.ceil(remainingMs / 1000))
+  const days = Math.floor(total / 86_400)
+  const hours = Math.floor((total % 86_400) / 3_600)
+  const minutes = Math.floor((total % 3_600) / 60)
+  const seconds = total % 60
+  const clock = [hours, minutes, seconds]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":")
+  return days > 0 ? t("{days} d {clock}", { days, clock }) : clock
 }
 
 export function defaultBatchTime() {
@@ -62,7 +84,7 @@ export function inspectionErrorMessage(err: unknown, fallback: string) {
       case "job_limit":
         return t("Too many queued or running batches (limit 20).")
       case "too_many_nodes":
-        return t("A batch may target at most 5000 nodes.")
+        return t("A batch may target at most {count} nodes.", { count: 50000 })
       case "name_conflict":
         return t("A schedule with this name already exists.")
       case "invalid_scope":

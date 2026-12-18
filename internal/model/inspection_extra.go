@@ -10,14 +10,19 @@ import (
 const (
 	MaxInspectionJobNameLen          = 128
 	MaxInspectionScopeLen            = 2000
-	MaxInspectionJobNodes            = 5000
+	MaxInspectionJobNodes            = 50000
 	MaxActiveInspectionJobs          = 20
 	MinInspectionScheduleIntervalSec = 300
-	DefaultInspectionJobPageLimit    = 50
-	MaxInspectionJobPageLimit        = 200
-	DefaultInspectionJobItemLimit    = 100
-	MaxInspectionJobItemLimit        = 500
-	MaxInspectionChecks              = 10
+	// Rolling-sweep wave bounds. A scheduled run dispatches waves of at most
+	// WaveSize nodes instead of expanding its whole scope into one job.
+	DefaultInspectionWaveSize     = 2000
+	MinInspectionWaveSize         = 100
+	MaxInspectionWaveSize         = 5000
+	DefaultInspectionJobPageLimit = 50
+	MaxInspectionJobPageLimit     = 200
+	DefaultInspectionJobItemLimit = 100
+	MaxInspectionJobItemLimit     = 500
+	MaxInspectionChecks           = 10
 
 	InspectionStatusPending   = "pending"
 	InspectionStatusRunning   = "running"

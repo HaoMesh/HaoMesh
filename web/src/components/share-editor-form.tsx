@@ -87,6 +87,8 @@ export interface ShareEditorFormProps {
   idPrefix: string
   name: string
   onNameChange: (v: string) => void
+  nameTemplate: string
+  onNameTemplateChange: (v: string) => void
   templateId: string
   onTemplateIdChange: (v: string) => void
   formatTemplates: Record<string, string>
@@ -109,6 +111,8 @@ export interface ShareEditorFormProps {
   onDeduplicateChange: (v: boolean) => void
   onlyHealthy: boolean
   onOnlyHealthyChange: (v: boolean) => void
+  maxLatencyMs: string
+  onMaxLatencyMsChange: (v: string) => void
   chainIds: string[]
   onChainIdsChange: (v: string[]) => void
   // Quotas: create uses expiresInDays, edit uses expiresAt datetime-local
@@ -157,6 +161,10 @@ export function ShareEditorForm(props: ShareEditorFormProps) {
     let kept = 0
     for (const n of samplePool) {
       if (props.onlyHealthy && !n.lastProbeOk) continue
+      const latencyCap = Number.parseInt(props.maxLatencyMs, 10)
+      if (Number.isFinite(latencyCap) && latencyCap > 0) {
+        if (typeof n.latencyMs !== "number" || n.latencyMs > latencyCap) continue
+      }
       const label = nodePrimaryLabel(n)
       if (ex.re && ex.re.test(label)) continue
       if (inc.re && !inc.re.test(label)) continue
@@ -173,6 +181,7 @@ export function ShareEditorForm(props: ShareEditorFormProps) {
     props.includeRegex,
     props.nodes,
     props.onlyHealthy,
+    props.maxLatencyMs,
     props.selectedNodeIds,
     props.selectionMode,
   ])
@@ -187,6 +196,9 @@ export function ShareEditorForm(props: ShareEditorFormProps) {
   const processingBadgeParts: string[] = []
   if (props.deduplicate) processingBadgeParts.push(t("Deduplicated"))
   if (props.onlyHealthy) processingBadgeParts.push(t("Healthy only"))
+  if ((Number.parseInt(props.maxLatencyMs, 10) || 0) > 0) {
+    processingBadgeParts.push(t("Latency ≤ {ms} ms", { ms: props.maxLatencyMs }))
+  }
   if (props.chainIds.length > 0) {
     processingBadgeParts.push(t("{count} chains", { count: props.chainIds.length }))
   }
@@ -229,6 +241,14 @@ export function ShareEditorForm(props: ShareEditorFormProps) {
               ))}
             </SelectContent>
           </Select>
+        </Field>
+        <Field label={t("Node name template")} htmlFor={`${props.idPrefix}-name-template`} hint={t("Optional. Placeholders: {flag} {country} {name} {id}.")}>
+          <Input
+            id={`${props.idPrefix}-name-template`}
+            value={props.nameTemplate}
+            onChange={(event) => props.onNameTemplateChange(event.target.value)}
+            placeholder="{flag} {country} {name}"
+          />
         </Field>
       </div>
 
@@ -379,6 +399,24 @@ export function ShareEditorForm(props: ShareEditorFormProps) {
                   </p>
                 </div>
               </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={t("Max latency (ms)")} htmlFor={`${props.idPrefix}-max-latency`}>
+                <Input
+                  id={`${props.idPrefix}-max-latency`}
+                  type="number"
+                  min={0}
+                  max={600000}
+                  inputMode="numeric"
+                  value={props.maxLatencyMs}
+                  onChange={(event) => props.onMaxLatencyMsChange(event.target.value)}
+                  placeholder={t("Unlimited")}
+                />
+              </Field>
+              <p className="self-end pb-2 text-[11px] text-muted-foreground">
+                {t("Nodes above this latency (or with no measurement) are left out. 0 or blank means no limit.")}
+              </p>
             </div>
 
             {/* Regex quick presets */}

@@ -1,6 +1,6 @@
 import { request, requestText } from "./client"
 
-export type ShareFormat = "auto" | "clash" | "singbox" | "surge" | "base64" | "links" | "v2ray"
+export type ShareFormat = "auto" | "clash" | "singbox" | "surge" | "base64" | "links" | "v2ray" | "stash" | "surfboard" | "loon" | "quantumultx" | "egern"
 export type ShareSelectionMode = "manual" | "dynamic" | "hybrid"
 
 export interface Share {
@@ -17,6 +17,8 @@ export interface Share {
   includeRegex?: string
   deduplicate?: boolean
   onlyHealthy?: boolean
+  maxLatencyMs?: number
+  nameTemplate?: string
   chainIds?: string[]
   tokenPrefix: string
   expiresAt?: string
@@ -72,6 +74,8 @@ export interface CreateShareInput {
   includeRegex?: string
   deduplicate?: boolean
   onlyHealthy?: boolean
+  maxLatencyMs?: number
+  nameTemplate?: string
   chainIds?: string[]
   format: ShareFormat
   expiresInDays?: number
@@ -94,6 +98,8 @@ export interface UpdateShareInput {
   includeRegex?: string
   deduplicate?: boolean
   onlyHealthy?: boolean
+  maxLatencyMs?: number
+  nameTemplate?: string
   chainIds?: string[]
   maxNodes?: number
   maxDevices?: number
@@ -154,4 +160,27 @@ export function rotateShareToken(id: string): Promise<RotateShareTokenResult> {
 export function previewShare(id: string, format?: ShareFormat): Promise<string> {
   const query = format && format !== "auto" ? `?format=${encodeURIComponent(format)}` : ""
   return requestText(`/api/v1/shares/${encodeURIComponent(id)}/preview${query}`)
+}
+
+export interface ShareDevice {
+  deviceHash: string
+  label: string
+  createdAt: string
+}
+
+export function listShareDevices(shareId: string): Promise<{ devices: ShareDevice[] }> {
+  return request(`/api/v1/shares/${encodeURIComponent(shareId)}/devices`)
+}
+
+export function addShareDevice(shareId: string, deviceHash: string, label: string): Promise<{ ok: boolean }> {
+  return request(`/api/v1/shares/${encodeURIComponent(shareId)}/devices`, {
+    method: "POST",
+    body: JSON.stringify({ deviceHash, label }),
+  })
+}
+
+export function deleteShareDevice(shareId: string, deviceHash: string): Promise<void> {
+  return request(`/api/v1/shares/${encodeURIComponent(shareId)}/devices/${encodeURIComponent(deviceHash)}`, {
+    method: "DELETE",
+  })
 }

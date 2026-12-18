@@ -22,6 +22,11 @@ type Store struct {
 	pool      *pgxpool.Pool
 	secretBox atomic.Pointer[secret.Box]
 
+	// identityKey is the tenant identity master key used to recompute a node's
+	// identity hash when an operator edits identity-relevant fields. It is set
+	// once during process startup.
+	identityKey []byte
+
 	targetsMu    sync.RWMutex
 	targetsCache map[string]detectionTargetCacheEntry
 }
@@ -95,6 +100,22 @@ func (s *Store) SetSecretBox(box *secret.Box) {
 		return
 	}
 	s.secretBox.Store(box)
+}
+
+// SetIdentityKey enables identity recomputation for node edits. Call it once
+// during process startup before serving requests.
+func (s *Store) SetIdentityKey(key []byte) {
+	if s == nil {
+		return
+	}
+	s.identityKey = append([]byte(nil), key...)
+}
+
+func (s *Store) identityKeyOrNil() []byte {
+	if s == nil {
+		return nil
+	}
+	return s.identityKey
 }
 
 func (s *Store) secretBoxOrNil() *secret.Box {

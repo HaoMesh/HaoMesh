@@ -480,6 +480,21 @@ export function SourceOptionsFields({
                 {t("Refresh interval must be between 60 and 2592000 seconds")}
               </p>
             ) : null}
+            <div className="space-y-1">
+              <Field label={t("Cron expression (optional, UTC)")} htmlFor="source-cron">
+                <Input
+                  id="source-cron"
+                  value={draft.refreshCron}
+                  onChange={(event) => update({ refreshCron: event.target.value })}
+                  disabled={!draft.scheduleEnabled}
+                  placeholder="*/30 * * * *"
+                  className="h-8 w-56 font-mono text-xs"
+                />
+              </Field>
+              <p className="text-[11px] text-muted-foreground">
+                {t("When set, takes precedence over the interval: minute hour day-of-month month weekday.")}
+              </p>
+            </div>
             {nextRuns.length > 0 ? (
               <div className="grid gap-1 rounded-md bg-muted/30 p-2 text-[11px] text-muted-foreground">
                 <span className="font-medium text-foreground">{t("Next runs")}</span>

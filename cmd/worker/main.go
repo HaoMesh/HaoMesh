@@ -21,6 +21,7 @@ import (
 	gwruntimeadapter "haomesh/internal/gateway/runtime/storeadapter"
 	"haomesh/internal/ingest"
 	ingeststore "haomesh/internal/ingest/storeadapter"
+	"haomesh/internal/kernel"
 	"haomesh/internal/notify"
 	"haomesh/internal/rules"
 	rulesstore "haomesh/internal/rules/storeadapter"
@@ -32,6 +33,10 @@ import (
 )
 
 func main() {
+	// `kernel ...` hosts an embedded Mihomo instance for probes; see internal/kernel.
+	if len(os.Args) > 1 && os.Args[1] == "kernel" {
+		os.Exit(kernel.Main(os.Args[2:]))
+	}
 	once := flag.Bool("once", false, "run one probe pass and exit")
 	flag.Parse()
 
@@ -52,13 +57,17 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
+	st.SetIdentityKey([]byte(cfg.TenantIdentityKey))
 
 	logger.Info("worker started", "app_env", cfg.AppEnv)
 	notifier := notify.New(notify.Config{
-		URLs:    cfg.WebhookURLs,
-		Secret:  cfg.WebhookSecret,
-		Timeout: cfg.WebhookTimeout,
-		Events:  cfg.WebhookEvents,
+		URLs:             cfg.WebhookURLs,
+		Secret:           cfg.WebhookSecret,
+		Timeout:          cfg.WebhookTimeout,
+		Events:           cfg.WebhookEvents,
+		TelegramBotToken: cfg.TelegramBotToken,
+		TelegramChatID:   cfg.TelegramChatID,
+		TelegramAPIBase:  cfg.TelegramAPIBase,
 	}, logger)
 	defer notifier.Close()
 	box, boxErr := secret.New([]byte(cfg.NodeSecretKey))

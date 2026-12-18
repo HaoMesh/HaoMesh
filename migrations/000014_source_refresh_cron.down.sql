@@ -1,0 +1,1 @@
+ALTER TABLE sources DROP COLUMN IF EXISTS refresh_cron;

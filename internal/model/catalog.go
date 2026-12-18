@@ -60,6 +60,9 @@ type Node struct {
 	Transport domain.Transport
 	Security  domain.Security
 	Mux       domain.Mux
+	Extra     map[string]string
+	// DialerProxyNodeID points at another tenant node used as the upstream dialer.
+	DialerProxyNodeID string
 
 	IPType              string
 	ASN                 *int
@@ -106,6 +109,35 @@ type UpdateNodeInput struct {
 	Enabled *bool
 	Alias   *string
 	Note    *string
+
+	// Endpoint fields. A nil pointer leaves the existing value untouched.
+	// Supplying any of these triggers identity recomputation and credential
+	// re-sealing in the store layer.
+	Protocol  *string
+	Server    *string
+	Port      *int
+	Transport *domain.Transport
+	Security  *domain.Security
+	Mux       *domain.Mux
+	Extra     *map[string]string
+
+	// Credentials are write-only; reads never expose them. A nil pointer keeps
+	// the current credential field.
+	Method            *string
+	UUID              *string
+	Username          *string
+	Password          *string
+	Flow              *string
+	DialerProxyNodeID *string
+}
+
+// HasEndpointChanges reports whether the update touches identity-relevant
+// endpoint or credential fields.
+func (in UpdateNodeInput) HasEndpointChanges() bool {
+	return in.Protocol != nil || in.Server != nil || in.Port != nil ||
+		in.Transport != nil || in.Security != nil || in.Mux != nil || in.Extra != nil ||
+		in.Method != nil || in.UUID != nil || in.Username != nil || in.Password != nil || in.Flow != nil ||
+		in.DialerProxyNodeID != nil
 }
 
 type NodeSortKey string

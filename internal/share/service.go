@@ -268,7 +268,7 @@ func (s *Service) Render(ctx context.Context, sh *model.Share) (*Document, error
 	if err != nil {
 		return nil, err
 	}
-	nodes, err := s.buildRenderNodes(ctx, scope, probeNodes)
+	nodes, err := s.buildRenderNodes(ctx, scope, probeNodes, sh.NameTemplate)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +281,7 @@ func (s *Service) Render(ctx context.Context, sh *model.Share) (*Document, error
 	return s.renderNodes(sh.Format, nodes, sh.MaxNodes, hosts)
 }
 
-func (s *Service) buildRenderNodes(ctx context.Context, scope tenancy.Scope, probeNodes []model.ProbeNode) ([]RenderNode, error) {
+func (s *Service) buildRenderNodes(ctx context.Context, scope tenancy.Scope, probeNodes []model.ProbeNode, nameTemplate string) ([]RenderNode, error) {
 	if len(probeNodes) == 0 {
 		return nil, nil
 	}
@@ -298,6 +298,7 @@ func (s *Service) buildRenderNodes(ctx context.Context, scope tenancy.Scope, pro
 	}
 
 	out := make([]RenderNode, 0, len(probeNodes))
+	prependByID := make(map[string]string, len(probeNodes))
 	for _, pn := range probeNodes {
 		creds, ok := resolution.Credentials[pn.ID]
 		if !ok {
@@ -322,13 +323,29 @@ func (s *Service) buildRenderNodes(ctx context.Context, scope tenancy.Scope, pro
 			s.logger.Warn("share: invalid node", "node_id", pn.ID, "error", err)
 			continue
 		}
+		if pn.PrependNodeID != "" {
+			prependByID[pn.ID] = pn.PrependNodeID
+		}
 		out = append(out, RenderNode{
 			ID:          pn.ID,
-			DisplayName: pn.DisplayName,
+			DisplayName: applyShareNameTemplate(nameTemplate, pn),
 			Node:        n,
 			Tags:        append([]string(nil), pn.TagKeys...),
 			Country:     strings.ToUpper(strings.TrimSpace(pn.MetricCountry)),
 		})
+	}
+	if len(prependByID) > 0 {
+		nameByID := make(map[string]string, len(out))
+		for _, node := range out {
+			nameByID[node.ID] = node.DisplayName
+		}
+		for i := range out {
+			if target := prependByID[out[i].ID]; target != "" && out[i].DialerProxy == "" {
+				if name, ok := nameByID[target]; ok {
+					out[i].DialerProxy = name
+				}
+			}
+		}
 	}
 	return out, nil
 }
@@ -377,7 +394,7 @@ func (s *Service) renderNodes(format string, nodes []RenderNode, maxNodes int, h
 		err         error
 	)
 	switch format {
-	case model.ShareFormatClash:
+	case model.ShareFormatClash, model.ShareFormatStash:
 		content, contentType, err = renderClash(named, hosts)
 	case model.ShareFormatSingBox:
 		content, contentType, err = renderSingBox(named)
@@ -387,6 +404,14 @@ func (s *Service) renderNodes(format string, nodes []RenderNode, maxNodes int, h
 		content, contentType, err = renderLinks(named)
 	case model.ShareFormatV2ray:
 		content, contentType, err = renderV2ray(named)
+	case model.ShareFormatSurge, model.ShareFormatSurfboard:
+		content, contentType, err = renderSurgeWithTemplate(named, nil, hosts, nil, model.DefaultDeliveryTemplate(""), nil)
+	case model.ShareFormatLoon:
+		content, contentType, err = renderLoon(named)
+	case model.ShareFormatQuantumultX:
+		content, contentType, err = renderQuantumultX(named)
+	case model.ShareFormatEgern:
+		content, contentType, err = renderEgern(named)
 	}
 	if err != nil {
 		return nil, err

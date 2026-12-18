@@ -13,26 +13,30 @@ const (
 	SourceCategoryPaidSubscription = model.SourceCategoryPaidSubscription
 	SourceCategoryPublicFree       = model.SourceCategoryPublicFree
 	SourceCategoryWild             = model.SourceCategoryWild
+	SourceCategoryTransparent      = model.SourceCategoryTransparent
 	SourceCategoryUnclassified     = model.SourceCategoryUnclassified
 )
 
 // sourceCategoryPriority orders multi-source nodes from most to least
-// restrictive: paid > unclassified > public_free > wild. The same slice feeds
-// array_position() in the derivation SQL so ordering lives in one place.
+// restrictive: paid > unclassified > public_free > wild > transparent. The same
+// slice feeds array_position() in the derivation SQL so ordering lives in one
+// place. Transparent proxies rank lowest so a node another (high-anonymity)
+// source also lists is never filed under the transparent category.
 var sourceCategoryPriority = []string{
 	SourceCategoryPaidSubscription,
 	SourceCategoryUnclassified,
 	SourceCategoryPublicFree,
 	SourceCategoryWild,
+	SourceCategoryTransparent,
 }
 
-// ValidSourceCategory reports whether value is one of the four categories.
+// ValidSourceCategory reports whether value is one of the five categories.
 func ValidSourceCategory(value string) bool { return model.ValidSourceCategory(value) }
 
 func normalizeSourceCategory(value string) (string, error) {
 	value = strings.ToLower(strings.TrimSpace(value))
 	if !ValidSourceCategory(value) {
-		return "", fmt.Errorf("category must be paid_subscription, public_free, wild or unclassified")
+		return "", fmt.Errorf("category must be paid_subscription, public_free, wild, transparent or unclassified")
 	}
 	return value, nil
 }

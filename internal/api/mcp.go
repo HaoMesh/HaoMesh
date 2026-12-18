@@ -365,7 +365,7 @@ func (s *Server) mcpTools() []mcpToolDef {
 					"name":       map[string]any{"type": "string", "description": "Display name of the source"},
 					"kind":       map[string]any{"type": "string", "enum": []string{"manual", "subscription_url", "file", "api"}, "description": "Source kind (defaults to manual, or subscription_url when url is used)"},
 					"url":        map[string]any{"type": "string", "description": "Subscription URL when kind=subscription_url"},
-					"category":   map[string]any{"type": "string", "enum": []string{"paid_subscription", "public_free", "wild", "unclassified"}},
+					"category":   map[string]any{"type": "string", "enum": []string{"paid_subscription", "public_free", "wild", "transparent", "unclassified"}},
 					"visibility": map[string]any{"type": "string", "enum": []string{"private", "public"}},
 					"trustClass": map[string]any{"type": "string", "enum": []string{"T0", "T1", "T2", "T3", "T4"}},
 					"namePrefix": map[string]any{"type": "string"},

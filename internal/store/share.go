@@ -19,13 +19,18 @@ import (
 )
 
 const (
-	ShareFormatAuto    = model.ShareFormatAuto
-	ShareFormatClash   = model.ShareFormatClash
-	ShareFormatSingBox = model.ShareFormatSingBox
-	ShareFormatSurge   = model.ShareFormatSurge
-	ShareFormatBase64  = model.ShareFormatBase64
-	ShareFormatLinks   = model.ShareFormatLinks
-	ShareFormatV2ray   = model.ShareFormatV2ray
+	ShareFormatAuto        = model.ShareFormatAuto
+	ShareFormatClash       = model.ShareFormatClash
+	ShareFormatSingBox     = model.ShareFormatSingBox
+	ShareFormatSurge       = model.ShareFormatSurge
+	ShareFormatBase64      = model.ShareFormatBase64
+	ShareFormatLinks       = model.ShareFormatLinks
+	ShareFormatV2ray       = model.ShareFormatV2ray
+	ShareFormatStash       = model.ShareFormatStash
+	ShareFormatSurfboard   = model.ShareFormatSurfboard
+	ShareFormatLoon        = model.ShareFormatLoon
+	ShareFormatQuantumultX = model.ShareFormatQuantumultX
+	ShareFormatEgern       = model.ShareFormatEgern
 
 	ShareSelectionManual  = model.ShareSelectionManual
 	ShareSelectionDynamic = model.ShareSelectionDynamic
@@ -40,6 +45,7 @@ const (
 	// DeviceLimitWindow is the trailing window used for distinct-device counts.
 	DeviceLimitWindow = model.DeviceLimitWindow
 	MaxShareDevices   = model.MaxShareDevices
+	MaxShareLatencyMs = model.MaxShareLatencyMs
 )
 
 var (
@@ -206,6 +212,9 @@ func (r *ShareRepository) Create(ctx context.Context, scope TenantScope, in Crea
 	if in.MaxDevices < 0 || in.MaxDevices > MaxShareDevices {
 		return nil, fmt.Errorf("share max devices must be 0 (unlimited) or between 1 and %d", MaxShareDevices)
 	}
+	if in.MaxLatencyMs < 0 || in.MaxLatencyMs > MaxShareLatencyMs {
+		return nil, fmt.Errorf("share max latency must be 0 (no cap) or between 1 and %d ms", MaxShareLatencyMs)
+	}
 	if expression != "" {
 		if _, _, err := query.Build(expression, 2); err != nil {
 			return nil, fmt.Errorf("invalid share query expression: %w", err)
@@ -262,6 +271,8 @@ func (r *ShareRepository) Create(ctx context.Context, scope TenantScope, in Crea
 		IncludeRegex:    includeRegex,
 		Deduplicate:     deduplicate,
 		OnlyHealthy:     in.OnlyHealthy,
+		MaxLatencyMs:    in.MaxLatencyMs,
+		NameTemplate:    in.NameTemplate,
 		ChainIDs:        chainIDs,
 		Format:          in.Format,
 		TokenHash:       tokenHash,
@@ -274,12 +285,12 @@ func (r *ShareRepository) Create(ctx context.Context, scope TenantScope, in Crea
 		`INSERT INTO shares
 		 (id, tenant_id, name, expression, saved_query_id, template_id, format_templates, selection_mode,
 		  selected_node_ids, exclude_regex, include_regex, deduplicate, only_healthy, chain_ids,
-		  format, token_hash, token_prefix, expires_at, max_nodes, max_devices, allow_paid)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+		  format, token_hash, token_prefix, expires_at, max_nodes, max_devices, allow_paid, max_latency_ms, name_template)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
 		 RETURNING `+shareColumns,
 		sh.ID, sh.TenantID, sh.Name, sh.Expression, savedQueryID, templateID, string(formatTemplatesJSON), sh.SelectionMode,
 		sh.SelectedNodeIDs, sh.ExcludeRegex, sh.IncludeRegex, sh.Deduplicate, sh.OnlyHealthy, sh.ChainIDs,
-		sh.Format, sh.TokenHash, sh.TokenPrefix, expiresAt, sh.MaxNodes, sh.MaxDevices, sh.AllowPaid)
+		sh.Format, sh.TokenHash, sh.TokenPrefix, expiresAt, sh.MaxNodes, sh.MaxDevices, sh.AllowPaid, sh.MaxLatencyMs, sh.NameTemplate)
 	scanned, err := scanShareRow(row, &sh)
 	if err != nil {
 		return nil, fmt.Errorf("create share: %w", err)
@@ -446,6 +457,15 @@ func (r *ShareRepository) Update(ctx context.Context, scope TenantScope, id stri
 	if in.OnlyHealthy != nil {
 		next.OnlyHealthy = *in.OnlyHealthy
 	}
+	if in.NameTemplate != nil {
+		next.NameTemplate = strings.TrimSpace(*in.NameTemplate)
+	}
+	if in.MaxLatencyMs != nil {
+		if *in.MaxLatencyMs < 0 || *in.MaxLatencyMs > MaxShareLatencyMs {
+			return nil, fmt.Errorf("%w: maxLatencyMs must be 0 (no cap) or between 1 and %d", ErrInvalidShare, MaxShareLatencyMs)
+		}
+		next.MaxLatencyMs = *in.MaxLatencyMs
+	}
 	if in.ChainIDs != nil {
 		ids, err := normalizeUUIDList("chainIds", *in.ChainIDs, 100)
 		if err != nil {
@@ -563,12 +583,12 @@ func (r *ShareRepository) Update(ctx context.Context, scope TenantScope, id stri
 		 SET name=$3, expression=$4, saved_query_id=$5, template_id=$6, format_templates=$7::jsonb, selection_mode=$8,
 		     selected_node_ids=$9, exclude_regex=$10, include_regex=$11, deduplicate=$12,
 		     only_healthy=$13, chain_ids=$14, format=$15,
-		     expires_at=$16, max_nodes=$17, max_devices=$18, allow_paid=$19, updated_at=now()
+		     expires_at=$16, max_nodes=$17, max_devices=$18, allow_paid=$19, max_latency_ms=$20, name_template=$21, updated_at=now()
 		 WHERE tenant_id=$1 AND id=$2
 		 RETURNING `+shareColumns,
 		scope.TenantID, shareID, next.Name, next.Expression, savedQueryID, templateIDParam, string(formatTemplatesJSON), next.SelectionMode,
 		next.SelectedNodeIDs, next.ExcludeRegex, next.IncludeRegex, next.Deduplicate,
-		next.OnlyHealthy, next.ChainIDs, next.Format, expiresAt, next.MaxNodes, next.MaxDevices, next.AllowPaid)
+		next.OnlyHealthy, next.ChainIDs, next.Format, expiresAt, next.MaxNodes, next.MaxDevices, next.AllowPaid, next.MaxLatencyMs, next.NameTemplate)
 	updated, err := scanShareRow(row, &Share{})
 	if err != nil {
 		return nil, fmt.Errorf("update share: %w", err)
@@ -750,7 +770,7 @@ func (r *ShareRepository) ShareNodes(ctx context.Context, scope TenantScope, exp
 	                 n.display_name
 	               ) AS friendly_name,
 	               visibility, trust_class, tier,
-	               COALESCE(n.tag_keys, '{}'::text[]), COALESCE(n.metric_country, '')
+	               COALESCE(n.tag_keys, '{}'::text[]), COALESCE(n.metric_country, ''), COALESCE(n.dialer_proxy_node_id::text, '')
 	        FROM nodes n
 	        WHERE n.tenant_id = $1
 	          AND n.visibility = 'public'
@@ -814,6 +834,8 @@ func (r *ShareRepository) ShareNodesForShare(ctx context.Context, scope TenantSc
 	args = append(args, sh.AllowPaid)
 	onlyHealthyParam := len(args) + 1
 	args = append(args, sh.OnlyHealthy)
+	maxLatencyParam := len(args) + 1
+	args = append(args, sh.MaxLatencyMs)
 	limitParam := len(args) + 1
 	args = append(args, maxNodes)
 
@@ -830,13 +852,14 @@ func (r *ShareRepository) ShareNodesForShare(ctx context.Context, scope TenantSc
 	                 n.display_name
 	               ) AS friendly_name,
 	               visibility, trust_class, tier,
-	               COALESCE(n.tag_keys, '{}'::text[]), COALESCE(n.metric_country, '')
+	               COALESCE(n.tag_keys, '{}'::text[]), COALESCE(n.metric_country, ''), COALESCE(n.dialer_proxy_node_id::text, '')
 	        FROM nodes n
 	        WHERE n.tenant_id = $1
 	          AND n.visibility = 'public'
 	          AND NOT ('flag:blocked' = ANY(n.tag_keys))
 	          AND ($` + fmt.Sprint(allowPaidParam) + `::boolean OR n.source_category NOT IN ('paid_subscription', 'unclassified'))
 	          AND (NOT $` + fmt.Sprint(onlyHealthyParam) + `::boolean OR n.last_probe_ok IS TRUE)
+	          AND ($` + fmt.Sprint(maxLatencyParam) + `::int = 0 OR (n.metric_latency_ms IS NOT NULL AND n.metric_latency_ms <= $` + fmt.Sprint(maxLatencyParam) + `::int))
 	          AND (` + strings.Join(clauses, " OR ") + `)
 	        ORDER BY n.display_name ASC, n.id ASC
 	        LIMIT $` + fmt.Sprint(limitParam)
@@ -1052,7 +1075,7 @@ const shareColumns = `id::text, tenant_id::text, name, expression,
 	COALESCE(chain_ids::text[], '{}'),
 	format, token_hash, token_prefix,
 	expires_at, revoked_at, last_accessed_at, access_count, max_nodes, max_devices,
-	allow_paid, created_at, updated_at`
+	allow_paid, max_latency_ms, name_template, created_at, updated_at`
 
 type shareScanner interface {
 	Scan(dest ...any) error
@@ -1069,7 +1092,7 @@ func scanShareRow(row shareScanner, sh *Share) (*Share, error) {
 		&sh.ChainIDs,
 		&sh.Format, &sh.TokenHash, &sh.TokenPrefix,
 		&expiresAt, &revokedAt, &lastAccessedAt, &sh.AccessCount, &sh.MaxNodes, &sh.MaxDevices,
-		&sh.AllowPaid, &sh.CreatedAt, &sh.UpdatedAt); err != nil {
+		&sh.AllowPaid, &sh.MaxLatencyMs, &sh.NameTemplate, &sh.CreatedAt, &sh.UpdatedAt); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(formatTemplatesJSON) != "" {

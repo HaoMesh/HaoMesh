@@ -77,7 +77,7 @@ import { copyToClipboard } from "@/lib/clipboard"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
-type PreviewFormat = Exclude<ShareFormat, "auto">
+type PreviewFormat = Exclude<ShareFormat, "auto" | "stash" | "surfboard" | "loon" | "quantumultx" | "egern">
 
 const PREVIEW_FORMATS: Array<{ id: PreviewFormat; label: string; ext: string }> = [
   { id: "clash", label: "Clash / Mihomo", ext: "yaml" },

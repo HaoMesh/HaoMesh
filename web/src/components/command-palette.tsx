@@ -147,6 +147,8 @@ function sourceCategoryLabel(category: SourceCategory) {
       return t("Public free")
     case "wild":
       return t("Wild")
+    case "transparent":
+      return t("Transparent")
     case "unclassified":
       return t("Unclassified")
     default:

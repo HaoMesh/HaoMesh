@@ -683,6 +683,14 @@ func (r *InspectionJobRepository) ClaimInspectionJobItems(ctx context.Context, s
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// pgx uses the extended protocol, so the claim statement is prepared and
+	// can be planned generically: with 12k queued items the generic plan picks
+	// a nested loop that takes minutes instead of the 100ms custom plan. Force
+	// the custom plan for this statement.
+	if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = force_custom_plan"); err != nil {
+		return nil, fmt.Errorf("claim inspection items: %w", err)
+	}
+
 	// Capacity is enforced per batch: a job may only have as many items in
 	// flight as its own concurrency (or the tenant default). Without this the
 	// claim marks every queued item running before it can start, which makes
@@ -705,28 +713,36 @@ func (r *InspectionJobRepository) ClaimInspectionJobItems(ctx context.Context, s
 		   FROM inspection_job_items i
 		   JOIN capacity c ON c.job_id=i.job_id
 		   WHERE i.tenant_id=$1 AND i.status='queued'
+		 ),
+		 picked AS (
+		   SELECT i.id, i.job_id, i.node_id,
+		          j.checks, COALESCE(j.concurrency, 0) AS concurrency
+		   FROM inspection_job_items i
+		   JOIN claimable cl ON cl.id=i.id AND cl.rn <= cl.free
+		   JOIN inspection_jobs j ON j.tenant_id=i.tenant_id AND j.id=i.job_id
+		   -- Re-check the status after a concurrent claim committed while this
+		   -- statement waited on the row lock; without it EvalPlanQual keeps a
+		   -- row that another transaction already moved to running.
+		   WHERE i.tenant_id=$1 AND i.status='queued'
+		   ORDER BY i.id ASC
+		   LIMIT $2
+		   FOR UPDATE OF i SKIP LOCKED
 		 )
-		 SELECT i.id, i.job_id::text, i.node_id::text, j.checks,
+		 -- The node/sighting enrichment runs only for the picked rows: with a
+		 -- 12k-item batch, a lateral per candidate made the claim take minutes.
+		 SELECT p.id, p.job_id::text, p.node_id::text, p.checks,
 		        COALESCE(owner.source_id::text, ''), COALESCE(n.source_category, 'unclassified'),
-		        COALESCE(j.concurrency, 0)
-		 FROM inspection_job_items i
-		 JOIN claimable cl ON cl.id=i.id AND cl.rn <= cl.free
-		 JOIN inspection_jobs j ON j.tenant_id=i.tenant_id AND j.id=i.job_id
-		 LEFT JOIN nodes n ON n.tenant_id=i.tenant_id AND n.id=i.node_id
+		        p.concurrency
+		 FROM picked p
+		 LEFT JOIN nodes n ON n.tenant_id=$1 AND n.id=p.node_id
 		 LEFT JOIN LATERAL (
 		   SELECT sg.source_id
 		   FROM sightings sg
-		   WHERE sg.tenant_id = i.tenant_id AND sg.node_id = i.node_id AND sg.active
+		   WHERE sg.tenant_id = $1 AND sg.node_id = p.node_id AND sg.active
 		   ORDER BY sg.first_seen_at ASC, sg.source_id ASC
 		   LIMIT 1
 		 ) owner ON true
-		 -- Re-check the status after a concurrent claim committed while this
-		 -- statement waited on the row lock; without it EvalPlanQual keeps a
-		 -- row that another transaction already moved to running.
-		 WHERE i.tenant_id=$1 AND i.status='queued'
-		 ORDER BY i.id ASC
-		 LIMIT $2
-		 FOR UPDATE OF i SKIP LOCKED`,
+		 ORDER BY p.id ASC`,
 		scope.TenantID, limit, model.DefaultConcurrency)
 	if err != nil {
 		return nil, fmt.Errorf("claim inspection items: %w", err)
@@ -1020,6 +1036,10 @@ func (r *InspectionScheduleRepository) CreateInspectionSchedule(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
+	waveSize, err := normalizeInspectionWaveSize(in.WaveSize)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	var nextRun any
 	if in.Enabled {
@@ -1028,11 +1048,11 @@ func (r *InspectionScheduleRepository) CreateInspectionSchedule(ctx context.Cont
 	}
 	row := r.store.pool.QueryRow(ctx,
 		`INSERT INTO inspection_schedules
-		 (id, tenant_id, name, scope_expression, checks, interval_sec, concurrency, enabled, next_run_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		 (id, tenant_id, name, scope_expression, checks, interval_sec, concurrency, enabled, next_run_at, wave_size)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		 RETURNING `+inspectionScheduleColumns,
 		uuid.NewString(), scope.TenantID, name, expression, checks, interval,
-		nullableConcurrency(in.Concurrency), in.Enabled, nextRun)
+		nullableConcurrency(in.Concurrency), in.Enabled, nextRun, waveSize)
 	schedule, err := scanInspectionSchedule(row)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -1128,6 +1148,15 @@ func (r *InspectionScheduleRepository) UpdateInspectionSchedule(ctx context.Cont
 	if in.Concurrency != nil {
 		concurrency = *in.Concurrency
 	}
+	waveSize := current.WaveSize
+	if in.WaveSize != nil {
+		normalized, err := normalizeInspectionWaveSize(*in.WaveSize)
+		if err != nil {
+			return nil, err
+		}
+		waveSize = normalized
+	}
+	scopeChanged := expression != current.ScopeExpression
 	enabled := current.Enabled
 	if in.Enabled != nil {
 		enabled = *in.Enabled
@@ -1146,11 +1175,15 @@ func (r *InspectionScheduleRepository) UpdateInspectionSchedule(ctx context.Cont
 	row := r.store.pool.QueryRow(ctx,
 		`UPDATE inspection_schedules
 		 SET name=$3, scope_expression=$4, checks=$5, interval_sec=$6,
-		     concurrency=$7, enabled=$8, next_run_at=$9, updated_at=now()
+		     concurrency=$7, enabled=$8, next_run_at=$9, wave_size=$10,
+		     cursor_node_id=CASE WHEN $11::boolean THEN NULL ELSE cursor_node_id END,
+		     sweep_started_at=CASE WHEN $11::boolean THEN NULL ELSE sweep_started_at END,
+		     sweep_done=CASE WHEN $11::boolean THEN 0 ELSE sweep_done END,
+		     updated_at=now()
 		 WHERE tenant_id=$1 AND id=$2
 		 RETURNING `+inspectionScheduleColumns,
 		scope.TenantID, current.ID, name, expression, checks, interval,
-		nullableConcurrency(concurrency), enabled, nextRun)
+		nullableConcurrency(concurrency), enabled, nextRun, waveSize, scopeChanged)
 	updated, err := scanInspectionSchedule(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -1189,156 +1222,12 @@ func (r *InspectionScheduleRepository) DeleteInspectionSchedule(ctx context.Cont
 // exactly when Err is set.
 type DueInspectionScheduleRun = model.DueInspectionScheduleRun
 
-// RunDueInspectionSchedules claims due schedules one at a time with
-// FOR UPDATE SKIP LOCKED, creates each job and advances last_run_at /
-// next_run_at in the same transaction. A concurrent runner therefore skips a
-// row another runner owns instead of creating a duplicate job for the same
-// due time, and a crash between job creation and advancement rolls both back.
-//
-// A deterministic job-creation failure (job limit, too many expanded nodes,
-// invalid stored scope) still advances the schedule so a busy tenant does not
-// retry the same plan every tick; transient failures roll the schedule back
-// and are returned to the caller.
-func (r *InspectionScheduleRepository) RunDueInspectionSchedules(ctx context.Context, scope TenantScope, now time.Time, limit int) ([]DueInspectionScheduleRun, error) {
-	if err := scope.Validate(); err != nil {
-		return nil, err
-	}
-	if limit <= 0 {
-		limit = 100
-	}
-	now = now.UTC()
-	out := make([]DueInspectionScheduleRun, 0, limit)
-	for len(out) < limit {
-		tx, err := r.store.pool.Begin(ctx)
-		if err != nil {
-			return out, fmt.Errorf("run due inspection schedules: %w", err)
-		}
-		run, err := runDueInspectionScheduleTx(ctx, tx, scope, now)
-		if err != nil {
-			_ = tx.Rollback(ctx)
-			return out, err
-		}
-		if run == nil {
-			_ = tx.Rollback(ctx)
-			return out, nil
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return out, fmt.Errorf("run due inspection schedules: %w", err)
-		}
-		out = append(out, *run)
-	}
-	return out, nil
-}
-
-// runDueInspectionScheduleTx locks at most one due schedule. It returns
-// (nil, nil) when no due schedule is available to this runner.
-func runDueInspectionScheduleTx(ctx context.Context, tx pgx.Tx, scope TenantScope, now time.Time) (*DueInspectionScheduleRun, error) {
-	row := tx.QueryRow(ctx,
-		`SELECT `+inspectionScheduleColumns+` FROM inspection_schedules
-		 WHERE tenant_id=$1 AND enabled=true AND next_run_at <= $2
-		 ORDER BY next_run_at ASC, id ASC
-		 LIMIT 1
-		 FOR UPDATE SKIP LOCKED`,
-		scope.TenantID, now)
-	schedule, err := scanInspectionSchedule(row)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("claim due inspection schedule: %w", err)
-	}
-	if err := lockInspectionTenantTx(ctx, tx, scope); err != nil {
-		return nil, err
-	}
-	job, jobErr := createInspectionJobTx(ctx, tx, scope, schedule.Name, schedule.ScopeExpression, schedule.Checks, nil, schedule.Concurrency)
-	if jobErr != nil && !inspectionScheduleSkipsRun(jobErr) {
-		return nil, jobErr
-	}
-	advanced, err := advanceInspectionScheduleTx(ctx, tx, scope, schedule.ID, now)
-	if err != nil {
-		return nil, err
-	}
-	return &DueInspectionScheduleRun{Schedule: *advanced, Job: job, Err: jobErr}, nil
-}
-
-// inspectionScheduleSkipsRun reports deterministic job creation failures that
-// must consume the due run instead of retrying every tick. It mirrors the old
-// runner's advance-on-error behavior for input-class failures while still
-// rolling back transient database errors.
-func inspectionScheduleSkipsRun(err error) bool {
-	return errors.Is(err, ErrJobLimit) || errors.Is(err, ErrTooManyNodes) ||
-		errors.Is(err, ErrInvalidScope) || errors.Is(err, ErrInvalidNodes)
-}
-
-// advanceInspectionScheduleTx moves the schedule past the run that just
-// happened. The caller must already hold the schedule row lock.
-func advanceInspectionScheduleTx(ctx context.Context, tx pgx.Tx, scope TenantScope, id string, now time.Time) (*InspectionSchedule, error) {
-	row := tx.QueryRow(ctx,
-		`UPDATE inspection_schedules
-		 SET last_run_at=$3::timestamptz,
-		     next_run_at=$3::timestamptz + make_interval(secs => interval_sec),
-		     updated_at=now()
-		 WHERE tenant_id=$1 AND id=$2
-		 RETURNING `+inspectionScheduleColumns,
-		scope.TenantID, id, now)
-	schedule, err := scanInspectionSchedule(row)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("advance inspection schedule: %w", err)
-	}
-	return schedule, nil
-}
-
-// RunInspectionScheduleNow creates one job from the schedule scope and advances
-// the schedule in one transaction. It holds the schedule row lock, so a
-// concurrent due runner cannot also create a job for the same due time.
-// Job-limit and other creation failures roll back, leaving next_run_at
-// untouched so the caller can retry.
-func (r *InspectionScheduleRepository) RunInspectionScheduleNow(ctx context.Context, scope TenantScope, id string) (*InspectionJob, *InspectionSchedule, error) {
-	if err := scope.Validate(); err != nil {
-		return nil, nil, err
-	}
-	id, err := parseUUID("inspection schedule id", id)
-	if err != nil {
-		return nil, nil, err
-	}
-	tx, err := r.store.pool.Begin(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("run inspection schedule now: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	row := tx.QueryRow(ctx,
-		`SELECT `+inspectionScheduleColumns+` FROM inspection_schedules
-		 WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, scope.TenantID, id)
-	schedule, err := scanInspectionSchedule(row)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, nil, fmt.Errorf("run inspection schedule now: %w", err)
-	}
-	if err := lockInspectionTenantTx(ctx, tx, scope); err != nil {
-		return nil, nil, err
-	}
-	job, err := createInspectionJobTx(ctx, tx, scope, schedule.Name, schedule.ScopeExpression, schedule.Checks, nil, schedule.Concurrency)
-	if err != nil {
-		return nil, nil, err
-	}
-	advanced, err := advanceInspectionScheduleTx(ctx, tx, scope, schedule.ID, time.Now().UTC())
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, nil, fmt.Errorf("run inspection schedule now: %w", err)
-	}
-	return job, advanced, nil
-}
+// RunDueInspectionSchedules and RunInspectionScheduleNow live in
+// inspection_sweep.go: a due schedule emits one bounded wave per call.
 
 const inspectionScheduleColumns = `id::text, tenant_id::text, name, scope_expression, checks,
-    interval_sec, COALESCE(concurrency, 0), enabled, last_run_at, next_run_at, created_at, updated_at`
+    interval_sec, COALESCE(concurrency, 0), enabled, last_run_at, next_run_at, created_at, updated_at,
+    wave_size, COALESCE(cursor_node_id::text, ''), sweep_started_at, COALESCE(sweep_done, 0)`
 
 func validateInspectionScheduleInput(name, expression string, checks []string, interval int) (string, string, []string, int, error) {
 	normalizedName, err := validateInspectionCenterName(name)
@@ -1449,10 +1338,11 @@ func scanInspectionJobItem(row inspectionJobScanner) (*InspectionJobItem, error)
 func scanInspectionSchedule(row inspectionJobScanner) (*InspectionSchedule, error) {
 	var out InspectionSchedule
 	var checks []string
-	var lastRun, nextRun pgtype.Timestamptz
+	var lastRun, nextRun, sweepStarted pgtype.Timestamptz
 	if err := row.Scan(&out.ID, &out.TenantID, &out.Name, &out.ScopeExpression, &checks,
 		&out.IntervalSec, &out.Concurrency, &out.Enabled, &lastRun, &nextRun,
-		&out.CreatedAt, &out.UpdatedAt); err != nil {
+		&out.CreatedAt, &out.UpdatedAt,
+		&out.WaveSize, &out.CursorNodeID, &sweepStarted, &out.SweepDone); err != nil {
 		return nil, err
 	}
 	out.Checks = checks
@@ -1466,6 +1356,10 @@ func scanInspectionSchedule(row inspectionJobScanner) (*InspectionSchedule, erro
 	if nextRun.Valid {
 		t := nextRun.Time.UTC()
 		out.NextRunAt = &t
+	}
+	if sweepStarted.Valid {
+		t := sweepStarted.Time.UTC()
+		out.SweepStartedAt = &t
 	}
 	out.CreatedAt = out.CreatedAt.UTC()
 	out.UpdatedAt = out.UpdatedAt.UTC()

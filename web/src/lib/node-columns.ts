@@ -412,22 +412,7 @@ export const NODE_COLUMN_BY_KEY = Object.fromEntries(
  * inspectionUnlockStatus/Granted/Total, so the order, the Unlock cell and the
  * export always agree.
  */
-export const SERVER_SORT_KEYS: Partial<Record<NodeSortKey, string>> = {
-  endpoint: "endpoint",
-  country: "country",
-  protocol: "protocol",
-  latency: "latency",
-  speed: "throughput",
-  unlock: "unlock",
-  unlockCount: "unlock_count",
-  trust: "trust",
-  tier: "tier",
-  lastSeen: "last_seen",
-  name: "name",
-  score: "score",
-  lastChecked: "last_checked",
-  reachability: "reachability",
-}
+export { SERVER_SORT_KEYS } from "./node-sort.ts"
 
 /** Filter value vocabularies shared by the URL and cell menus. */
 export const NODE_PROTOCOLS: string[] = [
@@ -464,6 +449,7 @@ export const NODE_SOURCE_CATEGORIES: string[] = [
   "paid_subscription",
   "public_free",
   "wild",
+  "transparent",
   "unclassified",
 ]
 
@@ -1024,48 +1010,7 @@ export function quickFilterTokens(quick: ReadonlySet<QuickFilterId>): string[] {
   ).map((item) => item.token as string)
 }
 
-/**
- * True when `OR` appears as an operator token outside every pair of
- * parentheses. Mirrors the backend lexer (internal/query/query.go): words are
- * split on whitespace and parentheses, and AND/OR/NOT are case-insensitive.
- */
-function hasTopLevelQueryOr(expression: string): boolean {
-  let depth = 0
-  let word = ""
-  const flushWord = () => {
-    const isOr = depth === 0 && word.toUpperCase() === "OR"
-    word = ""
-    return isOr
-  }
-  for (const char of expression) {
-    if (char === "(") {
-      if (flushWord()) return true
-      depth += 1
-    } else if (char === ")") {
-      if (flushWord()) return true
-      depth = Math.max(0, depth - 1)
-    } else if (/\s/.test(char)) {
-      if (flushWord()) return true
-    } else {
-      word += char
-    }
-  }
-  return flushWord()
-}
-
-/**
- * Groups a raw q expression before it is ANDed with another term.
- *
- * The query language parses AND tighter than OR, so appending `AND <term>`
- * to `a OR b` would otherwise only constrain the `b` branch. Expressions
- * without a top-level OR are returned unchanged so ordinary queries keep
- * their original spelling.
- */
-export function groupNodeQuery(expression: string): string {
-  const trimmed = expression.trim()
-  if (!trimmed) return ""
-  return hasTopLevelQueryOr(trimmed) ? `(${trimmed})` : trimmed
-}
+export { groupNodeQuery, hasTopLevelQueryOr } from "./node-query.ts"
 
 /** Context handed to every cell renderer. Callbacks are row-scoped closures. */
 export interface NodeCellContext {

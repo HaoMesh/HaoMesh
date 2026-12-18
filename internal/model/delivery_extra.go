@@ -45,6 +45,16 @@ const (
 	ShareFormatBase64  = "base64"
 	ShareFormatLinks   = "links"
 	ShareFormatV2ray   = "v2ray"
+	// ShareFormatStash is a Clash-family YAML alias; ShareFormatSurfboard is a
+	// Surge-family INI alias for clients that accept those config dialects.
+	ShareFormatStash     = "stash"
+	ShareFormatSurfboard = "surfboard"
+	// ShareFormatLoon is a URI/Base64 subscription payload for Loon.
+	ShareFormatLoon = "loon"
+	// ShareFormatQuantumultX renders a native Quantumult X profile.
+	ShareFormatQuantumultX = "quantumultx"
+	// ShareFormatEgern renders a native Egern Profile YAML.
+	ShareFormatEgern = "egern"
 
 	DefaultShareMaxNodes = 5000
 	MaxShareNodes        = 20000
@@ -54,7 +64,7 @@ const (
 func ValidShareFormat(format string) bool {
 	switch format {
 	case ShareFormatAuto, ShareFormatClash, ShareFormatSingBox, ShareFormatSurge,
-		ShareFormatBase64, ShareFormatLinks, ShareFormatV2ray:
+		ShareFormatBase64, ShareFormatLinks, ShareFormatV2ray, ShareFormatStash, ShareFormatSurfboard, ShareFormatLoon, ShareFormatQuantumultX, ShareFormatEgern:
 		return true
 	default:
 		return false
@@ -291,6 +301,8 @@ type CreateShareInput struct {
 	IncludeRegex    string
 	Deduplicate     *bool
 	OnlyHealthy     bool
+	MaxLatencyMs    int
+	NameTemplate    string
 	ChainIDs        []string
 	Format          string
 	TokenHash       string
@@ -316,6 +328,8 @@ type Share struct {
 	IncludeRegex    string
 	Deduplicate     bool
 	OnlyHealthy     bool
+	MaxLatencyMs    int
+	NameTemplate    string
 	ChainIDs        []string
 	Format          string
 	TokenHash       string
@@ -347,6 +361,8 @@ type UpdateShareInput struct {
 	IncludeRegex    *string
 	Deduplicate     *bool
 	OnlyHealthy     *bool
+	MaxLatencyMs    *int
+	NameTemplate    *string
 	ChainIDs        *[]string
 	MaxNodes        *int
 	MaxDevices      *int

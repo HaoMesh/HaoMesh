@@ -26,6 +26,7 @@ type ProbeNode struct {
 	Tier          string
 	TagKeys       []string
 	MetricCountry string
+	PrependNodeID string
 }
 
 // DomainNode builds the canonical node and decodes the persisted JSON fields.

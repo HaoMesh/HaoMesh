@@ -24,6 +24,7 @@ type DueSource struct {
 	Enabled             bool
 	ScheduleDisabled    bool
 	RefreshIntervalSec  int
+	RefreshCron         string
 	LastFetchAt         *time.Time
 	LastSuccessAt       *time.Time
 	ConsecutiveFailures int
@@ -109,8 +110,8 @@ func (s *Scheduler) RunOnce(ctx context.Context) {
 				"consecutive_failures", source.ConsecutiveFailures)
 			continue
 		}
-		if !sourceDue(source.LastFetchAt, source.RefreshIntervalSec,
-			source.ConsecutiveFailures, source.LastSuccessAt, now, s.rng()) {
+		if !sourceDueWithCron(source.LastFetchAt, source.RefreshIntervalSec,
+			source.ConsecutiveFailures, source.LastSuccessAt, now, s.rng(), source.RefreshCron) {
 			continue
 		}
 		due = append(due, source)

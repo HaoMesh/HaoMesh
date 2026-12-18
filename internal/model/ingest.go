@@ -21,6 +21,7 @@ type Source struct {
 	TrustClass              string
 	Category                string
 	RefreshIntervalSec      int
+	RefreshCron             string
 	ScheduleEnabled         bool
 	UserAgent               string
 	Headers                 map[string]string
@@ -72,6 +73,7 @@ type SourceUpdate struct {
 	TrustClass              *string
 	Category                *string
 	RefreshIntervalSec      *int
+	RefreshCron             *string
 	ScheduleEnabled         *bool
 	UserAgent               *string
 	Headers                 *map[string]string

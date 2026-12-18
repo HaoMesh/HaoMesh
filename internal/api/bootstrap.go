@@ -71,6 +71,7 @@ func (s *Server) ensureBuiltinDefaults(ctx context.Context, scope tenancy.Scope)
 	s.seedTemplates(ctx, scope)
 	s.seedRouteRules(ctx, scope)
 	s.seedHosts(ctx, scope)
+	s.seedInspectionSchedules(ctx, scope)
 
 	// Only mark the tenant done once every domain seeded, so a transient
 	// database error is retried by the next request instead of leaving the
@@ -145,5 +146,30 @@ func (s *Server) seedHosts(ctx context.Context, scope tenancy.Scope) {
 			s.logger.Warn("bootstrap host override",
 				"tenant_id", scope.TenantID, "host", in.Hostname, "error", err)
 		}
+	}
+}
+
+// seedInspectionSchedules installs the built-in recurring inspections, all
+// switched off, for a tenant that has no schedule yet. Any existing schedule
+// means the operator has taken over this domain and the seed leaves it alone.
+func (s *Server) seedInspectionSchedules(ctx context.Context, scope tenancy.Scope) {
+	if s.inspectCenter == nil {
+		return
+	}
+	existing, err := s.inspectCenter.ListSchedules(ctx, scope)
+	if err != nil {
+		s.logger.Warn("bootstrap inspection schedules list", "tenant_id", scope.TenantID, "error", err)
+		return
+	}
+	if len(existing) > 0 {
+		return
+	}
+	for _, in := range builtinInspectionSchedules() {
+		if _, err := s.inspectCenter.CreateSchedule(ctx, scope, in); err != nil {
+			s.logger.Warn("bootstrap inspection schedule",
+				"tenant_id", scope.TenantID, "schedule", in.Name, "error", err)
+			continue
+		}
+		s.logger.Info("bootstrap inspection schedule seeded", "tenant_id", scope.TenantID, "schedule", in.Name)
 	}
 }

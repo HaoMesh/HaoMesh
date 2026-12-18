@@ -228,6 +228,10 @@ func TestValidShareFormats(t *testing.T) {
 	for _, format := range []string{
 		store.ShareFormatClash, store.ShareFormatSingBox,
 		store.ShareFormatBase64, store.ShareFormatLinks, store.ShareFormatV2ray,
+		store.ShareFormatStash, store.ShareFormatSurfboard,
+		store.ShareFormatLoon,
+		store.ShareFormatQuantumultX,
+		store.ShareFormatEgern,
 	} {
 		if !store.ValidShareFormat(format) {
 			t.Fatalf("ValidShareFormat(%q) = false", format)

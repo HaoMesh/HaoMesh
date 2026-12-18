@@ -15,12 +15,19 @@ import (
 	"haomesh/internal/gateway/chainprobe"
 	gw "haomesh/internal/gateway/runtime"
 	gwruntimeadapter "haomesh/internal/gateway/runtime/storeadapter"
+	"haomesh/internal/kernel"
 	"haomesh/internal/notify"
 	"haomesh/internal/secret"
 	"haomesh/internal/store"
 )
 
 func main() {
+	// `haomesh-gateway kernel ...` hosts one embedded Mihomo instance per pool.
+	// The gateway supervisor re-executes its own binary in this mode so the
+	// deployment does not need a separate mihomo executable.
+	if len(os.Args) > 1 && os.Args[1] == "kernel" {
+		os.Exit(kernel.Main(os.Args[2:]))
+	}
 	once := flag.Bool("once", false, "reconcile once and exit")
 	flag.Parse()
 
@@ -64,10 +71,13 @@ func main() {
 	defer manager.Close()
 
 	notifier := notify.New(notify.Config{
-		URLs:    cfg.WebhookURLs,
-		Secret:  cfg.WebhookSecret,
-		Timeout: cfg.WebhookTimeout,
-		Events:  cfg.WebhookEvents,
+		URLs:             cfg.WebhookURLs,
+		Secret:           cfg.WebhookSecret,
+		Timeout:          cfg.WebhookTimeout,
+		Events:           cfg.WebhookEvents,
+		TelegramBotToken: cfg.TelegramBotToken,
+		TelegramChatID:   cfg.TelegramChatID,
+		TelegramAPIBase:  cfg.TelegramAPIBase,
 	}, logger)
 	defer notifier.Close()
 	manager.SetNotifier(notifier)

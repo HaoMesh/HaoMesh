@@ -1,7 +1,7 @@
 import { request } from "./client"
 
 export type SourceKind = "subscription_url" | "file" | "api" | "manual"
-export type SourceCategory = "paid_subscription" | "public_free" | "wild" | "unclassified"
+export type SourceCategory = "paid_subscription" | "public_free" | "wild" | "transparent" | "unclassified"
 export type Visibility = "private" | "public"
 export type TrustClass = "T0" | "T1" | "T2" | "T3" | "T4"
 export type TagOrigin = "system" | "auto" | "rule" | "manual"
@@ -73,6 +73,7 @@ export interface Source {
   visibility: Visibility
   trustClass: TrustClass
   refreshIntervalSec: number
+  refreshCron?: string
   scheduleEnabled: boolean
   userAgent?: string
   headers?: Record<string, string>
@@ -137,6 +138,8 @@ export interface ProxyNode {
   transport?: NodeTransport
   security?: NodeSecurity
   mux?: NodeMux
+  extra?: Record<string, string>
+  dialerProxyNodeId?: string
   tagDetails?: NodeTagDetail[]
   sources?: NodeSourceRef[]
   primarySource?: NodePrimarySource | null
@@ -325,6 +328,21 @@ export interface UpdateNodeInput {
   alias?: string
   /** Empty string clears the note to NULL. */
   note?: string
+  // Endpoint edits recompute identity and re-seal credentials on the server.
+  protocol?: string
+  server?: string
+  port?: number
+  transport?: NodeTransport
+  security?: NodeSecurity
+  mux?: NodeMux
+  extra?: Record<string, string>
+  dialerProxyNodeId?: string
+  // Credentials are write-only; omit a field to keep it unchanged.
+  method?: string
+  uuid?: string
+  username?: string
+  password?: string
+  flow?: string
 }
 
 /**
@@ -448,4 +466,74 @@ export function getProbeOverview(): Promise<ProbeOverview> {
 
 export function getProbeBudget(): Promise<ProbeBudget> {
   return request("/api/v1/probes/budget")
+}
+
+export interface NodeGroup {
+  id: string
+  name: string
+  color: string
+  sortOrder: number
+  nodeCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateNodeGroupInput {
+  name: string
+  color?: string
+  sortOrder?: number
+}
+
+export interface UpdateNodeGroupInput {
+  name?: string
+  color?: string
+  sortOrder?: number
+}
+
+export function listManualNodeGroups(): Promise<{ groups: NodeGroup[] }> {
+  return request("/api/v1/node-groups")
+}
+
+export function createManualNodeGroup(input: CreateNodeGroupInput): Promise<NodeGroup> {
+  return request("/api/v1/node-groups", { method: "POST", body: JSON.stringify(input) })
+}
+
+export function updateManualNodeGroup(id: string, input: UpdateNodeGroupInput): Promise<NodeGroup> {
+  return request(`/api/v1/node-groups/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteManualNodeGroup(id: string): Promise<void> {
+  return request(`/api/v1/node-groups/${encodeURIComponent(id)}`, { method: "DELETE" })
+}
+
+export function listNodeGroupMembers(id: string): Promise<{ nodeIds: string[] }> {
+  return request(`/api/v1/node-groups/${encodeURIComponent(id)}/members`)
+}
+
+export function mutateManualNodeGroupMembers(
+  id: string,
+  nodeIds: string[],
+  action: "add" | "remove",
+): Promise<{ ok: boolean; nodes: number }> {
+  return request(`/api/v1/node-groups/${encodeURIComponent(id)}/members`, {
+    method: "POST",
+    body: JSON.stringify({ nodeIds, action }),
+  })
+}
+
+export interface BulkMutateNodeInput {
+  nodeIds: string[]
+  delete?: boolean
+  groupId?: string
+  visibility?: Visibility
+  trustClass?: TrustClass
+  country?: string
+  dialerProxyNodeId?: string
+}
+
+export function bulkMutateNodes(input: BulkMutateNodeInput): Promise<{ ok: boolean; nodes: number }> {
+  return request("/api/v1/nodes/bulk", { method: "POST", body: JSON.stringify(input) })
 }

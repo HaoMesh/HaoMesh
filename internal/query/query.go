@@ -411,12 +411,18 @@ func (t termExpr) sql(b *builder) (string, error) {
 				return "", fmt.Errorf("src expects a UUID: %w", err)
 			}
 			return "EXISTS (SELECT 1 FROM sightings s WHERE s.tenant_id = n.tenant_id AND s.node_id = n.id AND s.active AND s.source_id = " + b.arg(sourceID) + "::uuid)", nil
+		case "group", "nodegroup":
+			groupID, err := uuid.Parse(value)
+			if err != nil {
+				return "", fmt.Errorf("group expects a UUID: %w", err)
+			}
+			return "EXISTS (SELECT 1 FROM node_group_members gm WHERE gm.tenant_id = n.tenant_id AND gm.node_id = n.id AND gm.group_id = " + b.arg(groupID) + "::uuid)", nil
 		case "srccat", "sourcecategory":
 			category := strings.ToLower(value)
 			switch category {
-			case "paid_subscription", "public_free", "wild", "unclassified":
+			case "paid_subscription", "public_free", "wild", "transparent", "unclassified":
 			default:
-				return "", fmt.Errorf("srccat expects paid_subscription, public_free, wild or unclassified")
+				return "", fmt.Errorf("srccat expects paid_subscription, public_free, wild, transparent or unclassified")
 			}
 			return "n.source_category = " + b.arg(category), nil
 		case "probe", "reachability":

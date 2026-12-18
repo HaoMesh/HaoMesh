@@ -438,6 +438,12 @@ func (r *InspectionRepository) Complete(ctx context.Context, scope TenantScope, 
 		if err := applyInspectionTagsTx(ctx, tx, scope.TenantID, inspection.NodeID, ipType, aiTags, testedSlugs, hasAIUnlock, riskBlocked); err != nil {
 			return nil, fmt.Errorf("apply inspection tags: %w", err)
 		}
+		if err := applyInspectionValidityTx(ctx, tx, scope.TenantID, inspection.NodeID, results); err != nil {
+			return nil, fmt.Errorf("apply inspection validity: %w", err)
+		}
+		if err := applyRelayLandingTagsTx(ctx, tx, scope.TenantID, inspection.NodeID, results); err != nil {
+			return nil, fmt.Errorf("apply relay landing tags: %w", err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("complete inspection: %w", err)

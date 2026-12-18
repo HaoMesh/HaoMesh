@@ -78,6 +78,12 @@ export function ScheduleEditor({
       ? String(schedule.concurrency)
       : "",
   )
+  // Rolling sweep: blank keeps the server default (2000).
+  const [waveSize, setWaveSize] = useState(
+    schedule?.waveSize && schedule.waveSize > 0
+      ? String(schedule.waveSize)
+      : "",
+  )
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -115,6 +121,10 @@ export function ScheduleEditor({
       const parsedConcurrency = Number(concurrency)
       if (Number.isInteger(parsedConcurrency) && parsedConcurrency > 0) {
         input.concurrency = parsedConcurrency
+      }
+      const parsedWave = Number(waveSize)
+      if (waveSize.trim() !== "" && Number.isInteger(parsedWave) && parsedWave >= 100 && parsedWave <= 5000) {
+        input.waveSize = parsedWave
       }
       if (schedule) {
         const patch: UpdateInspectionScheduleInput = input
@@ -168,6 +178,24 @@ export function ScheduleEditor({
           />
         </Field>
       </div>
+
+      <Field
+        label={t("Nodes per wave")}
+        htmlFor={`${idBase}-wave-size`}
+        hint={t("Rolling sweep: each wave covers at most this many nodes (100-5000). Leave blank for 2000; large pools finish a full pass in several waves instead of one huge batch.")}
+      >
+        <Input
+          id={`${idBase}-wave-size`}
+          type="number"
+          min={100}
+          max={5000}
+          step={100}
+          placeholder="2000"
+          value={waveSize}
+          onChange={(event) => setWaveSize(event.target.value)}
+          className="h-9"
+        />
+      </Field>
 
       <DetectionScopePicker
         value={scope}
