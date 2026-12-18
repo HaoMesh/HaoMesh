@@ -559,3 +559,7 @@
 
 - `source-options-fields.tsx` 当 `draft.refreshCron` 非空时，不再显示按 interval 估算的「Next runs」，改为提示「Cron 由服务端按 UTC 解析」。
 - 前端 tsc/oxlint/npm test/vite build 通过。
+### 成员管理 HTTP 集成测试 + 文档同步
+
+- `internal/api/members_integration_test.go`：通过真实 handler 走 GET → POST（自动临时密码）→ PATCH → DELETE → 列表回落。
+- `docs/CAPABILITY-MATRIX.md` / `docs/DOMAIN-MODEL.md` / `docs/DECISIONS.md`（D-050~D-055）/ `deploy/README.md` / `README.md` / `docs/design/node-ops-absorption.md` 按当前实现更新。
