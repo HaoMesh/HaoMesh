@@ -372,6 +372,11 @@ export const zhWorkspace: Record<string, string> = {
   "Optional. Placeholders: {flag} {country} {name} {id}.": "可选。占位符：{flag} {country} {name} {id}。",
   "Node groups": "节点分组",
   "Members": "成员",
+  "Remove member?": "移除成员？",
+  "Their account is removed if it has no other tenant memberships.":
+    "如果该账号没有其它租户成员关系，会一并删除账号。",
+  "Remove": "移除",
+  "Failed to remove member": "移除成员失败",
   "Owners and admins can invite accounts; everyone in this tenant can sign in with their own credentials.":
     "只有 owner / admin 可以邀请账号；租户里的每位成员用自己的账号登录。",
   "Temporary password (optional)": "临时密码（可选）",

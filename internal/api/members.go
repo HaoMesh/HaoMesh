@@ -163,3 +163,32 @@ func (s *Server) handleUpdateMember(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"member": toMemberResponse(*member)})
 }
+
+func (s *Server) handleDeleteMember(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	if !memberAdminAllowed(r) {
+		writeAPIError(w, r, http.StatusForbidden, "forbidden", "only owners or admins can remove members")
+		return
+	}
+	if principal, ok := principalFrom(r.Context()); ok && principal.User.ID == r.PathValue("id") {
+		writeAPIError(w, r, http.StatusBadRequest, "cannot_remove_self", "you cannot remove your own membership")
+		return
+	}
+	if err := s.appSvc.DeleteMember(r.Context(), scope, r.PathValue("id")); err != nil {
+		if errors.Is(err, model.ErrNotFound) {
+			writeAPIError(w, r, http.StatusNotFound, "not_found", "member not found")
+			return
+		}
+		if strings.Contains(err.Error(), "last owner") {
+			writeAPIError(w, r, http.StatusConflict, "last_owner", "cannot remove the last owner")
+			return
+		}
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_member", err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

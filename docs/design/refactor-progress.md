@@ -549,3 +549,9 @@
 - API：`GET/POST /api/v1/members`、`PATCH /api/v1/members/{id}`；仅 owner/admin 可邀请/修改；密码留空自动生成一次性临时密码并在创建响应中返回一次。
 - 前端：`web/src/lib/api/members.ts` + `MembersSettingsPanel`，Settings 新增「Members」tab（邀请、角色/状态修改、临时密码复制）。
 - 实测：POST 邀请 member@example.com 返回 member + 16 字符临时密码；GET 列表含 owner 与新成员；PATCH role=admin/status=disabled 成功；测试数据已清理。
+### 成员管理补充：删除成员
+
+- `MemberAdminRepository.Delete`：仅删 tenant_members；若该用户已无任何租户成员关系则一并删除 users 行；拒绝删除最后一个 owner（`cannot remove the last owner`）。
+- API `DELETE /api/v1/members/{id}`：仅 owner/admin；不能删自己（`cannot_remove_self`）；最后 owner → 409。
+- 前端 MembersSettingsPanel 每行加删除按钮 + ConfirmDialog；`deleteMember` API client。
+- `TestMemberAdminIntegration` 增加 delete/list 断言并通过；go build/vet 通过；前端 tsc/oxlint/npm test/vite build 通过。

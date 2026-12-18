@@ -169,3 +169,45 @@ func (r *MemberAdminRepository) Update(ctx context.Context, scope TenantScope, u
 	}
 	return r.Get(ctx, scope, id)
 }
+
+// Delete removes one tenant membership. Removing the last owner and
+// self-removal are rejected by the API layer; the store additionally refuses
+// to delete the last owner defensively. If the user has no memberships left
+// the account row is removed as well.
+func (r *MemberAdminRepository) Delete(ctx context.Context, scope TenantScope, userID string) error {
+	if err := scope.Validate(); err != nil {
+		return err
+	}
+	id, err := parseUUID("user id", userID)
+	if err != nil {
+		return ErrNotFound
+	}
+	tx, err := r.store.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var role string
+	if err := tx.QueryRow(ctx, `SELECT role FROM tenant_members WHERE tenant_id=$1 AND user_id=$2 FOR UPDATE`, scope.TenantID, id).Scan(&role); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if role == model.MemberRoleOwner {
+		var owners int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM tenant_members WHERE tenant_id=$1 AND role='owner'`, scope.TenantID).Scan(&owners); err != nil {
+			return err
+		}
+		if owners <= 1 {
+			return fmt.Errorf("cannot remove the last owner")
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM tenant_members WHERE tenant_id=$1 AND user_id=$2`, scope.TenantID, id); err != nil {
+		return fmt.Errorf("delete member: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM users u WHERE u.id=$1 AND NOT EXISTS (SELECT 1 FROM tenant_members tm WHERE tm.user_id=u.id)`, id); err != nil {
+		return fmt.Errorf("delete orphan user: %w", err)
+	}
+	return tx.Commit(ctx)
+}

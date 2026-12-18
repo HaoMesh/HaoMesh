@@ -279,6 +279,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/members", s.handleListMembers)
 	mux.HandleFunc("POST /api/v1/members", s.handleCreateMember)
 	mux.HandleFunc("PATCH /api/v1/members/{id}", s.handleUpdateMember)
+	mux.HandleFunc("DELETE /api/v1/members/{id}", s.handleDeleteMember)
 	mux.HandleFunc("GET /api/v1/node-groups", s.handleListNodeGroups)
 	mux.HandleFunc("POST /api/v1/node-groups", s.handleCreateNodeGroup)
 	mux.HandleFunc("PATCH /api/v1/node-groups/{id}", s.handleUpdateNodeGroup)

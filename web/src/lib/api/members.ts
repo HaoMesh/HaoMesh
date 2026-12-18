@@ -35,3 +35,6 @@ export function updateMember(
     body: JSON.stringify(input),
   })
 }
+export function deleteMember(userId: string): Promise<void> {
+  return request(`/api/v1/members/${encodeURIComponent(userId)}`, { method: "DELETE" })
+}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react"
-import { Copy, Loader2, UserPlus } from "lucide-react"
+import { Copy, Loader2, Trash2, UserPlus } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog, type ConfirmRequest } from "@/components/ui/confirm-dialog"
 import { Card } from "@/components/ui/card"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/select"
 import {
   createMember,
+  deleteMember,
   listMembers,
   updateMember,
   type Member,
@@ -35,6 +37,7 @@ export function MembersSettingsPanel() {
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null)
 
   const refresh = async () => {
     setLoading(true)
@@ -72,6 +75,19 @@ export function MembersSettingsPanel() {
       await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : t("Failed to invite member"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (member: Member) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await deleteMember(member.userId)
+      setMembers((current) => current.filter((item) => item.userId !== member.userId))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Failed to remove member"))
     } finally {
       setBusy(false)
     }
@@ -162,11 +178,24 @@ export function MembersSettingsPanel() {
                     {STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmRequest({
+                  title: t("Remove member?"),
+                  description: t("Their account is removed if it has no other tenant memberships."),
+                  confirmLabel: t("Remove"),
+                  destructive: true,
+                  action: () => void remove(member),
+                })} disabled={busy}>
+                  <Trash2 className="size-4" />
+                </Button>
               </div>
             ))
           )}
         </div>
       </Card>
+      <ConfirmDialog
+        request={confirmRequest}
+        onOpenChange={(open) => { if (!open) setConfirmRequest(null) }}
+      />
     </div>
   )
 }

@@ -98,3 +98,7 @@ func (s *Service) CreateMember(ctx context.Context, scope tenancy.Scope, email, 
 func (s *Service) UpdateMember(ctx context.Context, scope tenancy.Scope, userID string, role, status *string) (*model.Member, error) {
 	return store.NewMemberAdminRepository(s.st).Update(ctx, scope, userID, role, status)
 }
+
+func (s *Service) DeleteMember(ctx context.Context, scope tenancy.Scope, userID string) error {
+	return store.NewMemberAdminRepository(s.st).Delete(ctx, scope, userID)
+}

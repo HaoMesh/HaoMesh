@@ -43,4 +43,11 @@ func TestMemberAdminIntegration(t *testing.T) {
 	if _, err := repo.Create(ctx, scope, email, "", model.MemberRoleMember, "hash"); err == nil {
 		t.Fatal("duplicate member create succeeded")
 	}
+	if err := repo.Delete(ctx, scope, member.UserID); err != nil {
+		t.Fatal(err)
+	}
+	left, err := repo.List(ctx, scope)
+	if err != nil || len(left) != 0 {
+		t.Fatalf("after delete list = %+v err=%v", left, err)
+	}
 }
