@@ -43,6 +43,7 @@ type createShareRequest struct {
 	OnlyHealthy     bool              `json:"onlyHealthy"`
 	MaxLatencyMs    int               `json:"maxLatencyMs"`
 	NameTemplate    string            `json:"nameTemplate"`
+	NodeScript      string            `json:"nodeScript"`
 	ChainIDs        []string          `json:"chainIds"`
 }
 
@@ -71,6 +72,7 @@ type shareResponse struct {
 	OnlyHealthy      bool              `json:"onlyHealthy"`
 	MaxLatencyMs     int               `json:"maxLatencyMs"`
 	NameTemplate     string            `json:"nameTemplate"`
+	NodeScript       string            `json:"nodeScript"`
 	ChainIDs         []string          `json:"chainIds"`
 	CreatedAt        string            `json:"createdAt"`
 	UpdatedAt        string            `json:"updatedAt"`
@@ -124,6 +126,7 @@ type updateShareRequest struct {
 	OnlyHealthy     *bool              `json:"onlyHealthy"`
 	MaxLatencyMs    *int               `json:"maxLatencyMs"`
 	NameTemplate    *string            `json:"nameTemplate"`
+	NodeScript      *string            `json:"nodeScript"`
 	ChainIDs        *[]string          `json:"chainIds"`
 }
 
@@ -259,6 +262,7 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		OnlyHealthy:     req.OnlyHealthy,
 		MaxLatencyMs:    req.MaxLatencyMs,
 		NameTemplate:    req.NameTemplate,
+		NodeScript:      req.NodeScript,
 		ChainIDs:        req.ChainIDs,
 	})
 	if err != nil {
@@ -320,6 +324,7 @@ func (s *Server) handleUpdateShare(w http.ResponseWriter, r *http.Request) {
 		OnlyHealthy:     req.OnlyHealthy,
 		MaxLatencyMs:    req.MaxLatencyMs,
 		NameTemplate:    req.NameTemplate,
+		NodeScript:      req.NodeScript,
 		ChainIDs:        req.ChainIDs,
 	})
 	if err != nil {
@@ -708,6 +713,7 @@ func toShareResponse(sh model.Share) shareResponse {
 		OnlyHealthy:     sh.OnlyHealthy,
 		MaxLatencyMs:    sh.MaxLatencyMs,
 		NameTemplate:    sh.NameTemplate,
+		NodeScript:      sh.NodeScript,
 		ChainIDs:        chainIDs,
 		CreatedAt:       sh.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:       sh.UpdatedAt.UTC().Format(time.RFC3339),

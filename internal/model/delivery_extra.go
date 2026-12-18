@@ -303,6 +303,7 @@ type CreateShareInput struct {
 	OnlyHealthy     bool
 	MaxLatencyMs    int
 	NameTemplate    string
+	NodeScript      string
 	ChainIDs        []string
 	Format          string
 	TokenHash       string
@@ -330,6 +331,7 @@ type Share struct {
 	OnlyHealthy     bool
 	MaxLatencyMs    int
 	NameTemplate    string
+	NodeScript      string
 	ChainIDs        []string
 	Format          string
 	TokenHash       string
@@ -363,6 +365,7 @@ type UpdateShareInput struct {
 	OnlyHealthy     *bool
 	MaxLatencyMs    *int
 	NameTemplate    *string
+	NodeScript      *string
 	ChainIDs        *[]string
 	MaxNodes        *int
 	MaxDevices      *int

@@ -19,6 +19,7 @@ export interface Share {
   onlyHealthy?: boolean
   maxLatencyMs?: number
   nameTemplate?: string
+  nodeScript?: string
   chainIds?: string[]
   tokenPrefix: string
   expiresAt?: string
@@ -76,6 +77,7 @@ export interface CreateShareInput {
   onlyHealthy?: boolean
   maxLatencyMs?: number
   nameTemplate?: string
+  nodeScript?: string
   chainIds?: string[]
   format: ShareFormat
   expiresInDays?: number
@@ -100,6 +102,7 @@ export interface UpdateShareInput {
   onlyHealthy?: boolean
   maxLatencyMs?: number
   nameTemplate?: string
+  nodeScript?: string
   chainIds?: string[]
   maxNodes?: number
   maxDevices?: number

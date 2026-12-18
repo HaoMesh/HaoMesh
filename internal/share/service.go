@@ -278,7 +278,11 @@ func (s *Service) Render(ctx context.Context, sh *model.Share) (*Document, error
 	if err != nil {
 		return nil, fmt.Errorf("share: load hosts: %w", err)
 	}
-	return s.renderNodes(sh.Format, nodes, sh.MaxNodes, hosts)
+	doc, err := s.renderNodes(sh.Format, nodes, sh.MaxNodes, hosts)
+	if err != nil {
+		return nil, err
+	}
+	return s.applyShareScript(ctx, sh, doc)
 }
 
 func (s *Service) buildRenderNodes(ctx context.Context, scope tenancy.Scope, probeNodes []model.ProbeNode, nameTemplate string) ([]RenderNode, error) {

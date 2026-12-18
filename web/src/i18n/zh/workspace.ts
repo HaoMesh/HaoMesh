@@ -356,6 +356,8 @@ export const zhWorkspace: Record<string, string> = {
   "When set, takes precedence over the interval: minute hour day-of-month month weekday.":
     "填写后优先于固定间隔：分 时 日 月 周。",
   "Node name template": "节点命名模板",
+  "Node script (Goja, optional)": "节点脚本（Goja，可选）",
+  "Optional JavaScript run on the rendered document. Define function transform(content) or return a string; 2s timeout.": "可选的 JavaScript，对渲染后的文档执行。定义 function transform(content) 或直接返回字符串；超时 2 秒。",
   "Devices": "设备",
   "Device allowlist": "设备白名单",
   "Recent devices from access logs": "访问日志里的最近设备",

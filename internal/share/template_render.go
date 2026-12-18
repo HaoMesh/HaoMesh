@@ -442,7 +442,11 @@ func (s *Service) RenderWithOptions(ctx context.Context, sh *model.Share, opts R
 
 	rules := loadEnabledRulesForTemplate(ctx, scope, s.rules, tpl)
 
-	return s.renderNodesWithTemplateAndResolvers(ctx, scope, format, nodes, sh.ChainIDs, sh.MaxNodes, hosts, resolvers, &tpl, rules)
+	doc, err := s.renderNodesWithTemplateAndResolvers(ctx, scope, format, nodes, sh.ChainIDs, sh.MaxNodes, hosts, resolvers, &tpl, rules)
+	if err != nil {
+		return nil, err
+	}
+	return s.applyShareScript(ctx, sh, doc)
 }
 
 type hostResolverSource interface {

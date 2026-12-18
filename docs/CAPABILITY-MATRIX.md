@@ -58,6 +58,7 @@
 | 能力 | 状态 | 说明 |
 |---|---|---|
 | 分享格式 | ✅ | Clash/Mihomo、sing-box、Surge、base64、原始链接、v2ray、Stash、Surfboard、Loon（原生 INI）、Quantumult X（原生 INI）、Egern（原生 YAML）；`auto` 按 User-Agent 识别客户端（含 Loon/QX/Egern）。 |
+| Goja 节点脚本 | ✅ | Share 可选 `node_script`：Goja 对渲染文档做后处理（`function transform(content)` 或返回字符串），2s 超时，64 KiB 上限。 |
 | 节点命名模板 | ✅ | `shares.name_template` 支持 `{name}`/`{country}`/`{flag}`/`{id}`，国家码自动转国旗 emoji。 |
 | 延迟上限过滤 | ✅ | `shares.max_latency_ms`：超过阈值或未测到延迟的节点不进入订阅。 |
 | 设备白名单 | ✅ | `share_device_bindings`：有绑定时仅命中 HMAC 设备指纹的请求可取订阅，否则 403 `device_not_allowed`。 |

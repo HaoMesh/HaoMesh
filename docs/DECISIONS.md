@@ -16,6 +16,7 @@
 | D-052 | 手工分组与批量操作 | `node_groups`/`node_group_members` 只用于浏览与批量操作，不参与分流；批量操作（启停/删除/可见性/信任级/国家/分组/前置代理）单批 ≤1000 原子执行，删除写 `node_deletion_audit`。 |
 | D-053 | 订阅产品化 | Share 新增 `name_template`、`max_latency_ms`、`share_device_bindings`（HWID 白名单，命中才允许拉取）；输出格式扩到 stash/surfboard/loon/quantumultx/egern，`shares_format_check` 随迁移同步。 |
 | D-054 | 成员管理 | 成员角色 `owner/admin/member/viewer`；`GET/POST /api/v1/members`、`PATCH/DELETE /{id}` 仅 owner/admin，禁止删自己与最后一个 owner；删除后无租户归属的 user 行一并清理。 |
+| D-056 | Share Goja 脚本 | `shares.node_script` 可选：对渲染后的文档执行 Goja（`function transform(content)`、返回字符串或改 `content`），超时 2s，输入 64 KiB 上限，不注入 require/fs/net。 |
 | D-055 | 通知通道 | Webhook 与 Telegram 双通道共用事件订阅；事件 `gateway.error/quota_exceeded/active`、`source.refresh_failed`、`share.device_blocked`、`node.bulk_deleted`；摘要不含凭据与 token。 |
 | D-049 | 节点列表排序与游标 | 默认排序保持 `last_seen DESC`；新增显式排序键与分组；分页游标为新的带排序键格式，旧 `base64("<RFC3339Nano>|<uuid>")` 游标只在兼容路径接受。见 `internal/store/node_list.go`。 |
 

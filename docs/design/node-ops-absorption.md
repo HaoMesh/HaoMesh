@@ -79,6 +79,7 @@ canonical node，导出 canonical → link/Clash/sing-box。所以不需要"中�
 | P1 协议 | SSR、SSH、Hysteria v1、Snell、WireGuard、NaiveProxy、ShadowTLS（链接 + Clash 或 sing-box 往返） | 完成（Mieru 仍缺内核输出） |
 | P2 订阅产品化 | `name_template`、`max_latency_ms`、`share_device_bindings`、Cron 刷新、Stash/Surfboard/Loon/Quantumult X/Egern 原生格式 | 完成 |
 | P3 运营面 | Telegram 通道、Webhook 事件扩展、成员管理（列表/邀请/改角色状态/删除） | 完成 |
-| 未做 | Goja 脚本、`tenant_members` 邀请邮件、Mieru codec、Sub-Store sidecar 兼容 | 待定 |
+| P3 补充 | Share Goja 后处理脚本（`node_script`，迁移 000018） | 完成 |
+| 未做 | `tenant_members` 邀请邮件、Mieru codec、Sub-Store sidecar 兼容 | 待定 |
 
 关键迁移：`000010_node_groups`、`000011_share_name_template`、`000012_share_device_bindings`、`000013_node_dialer_proxy`、`000014_source_refresh_cron`、`000015_share_format_aliases`、`000016_share_format_quantumultx`、`000017_share_format_egern`。

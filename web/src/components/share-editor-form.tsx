@@ -89,6 +89,8 @@ export interface ShareEditorFormProps {
   onNameChange: (v: string) => void
   nameTemplate: string
   onNameTemplateChange: (v: string) => void
+  nodeScript: string
+  onNodeScriptChange: (v: string) => void
   templateId: string
   onTemplateIdChange: (v: string) => void
   formatTemplates: Record<string, string>
@@ -248,6 +250,15 @@ export function ShareEditorForm(props: ShareEditorFormProps) {
             value={props.nameTemplate}
             onChange={(event) => props.onNameTemplateChange(event.target.value)}
             placeholder="{flag} {country} {name}"
+          />
+        </Field>
+        <Field label={t("Node script (Goja, optional)")} htmlFor={`${props.idPrefix}-node-script`} hint={t("Optional JavaScript run on the rendered document. Define function transform(content) or return a string; 2s timeout.")}>
+          <textarea
+            id={`${props.idPrefix}-node-script`}
+            className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs"
+            value={props.nodeScript}
+            onChange={(event) => props.onNodeScriptChange(event.target.value)}
+            placeholder="function transform(content) { return content }"
           />
         </Field>
       </div>

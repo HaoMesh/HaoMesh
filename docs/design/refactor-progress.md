@@ -563,3 +563,9 @@
 
 - `internal/api/members_integration_test.go`：通过真实 handler 走 GET → POST（自动临时密码）→ PATCH → DELETE → 列表回落。
 - `docs/CAPABILITY-MATRIX.md` / `docs/DOMAIN-MODEL.md` / `docs/DECISIONS.md`（D-050~D-055）/ `deploy/README.md` / `README.md` / `docs/design/node-ops-absorption.md` 按当前实现更新。
+
+### P3 可选落地：Share Goja 后处理脚本
+
+- 新增 `internal/scripting`：Goja VM 执行 `function transform(content)` / 返回字符串 / 修改全局 `content` 三种写法，2 秒超时（可被 ctx 缩短），无文件/网络/require 注入。
+- `shares.node_script`（迁移 000018）：Share 创建/更新/响应/响应字段与前端表单 textarea `Node script (Goja, optional)`；`Render`/`RenderWithOptions` 在渲染完成后调用 `applyShareScript`，重算 ETag。
+- 64 KiB 上限；实测 create share nodeScript → fetch 内容带 `# goja-works`。测试：`internal/scripting` 4 项 + `TestApplyShareScript`。

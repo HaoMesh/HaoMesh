@@ -1318,6 +1318,7 @@ function CreateShareDialog({
 }) {
   const [name, setName] = useState("")
   const [nameTemplate, setNameTemplate] = useState("")
+  const [nodeScript, setNodeScript] = useState("")
   const [templateId, setTemplateId] = useState(DEFAULT_TEMPLATE_OPTION)
   const [formatTemplates, setFormatTemplates] = useState<Record<string, string>>({})
   const [selectionMode, setSelectionMode] = useState<ShareSelectionMode>("manual")
@@ -1355,6 +1356,7 @@ function CreateShareDialog({
   const reset = () => {
     setName("")
     setNameTemplate("")
+    setNodeScript("")
     setTemplateId(DEFAULT_TEMPLATE_OPTION)
     setFormatTemplates({})
     setSelectionMode("manual")
@@ -1410,6 +1412,7 @@ function CreateShareDialog({
     const input: CreateShareInput = {
       name: name.trim(),
       nameTemplate: nameTemplate.trim(),
+    nodeScript: nodeScript.trim(),
       format,
       selectionMode,
       deduplicate,
@@ -1497,6 +1500,8 @@ function CreateShareDialog({
               onNameChange={setName}
               nameTemplate={nameTemplate}
               onNameTemplateChange={setNameTemplate}
+              nodeScript={nodeScript}
+              onNodeScriptChange={setNodeScript}
               templateId={templateId}
               onTemplateIdChange={setTemplateId}
               formatTemplates={formatTemplates}
@@ -1800,6 +1805,7 @@ function EditShareDialog({
 }) {
   const [name, setName] = useState(() => share?.name ?? "")
   const [nameTemplate, setNameTemplate] = useState(() => share?.nameTemplate ?? "")
+  const [nodeScript, setNodeScript] = useState(() => share?.nodeScript ?? "")
   const [templateId, setTemplateId] = useState(
     () => share?.templateId || DEFAULT_TEMPLATE_OPTION,
   )
@@ -1872,6 +1878,7 @@ function EditShareDialog({
     const input: UpdateShareInput = {
       name: trimmedName,
       nameTemplate: nameTemplate.trim(),
+    nodeScript: nodeScript.trim(),
       format,
       templateId: templateId === DEFAULT_TEMPLATE_OPTION ? "" : templateId,
       formatTemplates: format === "auto" ? formatTemplates : {},
@@ -1947,6 +1954,8 @@ function EditShareDialog({
               onNameChange={setName}
               nameTemplate={nameTemplate}
               onNameTemplateChange={setNameTemplate}
+              nodeScript={nodeScript}
+              onNodeScriptChange={setNodeScript}
               templateId={templateId}
               onTemplateIdChange={setTemplateId}
               formatTemplates={formatTemplates}

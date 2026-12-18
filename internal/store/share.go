@@ -154,6 +154,9 @@ func normalizeSelectionMode(mode string) (string, error) {
 }
 
 func (r *ShareRepository) Create(ctx context.Context, scope TenantScope, in CreateShareInput) (*Share, error) {
+	if len(in.NodeScript) > 64*1024 {
+		return nil, fmt.Errorf("%w: nodeScript is too long", ErrInvalidShare)
+	}
 	if err := scope.Validate(); err != nil {
 		return nil, err
 	}
@@ -273,6 +276,7 @@ func (r *ShareRepository) Create(ctx context.Context, scope TenantScope, in Crea
 		OnlyHealthy:     in.OnlyHealthy,
 		MaxLatencyMs:    in.MaxLatencyMs,
 		NameTemplate:    in.NameTemplate,
+		NodeScript:      in.NodeScript,
 		ChainIDs:        chainIDs,
 		Format:          in.Format,
 		TokenHash:       tokenHash,
@@ -285,12 +289,12 @@ func (r *ShareRepository) Create(ctx context.Context, scope TenantScope, in Crea
 		`INSERT INTO shares
 		 (id, tenant_id, name, expression, saved_query_id, template_id, format_templates, selection_mode,
 		  selected_node_ids, exclude_regex, include_regex, deduplicate, only_healthy, chain_ids,
-		  format, token_hash, token_prefix, expires_at, max_nodes, max_devices, allow_paid, max_latency_ms, name_template)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+		  format, token_hash, token_prefix, expires_at, max_nodes, max_devices, allow_paid, max_latency_ms, name_template, node_script)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
 		 RETURNING `+shareColumns,
 		sh.ID, sh.TenantID, sh.Name, sh.Expression, savedQueryID, templateID, string(formatTemplatesJSON), sh.SelectionMode,
 		sh.SelectedNodeIDs, sh.ExcludeRegex, sh.IncludeRegex, sh.Deduplicate, sh.OnlyHealthy, sh.ChainIDs,
-		sh.Format, sh.TokenHash, sh.TokenPrefix, expiresAt, sh.MaxNodes, sh.MaxDevices, sh.AllowPaid, sh.MaxLatencyMs, sh.NameTemplate)
+		sh.Format, sh.TokenHash, sh.TokenPrefix, expiresAt, sh.MaxNodes, sh.MaxDevices, sh.AllowPaid, sh.MaxLatencyMs, sh.NameTemplate, sh.NodeScript)
 	scanned, err := scanShareRow(row, &sh)
 	if err != nil {
 		return nil, fmt.Errorf("create share: %w", err)
@@ -460,6 +464,12 @@ func (r *ShareRepository) Update(ctx context.Context, scope TenantScope, id stri
 	if in.NameTemplate != nil {
 		next.NameTemplate = strings.TrimSpace(*in.NameTemplate)
 	}
+	if in.NodeScript != nil {
+		if len(*in.NodeScript) > 64*1024 {
+			return nil, fmt.Errorf("%w: nodeScript is too long", ErrInvalidShare)
+		}
+		next.NodeScript = strings.TrimSpace(*in.NodeScript)
+	}
 	if in.MaxLatencyMs != nil {
 		if *in.MaxLatencyMs < 0 || *in.MaxLatencyMs > MaxShareLatencyMs {
 			return nil, fmt.Errorf("%w: maxLatencyMs must be 0 (no cap) or between 1 and %d", ErrInvalidShare, MaxShareLatencyMs)
@@ -583,12 +593,12 @@ func (r *ShareRepository) Update(ctx context.Context, scope TenantScope, id stri
 		 SET name=$3, expression=$4, saved_query_id=$5, template_id=$6, format_templates=$7::jsonb, selection_mode=$8,
 		     selected_node_ids=$9, exclude_regex=$10, include_regex=$11, deduplicate=$12,
 		     only_healthy=$13, chain_ids=$14, format=$15,
-		     expires_at=$16, max_nodes=$17, max_devices=$18, allow_paid=$19, max_latency_ms=$20, name_template=$21, updated_at=now()
+		     expires_at=$16, max_nodes=$17, max_devices=$18, allow_paid=$19, max_latency_ms=$20, name_template=$21, node_script=$22, updated_at=now()
 		 WHERE tenant_id=$1 AND id=$2
 		 RETURNING `+shareColumns,
 		scope.TenantID, shareID, next.Name, next.Expression, savedQueryID, templateIDParam, string(formatTemplatesJSON), next.SelectionMode,
 		next.SelectedNodeIDs, next.ExcludeRegex, next.IncludeRegex, next.Deduplicate,
-		next.OnlyHealthy, next.ChainIDs, next.Format, expiresAt, next.MaxNodes, next.MaxDevices, next.AllowPaid, next.MaxLatencyMs, next.NameTemplate)
+		next.OnlyHealthy, next.ChainIDs, next.Format, expiresAt, next.MaxNodes, next.MaxDevices, next.AllowPaid, next.MaxLatencyMs, next.NameTemplate, next.NodeScript)
 	updated, err := scanShareRow(row, &Share{})
 	if err != nil {
 		return nil, fmt.Errorf("update share: %w", err)
@@ -1075,7 +1085,7 @@ const shareColumns = `id::text, tenant_id::text, name, expression,
 	COALESCE(chain_ids::text[], '{}'),
 	format, token_hash, token_prefix,
 	expires_at, revoked_at, last_accessed_at, access_count, max_nodes, max_devices,
-	allow_paid, max_latency_ms, name_template, created_at, updated_at`
+	allow_paid, max_latency_ms, name_template, node_script, created_at, updated_at`
 
 type shareScanner interface {
 	Scan(dest ...any) error
@@ -1092,7 +1102,7 @@ func scanShareRow(row shareScanner, sh *Share) (*Share, error) {
 		&sh.ChainIDs,
 		&sh.Format, &sh.TokenHash, &sh.TokenPrefix,
 		&expiresAt, &revokedAt, &lastAccessedAt, &sh.AccessCount, &sh.MaxNodes, &sh.MaxDevices,
-		&sh.AllowPaid, &sh.MaxLatencyMs, &sh.NameTemplate, &sh.CreatedAt, &sh.UpdatedAt); err != nil {
+		&sh.AllowPaid, &sh.MaxLatencyMs, &sh.NameTemplate, &sh.NodeScript, &sh.CreatedAt, &sh.UpdatedAt); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(formatTemplatesJSON) != "" {
