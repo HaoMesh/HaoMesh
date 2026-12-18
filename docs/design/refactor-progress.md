@@ -542,3 +542,10 @@
 - `internal/share/egern_render.go`：输出 Egern Profile YAML `proxies` / `policy_groups` / `rules`；支持 ss、trojan、vless、vmess、anytls、hysteria2 节点；`policy_groups` 生成 select + auto_test（interval/tolerance）；规则映射 domain / domain_suffix / ip_cidr / geoip + default。
 - `DetectClientFormat` 的 Egern UA → `egern`；前端格式下拉加「Egern YAML」。
 - 测试：`egern_render_test.go` 校验 YAML 可解析、代理数量、策略组与规则；`TestValidShareFormats`/`TestDetectClientFormat` 通过。
+### P3 成员管理（租户成员 API + Settings UI）
+
+- 新增 `internal/store/member_admin.go`（`MemberAdminRepository`）：列出成员（join users 取 email/displayName/role/status/lastLoginAt）、创建用户+租户成员、更新 role/status；不与已有 `MemberRepository` 冲突。
+- `internal/app.Service` 暴露 ListMembers/CreateMember/UpdateMember，API handler 不直接 import store。
+- API：`GET/POST /api/v1/members`、`PATCH /api/v1/members/{id}`；仅 owner/admin 可邀请/修改；密码留空自动生成一次性临时密码并在创建响应中返回一次。
+- 前端：`web/src/lib/api/members.ts` + `MembersSettingsPanel`，Settings 新增「Members」tab（邀请、角色/状态修改、临时密码复制）。
+- 实测：POST 邀请 member@example.com 返回 member + 16 字符临时密码；GET 列表含 owner 与新成员；PATCH role=admin/status=disabled 成功；测试数据已清理。

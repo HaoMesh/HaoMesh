@@ -1,0 +1,165 @@
+package api
+
+import (
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"haomesh/internal/auth"
+	"haomesh/internal/model"
+)
+
+type memberResponse struct {
+	UserID      string `json:"userId"`
+	Email       string `json:"email"`
+	DisplayName string `json:"displayName"`
+	Role        string `json:"role"`
+	Status      string `json:"status"`
+	CreatedAt   string `json:"createdAt"`
+	LastLoginAt string `json:"lastLoginAt,omitempty"`
+}
+
+type createMemberRequest struct {
+	Email       string `json:"email"`
+	DisplayName string `json:"displayName"`
+	Role        string `json:"role"`
+	Password    string `json:"password,omitempty"`
+}
+
+type updateMemberRequest struct {
+	Role   *string `json:"role"`
+	Status *string `json:"status"`
+}
+
+func toMemberResponse(m model.Member) memberResponse {
+	out := memberResponse{
+		UserID: m.UserID, Email: m.Email, DisplayName: m.DisplayName,
+		Role: m.Role, Status: m.Status, CreatedAt: m.CreatedAt.UTC().Format(time.RFC3339),
+	}
+	if m.LastLoginAt != nil {
+		out.LastLoginAt = m.LastLoginAt.UTC().Format(time.RFC3339)
+	}
+	return out
+}
+
+func memberAdminAllowed(r *http.Request) bool {
+	principal, ok := principalFrom(r.Context())
+	if !ok {
+		return false
+	}
+	switch principal.Role {
+	case model.MemberRoleOwner, model.MemberRoleAdmin:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Server) handleListMembers(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	members, err := s.appSvc.ListMembers(r.Context(), scope)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+	out := make([]memberResponse, 0, len(members))
+	for _, member := range members {
+		out = append(out, toMemberResponse(member))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"members": out})
+}
+
+func (s *Server) handleCreateMember(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	if !memberAdminAllowed(r) {
+		writeAPIError(w, r, http.StatusForbidden, "forbidden", "only owners or admins can add members")
+		return
+	}
+	var req createMemberRequest
+	if err := readJSON(w, r, &req); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if email == "" || !strings.Contains(email, "@") {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_email", "email is required")
+		return
+	}
+	password := req.Password
+	temporary := false
+	if password == "" {
+		buf := make([]byte, 12)
+		if _, err := rand.Read(buf); err != nil {
+			writeAPIError(w, r, http.StatusInternalServerError, "internal_error", "internal server error")
+			return
+		}
+		password = base64.RawURLEncoding.EncodeToString(buf)
+		temporary = true
+	}
+	if err := auth.ValidatePassword(password, email); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_password", err.Error())
+		return
+	}
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		writeAPIError(w, r, http.StatusInternalServerError, "internal_error", "internal server error")
+		return
+	}
+	role := req.Role
+	if role == "" {
+		role = model.MemberRoleMember
+	}
+	member, err := s.appSvc.CreateMember(r.Context(), scope, email, req.DisplayName, role, hash)
+	if err != nil {
+		if strings.Contains(err.Error(), "already") {
+			writeAPIError(w, r, http.StatusConflict, "member_exists", err.Error())
+			return
+		}
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_member", err.Error())
+		return
+	}
+	out := toMemberResponse(*member)
+	payload := map[string]any{"member": out}
+	if temporary {
+		payload["temporaryPassword"] = password
+	}
+	writeJSON(w, http.StatusCreated, payload)
+}
+
+func (s *Server) handleUpdateMember(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	if !memberAdminAllowed(r) {
+		writeAPIError(w, r, http.StatusForbidden, "forbidden", "only owners or admins can update members")
+		return
+	}
+	var req updateMemberRequest
+	if err := readJSON(w, r, &req); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	member, err := s.appSvc.UpdateMember(r.Context(), scope, r.PathValue("id"), req.Role, req.Status)
+	if err != nil {
+		if errors.Is(err, model.ErrNotFound) {
+			writeAPIError(w, r, http.StatusNotFound, "not_found", "member not found")
+			return
+		}
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_member", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"member": toMemberResponse(*member)})
+}

@@ -10,6 +10,7 @@ import { ConfirmDialog, type ConfirmRequest } from "@/components/ui/confirm-dial
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
+import { MembersSettingsPanel } from "@/components/members-settings-panel";
 import {
   Select,
   SelectContent,
@@ -38,7 +39,7 @@ import { useI18n } from "@/lib/i18n";
 type SystemSettings = Awaited<ReturnType<typeof getSystemSettings>>;
 type BackupPayload = Awaited<ReturnType<typeof fetchSystemBackup>>;
 
-type TabKey = "branding" | "account" | "security" | "backup";
+type TabKey = "branding" | "account" | "security" | "backup" | "members";
 
 type RestoreScopes = {
   includeBranding: boolean;
@@ -65,6 +66,7 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "account", label: "Account & password" },
   { key: "security", label: "Login verification" },
   { key: "backup", label: "Backup & restore" },
+  { key: "members", label: "Members" },
 ];
 
 const PRESET_ICONS = ["🌐", "⚡", "🧭", "🛡️", "🚀", "🔮", "🛰️", "🧩"];
@@ -725,6 +727,8 @@ export function SettingsPage() {
           );
         })}
       </div>
+
+      {tab === "members" ? <MembersSettingsPanel /> : null}
 
       {tab === "branding" ? (
         <Card className="p-5 sm:p-6">

@@ -84,3 +84,17 @@ func (s *Service) DeleteShareDevice(ctx context.Context, scope tenancy.Scope, sh
 func (s *Service) ShareDeviceAllowed(ctx context.Context, scope tenancy.Scope, shareID, deviceHash string) (bool, error) {
 	return store.NewShareDeviceRepository(s.st).DeviceAllowed(ctx, scope, shareID, deviceHash)
 }
+
+// ---- Tenant members ----
+
+func (s *Service) ListMembers(ctx context.Context, scope tenancy.Scope) ([]model.Member, error) {
+	return store.NewMemberAdminRepository(s.st).List(ctx, scope)
+}
+
+func (s *Service) CreateMember(ctx context.Context, scope tenancy.Scope, email, displayName, role, passwordHash string) (*model.Member, error) {
+	return store.NewMemberAdminRepository(s.st).Create(ctx, scope, email, displayName, role, passwordHash)
+}
+
+func (s *Service) UpdateMember(ctx context.Context, scope tenancy.Scope, userID string, role, status *string) (*model.Member, error) {
+	return store.NewMemberAdminRepository(s.st).Update(ctx, scope, userID, role, status)
+}
