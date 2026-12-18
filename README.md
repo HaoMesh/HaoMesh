@@ -131,8 +131,8 @@ docker compose up -d
 - **订阅清洗与资产管理**：多源聚合、正则改名、协议黑白名单与虚拟化节点检索。
 - **解锁检测与自动打标**：内置 OpenAI / ChatGPT / Claude / Gemini / Grok / Muse.ai / Netflix 等探测与假健康剔除，自动打标 `#cap:<service>`。
 - **粘性精准分流 & Kill-Switch**：支持各 AI / 流媒体独立策略组与会话粘滞；关键分组不可用时严格输出 `REJECT` 阻断防风控。
-- **多跳链式与代理池网关**：可视化 2–8 跳中转链、受管 Mihomo 多端口代理池，并支持 Host 映射与自定义 DoH 可用性探针。
-- **全格式分发 & MCP 自动化**：一键导出 Clash/Mihomo、sing-box、Surge 通用订阅；内置 REST API Token 与原生 MCP 服务端。
+- **多跳链式与代理池网关**：可视化 2–8 跳中转链、受管 Mihomo 多端口代理池（内核内嵌，无需外部 mihomo 二进制），并支持 Host 映射与自定义 DoH 可用性探针。
+- **全格式分发 & MCP 自动化**：一键导出 Clash/Mihomo、sing-box、Surge、Loon、Quantumult X、Egern、Stash、Surfboard 与通用链接/Base64 订阅，支持节点命名模板、延迟上限与设备白名单；内置 REST API Token 与原生 MCP 服务端。
 
 ---
 

@@ -11,6 +11,12 @@
 | D-044 | 清理历史产物 | 早期 P0–P5 压测/门禁报告与 spike 产物从仓库移除；历史只保留在 tag/旧分支 commit 中。`docs/design/p5-gateway.md` 是当前网关说明。 |
 | D-047 | 检查结果保留与节点指标投影 | 每个节点最多保留一份 `node_inspections` 当前报告（生命周期内更新覆盖，不做 14 天滚动删除），另保留 `node_inspection_runs` 历史；失败运行不覆盖上次成功的 `results`。节点列表指标由最新探测与最新检查报告投影（退出 IP、国家、延迟、欺诈分、解锁指标）。执行超时与 stale 窗口在 `internal/config` 中规范化。 |
 | D-048 | 节点元数据契约 | 节点 `alias`（≤128，无控制字符）与 `note`（≤128）可编辑；PATCH 至少包含一个字段。前端节点列宽/列顺序持久化。见 `internal/api/resources.go` `validateNodeMetadata`。 |
+| D-050 | 数据面内核内嵌 | 网关与探测默认使用内嵌 mihomo：`GATEWAY_MIHOMO_BIN=embedded` 由 gateway 自派生 `kernel -d/-f` 子进程，`PROBE_MIHOMO_BIN=embedded` 由 worker/api/probe-sandbox 的 `kernel` 子命令承载（`internal/kernel`）。外部 mihomo 路径仍可作为回退；每池仍一进程（mihomo hub 为进程级单例）。 |
+| D-051 | 节点可编辑与前置代理 | `PATCH /api/v1/nodes/{id}` 允许改协议/地址/端口/transport/security/mux/extra 与凭据；编辑在单事务内重算 `identity_hash`、`identity_version+1` 并重封 `node_secrets`，identity 冲突即回滚。`nodes.dialer_proxy_node_id` 为同租户复合外键，渲染为 `dialer-proxy`/`detour`。 |
+| D-052 | 手工分组与批量操作 | `node_groups`/`node_group_members` 只用于浏览与批量操作，不参与分流；批量操作（启停/删除/可见性/信任级/国家/分组/前置代理）单批 ≤1000 原子执行，删除写 `node_deletion_audit`。 |
+| D-053 | 订阅产品化 | Share 新增 `name_template`、`max_latency_ms`、`share_device_bindings`（HWID 白名单，命中才允许拉取）；输出格式扩到 stash/surfboard/loon/quantumultx/egern，`shares_format_check` 随迁移同步。 |
+| D-054 | 成员管理 | 成员角色 `owner/admin/member/viewer`；`GET/POST /api/v1/members`、`PATCH/DELETE /{id}` 仅 owner/admin，禁止删自己与最后一个 owner；删除后无租户归属的 user 行一并清理。 |
+| D-055 | 通知通道 | Webhook 与 Telegram 双通道共用事件订阅；事件 `gateway.error/quota_exceeded/active`、`source.refresh_failed`、`share.device_blocked`、`node.bulk_deleted`；摘要不含凭据与 token。 |
 | D-049 | 节点列表排序与游标 | 默认排序保持 `last_seen DESC`；新增显式排序键与分组；分页游标为新的带排序键格式，旧 `base64("<RFC3339Nano>|<uuid>")` 游标只在兼容路径接受。见 `internal/store/node_list.go`。 |
 
 ## 历史门禁状态（来自 tag 提交说明）

@@ -10,12 +10,13 @@
 - `haomesh-worker`：订阅调度、探针、标签规则周期重算、内嵌网关 reconciler（`GATEWAY_ENABLED=true` 时）。
 - `haomesh-probe-sandbox`（镜像已构建，不随 compose 默认启动）：隔离探测服务；要启用 T3/T4 真实探测，需按 `cmd/probe-sandbox` 注释在具备外部出口防火墙的独立网络/主机运行，并配置 `PROBE_SANDBOX_URL` / `PROBE_SANDBOX_TOKEN`、`PROBE_L3_ENABLED=true`。默认容器部署会按设计跳过 T3/T4。
 - `cmd/gateway` 独立网关未打进默认镜像入口；默认使用 worker 内嵌 reconciler。
+- **不再需要外部 mihomo 二进制**：`GATEWAY_MIHOMO_BIN` / `PROBE_MIHOMO_BIN` 默认 `embedded`，网关与探测由 haomesh 二进制自身的 `kernel` 子命令承载（`internal/kernel`，进程内 `hub.Parse`）。仍可用绝对路径指回外部 mihomo 作为回退；每池仍是独立子进程（mihomo hub 为进程级单例）。
 - `deploy/nas-agent/nas-deploy.sh` 由 `scripts/haomesh-nas` 通过 SSH 流式传输到 NAS 执行 `deploy` / `diagnose` / `rollback`。
 
 ## 安装与维护
 
 - **自动密钥初始化**：首次启动时自动生成缺失的 `TENANT_IDENTITY_KEY` / `NODE_SECRET_KEY` 并写入 `/data/.haomesh-secrets`（0600）；已显式传入环境的密钥优先，不会被文件覆盖；只缺密钥时只补缺失项并持久化。
-- **自动迁移**：启动时自动等待 PostgreSQL 就绪并运行最新数据库迁移（当前包含 `000002_data_safety_totp`）。
+- **自动迁移**：启动时自动等待 PostgreSQL 就绪并运行最新数据库迁移（当前到 `000017_share_format_egern`）。
 - **健康检查**：`./deploy/healthcheck.sh` 默认探测 `http://127.0.0.1:8080/healthz`（容器内端口），主机脚本按需设置 `HEALTHCHECK_URL` 或 `HEALTHCHECK_PORT`（例如 `18080`），支持 `ALERT_WEBHOOK_URL`。
 - **数据库备份**：`BACKUP_DIR=/var/backups/haomesh ./deploy/backup.sh` 在 postgres 容器内读取其 `POSTGRES_USER`/`POSTGRES_DB` 并导出 `pg_dump -Fc`，自动清理超过 14 天的历史文件。该方式要求使用 compose 内置 `postgres`（profile `db`）；复用外部数据库时请直接对目标库执行 `pg_dump` 并备份 `NODE_SECRET_KEY`/`TENANT_IDENTITY_KEY`。
 - **配置备份（面板内）**：Settings → Backup & restore 只导出品牌、订阅源（含 URL/请求头，可能含订阅密钥）、Hosts、标签规则、检测目标、分流与模板；**不包含节点、凭据、代理池、链、分享与 API Token**，不能替代数据库物理备份。
@@ -41,6 +42,14 @@ API 进程启动后及 `MAINTENANCE_INTERVAL_SEC`（默认 3600 秒）周期执�
 volumes:
   - ./geodata:/data/geodata:ro
 ```
+
+## 通知通道
+
+| 环境变量 | 默认 | 作用 |
+|---|---|---|
+| `WEBHOOK_URL` | 空 | 逗号分隔的 webhook 目标；`WEBHOOK_SECRET` 用于 `X-HaoMesh-Signature` HMAC。 |
+| `WEBHOOK_EVENTS` | `*` | 订阅的事件；可用 `gateway.error`、`gateway.quota_exceeded`、`gateway.active`、`source.refresh_failed`、`share.device_blocked`、`node.bulk_deleted`。 |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | 空 | 同时把事件摘要发到 Telegram；两者都设置才启用，token 不会写日志。 |
 
 ## 端口映射与单实例边界
 

@@ -69,3 +69,16 @@ canonical node，导出 canonical → link/Clash/sing-box。所以不需要"中�
   换库成本高、收益低；部署侧更适合提供"带 Postgres 的单机包"。
 - **直接 merge 代码库**：两套 DDD 边界（credential/envelope、netguard、租户）
   冲突大；按模块移植成本更低、可回归。
+
+## 落地进度（本次无人值守推进）
+
+| 阶段 | 内容 | 状态 |
+| --- | --- | --- |
+| 数据面 | `internal/kernel` + gateway/engine runtime `embedded`，`PROBE_MIHOMO_BIN`/`GATEWAY_MIHOMO_BIN` 默认内嵌 | 完成 |
+| P0 节点层 | 节点字段编辑（identity 重算 + 凭据重封）、`node_groups`、批量编辑/删除、前置代理 `dialer_proxy_node_id` | 完成 |
+| P1 协议 | SSR、SSH、Hysteria v1、Snell、WireGuard、NaiveProxy、ShadowTLS（链接 + Clash 或 sing-box 往返） | 完成（Mieru 仍缺内核输出） |
+| P2 订阅产品化 | `name_template`、`max_latency_ms`、`share_device_bindings`、Cron 刷新、Stash/Surfboard/Loon/Quantumult X/Egern 原生格式 | 完成 |
+| P3 运营面 | Telegram 通道、Webhook 事件扩展、成员管理（列表/邀请/改角色状态/删除） | 完成 |
+| 未做 | Goja 脚本、`tenant_members` 邀请邮件、Mieru codec、Sub-Store sidecar 兼容 | 待定 |
+
+关键迁移：`000010_node_groups`、`000011_share_name_template`、`000012_share_device_bindings`、`000013_node_dialer_proxy`、`000014_source_refresh_cron`、`000015_share_format_aliases`、`000016_share_format_quantumultx`、`000017_share_format_egern`。
