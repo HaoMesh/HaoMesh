@@ -139,8 +139,9 @@ export function SourceOptionsFields({
   const intervalValid =
     Number.isInteger(interval) && interval >= 60 && interval <= 2_592_000
 
+  const hasCron = draft.refreshCron.trim() !== ""
   const nextRuns = useMemo(() => {
-    if (!showSchedule || !draft.scheduleEnabled || !intervalValid) return []
+    if (!showSchedule || !draft.scheduleEnabled || !intervalValid || hasCron) return []
     const base = lastFetchAt ? new Date(lastFetchAt).getTime() : nowMs
     let previous = base
     return [1, 2, 3].map((n) => {
@@ -151,7 +152,7 @@ export function SourceOptionsFields({
         relative: formatRelative(Math.max(0, Math.round((at - nowMs) / 1000))),
       }
     })
-  }, [showSchedule, draft.scheduleEnabled, intervalValid, interval, lastFetchAt, nowMs])
+  }, [showSchedule, draft.scheduleEnabled, intervalValid, interval, lastFetchAt, nowMs, hasCron])
 
   const update = (patch: Partial<SourceOptionsDraft>) => onChange({ ...draft, ...patch })
 
@@ -495,6 +496,11 @@ export function SourceOptionsFields({
                 {t("When set, takes precedence over the interval: minute hour day-of-month month weekday.")}
               </p>
             </div>
+            {hasCron ? (
+              <p className="text-[11px] text-muted-foreground">
+                {t("Cron is evaluated by the server in UTC; the interval preview above is ignored.")}
+              </p>
+            ) : null}
             {nextRuns.length > 0 ? (
               <div className="grid gap-1 rounded-md bg-muted/30 p-2 text-[11px] text-muted-foreground">
                 <span className="font-medium text-foreground">{t("Next runs")}</span>

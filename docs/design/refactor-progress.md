@@ -555,3 +555,7 @@
 - API `DELETE /api/v1/members/{id}`：仅 owner/admin；不能删自己（`cannot_remove_self`）；最后 owner → 409。
 - 前端 MembersSettingsPanel 每行加删除按钮 + ConfirmDialog；`deleteMember` API client。
 - `TestMemberAdminIntegration` 增加 delete/list 断言并通过；go build/vet 通过；前端 tsc/oxlint/npm test/vite build 通过。
+### 完善：Cron 设置下隐藏间隔 next-run 预览
+
+- `source-options-fields.tsx` 当 `draft.refreshCron` 非空时，不再显示按 interval 估算的「Next runs」，改为提示「Cron 由服务端按 UTC 解析」。
+- 前端 tsc/oxlint/npm test/vite build 通过。

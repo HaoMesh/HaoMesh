@@ -352,6 +352,7 @@ export const zhWorkspace: Record<string, string> = {
   "Upstream dialer node ID": "前置代理节点 ID",
   "Leave blank for none": "留空表示不设置",
   "Cron expression (optional, UTC)": "Cron 表达式（可选，UTC）",
+  "Cron is evaluated by the server in UTC; the interval preview above is ignored.": "Cron 由服务端按 UTC 解析，上面的间隔预览不适用。",
   "When set, takes precedence over the interval: minute hour day-of-month month weekday.":
     "填写后优先于固定间隔：分 时 日 月 周。",
   "Node name template": "节点命名模板",
