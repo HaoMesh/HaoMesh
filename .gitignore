@@ -4,6 +4,9 @@
 !.env.example
 
 # Go build/test artifacts
+/config.yaml
+/internal/engine/mihomo/config.yaml
+/internal/kernel/config.yaml
 /bin/
 /*.exe
 coverage.out
