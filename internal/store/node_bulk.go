@@ -16,6 +16,10 @@ type BulkNodeMutateInput struct {
 	TrustClass        *string
 	Country           *string
 	DialerProxyNodeID *string
+	// SourceID moves the selected nodes to one source: their sightings for that
+	// source are (re)activated and every other source's sightings for the same
+	// nodes are deactivated, so the ledger shows the new attribution.
+	SourceID string
 }
 
 const maxBulkNodeMutation = 1000
@@ -126,6 +130,20 @@ func (r *NodeRepository) BulkMutate(ctx context.Context, scope TenantScope, in B
 	if in.Country != nil {
 		country = strings.TrimSpace(*in.Country)
 	}
+	sourceID := ""
+	if strings.TrimSpace(in.SourceID) != "" {
+		sourceID, err = parseUUID("source id", in.SourceID)
+		if err != nil {
+			return 0, ErrNotFound
+		}
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sources WHERE tenant_id=$1 AND id=$2)`, scope.TenantID, sourceID).Scan(&exists); err != nil {
+			return 0, err
+		}
+		if !exists {
+			return 0, ErrNotFound
+		}
+	}
 	tag, err := tx.Exec(ctx,
 		`UPDATE nodes SET
 		   visibility = CASE WHEN $3::text <> '' THEN $3 ELSE visibility END,
@@ -137,6 +155,23 @@ func (r *NodeRepository) BulkMutate(ctx context.Context, scope TenantScope, in B
 		scope.TenantID, ids, visibility, trustClass, in.Country != nil, country, in.DialerProxyNodeID != nil, dialerProxy)
 	if err != nil {
 		return 0, fmt.Errorf("bulk update nodes: %w", err)
+	}
+	if sourceID != "" {
+		if _, err := tx.Exec(ctx,
+			`UPDATE sightings SET active=false
+			 WHERE tenant_id=$1 AND node_id = ANY($2::uuid[]) AND source_id <> $3`,
+			scope.TenantID, ids, sourceID); err != nil {
+			return 0, fmt.Errorf("bulk move sightings: %w", err)
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO sightings (tenant_id, source_id, node_id, name_in_source, trust_class, visibility, active, last_seen_at)
+			 SELECT $1, $3, n.id, n.display_name, n.trust_class, n.visibility, true, now()
+			 FROM nodes n WHERE n.tenant_id=$1 AND n.id = ANY($2::uuid[])
+			 ON CONFLICT (tenant_id, source_id, node_id) DO UPDATE
+			 SET active=true, last_seen_at=now()`,
+			scope.TenantID, ids, sourceID); err != nil {
+			return 0, fmt.Errorf("bulk assign source: %w", err)
+		}
 	}
 	if groupID != "" {
 		if _, err := tx.Exec(ctx,

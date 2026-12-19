@@ -13,7 +13,7 @@
 | 节点查询 | ✅ | `proto:`、`country:`、`tag:`、`vis:`、`trust:`、`tier:`、`src:`、`group:`（手工分组）等表达式（AND/OR/NOT/括号/范围）与游标分页。 |
 | 节点字段编辑 | ✅ | `PATCH /api/v1/nodes/{id}` 可改协议/地址/端口/transport/security/mux/extra 与凭据（只写不读）；事务内重算 identity 并重封 `node_secrets`。 |
 | 手工分组 | ✅ | `node_groups` + `node_group_members`，CRUD/成员 API/UI；`group:<uuid>` 查询与「查看成员」入口。 |
-| 批量操作 | ✅ | 批量启停、删除（写 `node_deletion_audit`）、改可见性/信任级/国家、加入分组、设置前置代理；单批 ≤1000 原子执行。 |
+| 批量操作 | ✅ | 批量启停、删除（写 `node_deletion_audit`）、改可见性/信任级/国家、加入分组、设置前置代理、改归来源（sighting 迁移）、标签增删；单批 ≤1000 原子执行（标签在节点更新后应用）。 |
 | 前置代理 | ✅ | `nodes.dialer_proxy_node_id` 指向同租户上游节点，渲染为 Clash `dialer-proxy` / sing-box `detour`。 |
 | 快照与原始条目安全 | ✅ | 订阅正文信封加密存 `content_ref`；`raw_entry` 凭据脱敏；`content` 不再写明文（旧历史行需升级清理）。 |
 | 来源启停开关 | ✅ | 来源列表行内开关切换 `enabled`；停用的来源不参与调度/刷新，且仅由其提供的节点不出现在节点管理（列表/统计/分面/分组一致），重新启用即恢复。 |

@@ -598,3 +598,10 @@
 - Goja：`scripting.Run` 返回 `Result{Content, Nodes}`；脚本可返回 `{content, nodes}` 或设置全局 `nodes`；`applyShareScript` 在 `Nodes != nil` 时同步更新 `Document.NodeCount/NodeNames`（用于 `X-Node-Count`、访问日志与快照 diff）。字符串返回保持原语义（默认节点集不变）。测试 `TestRunReportsNodes`、`TestApplyShareScriptReportsNodes`。
 - 成员邀请邮件：`internal/notify/smtp.go`（STARTTLS/TLS/none，PlainAuth，头部注入清洗，ctx 超时）；`SMTP_*` 配置；`POST /api/v1/members` 生成临时密码且 mailer 已配置时发送邀请，响应 `inviteEmailSent`，发送失败只记 warn 不影响创建；测试 `smtp_test.go` 用假 SMTP 服务器验证命令序列。
 - `.env.example` 补 Telegram/Webhook/SMTP/探针变量说明；本地 `.env` 打开 `PROBE_ENABLED=true` 并保留 `PROBE_MIHOMO_BIN=embedded`。
+
+
+### 补齐：批量改归来源
+
+- `BulkNodeMutateInput.SourceID` + `POST /api/v1/nodes/bulk` 的 `sourceId`：事务内把所选节点其它来源 sighting 置 `active=false`，对目标来源 upsert sighting（`active=true`，名称/信任/可见度取节点当前值），来源不存在返回 404。
+- `NodeBulkEditDialog` 增「Move to source」来源下拉（懒加载 `/api/v1/sources`，`__keep` 保持）；`BulkMutateNodeInput` 类型补 `sourceId`。
+- 测试 `TestBulkNodeSourceHTTPIntegration`：双来源 → 改归 B → 查库 A=false/B=true → 未知来源 404。

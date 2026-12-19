@@ -16,6 +16,7 @@
 | D-052 | 手工分组与批量操作 | `node_groups`/`node_group_members` 只用于浏览与批量操作，不参与分流；批量操作（启停/删除/可见性/信任级/国家/分组/前置代理）单批 ≤1000 原子执行，删除写 `node_deletion_audit`。 |
 | D-053 | 订阅产品化 | Share 新增 `name_template`、`max_latency_ms`、`share_device_bindings`（HWID 白名单，命中才允许拉取）；输出格式扩到 stash/surfboard/loon/quantumultx/egern，`shares_format_check` 随迁移同步。 |
 | D-054 | 成员管理 | 成员角色 `owner/admin/member/viewer`；`GET/POST /api/v1/members`、`PATCH/DELETE /{id}` 仅 owner/admin，禁止删自己与最后一个 owner；删除后无租户归属的 user 行一并清理。 |
+| D-060 | 批量改归来源 | `POST /api/v1/nodes/bulk` 的 `sourceId` 把所选节点的 sighting 归到目标来源：其它来源的 sighting `active=false`，目标来源 upsert 并 `active=true`；不存在的来源 404。 |
 | D-059 | 邀请邮件与 Goja 节点报告 | SMTP 配置后邀请成员自动发送临时密码邮件（失败不阻断创建，响应含 `inviteEmailSent`）；Goja 脚本返回 `{content, nodes}` 时同步 `NodeCount/NodeNames`，否则按内容重写不改节点集。 |
 | D-057 | Mieru 与命名指标 | Mieru codec 使用 mihomo `type: mieru`，链接支持官方 `mieru://`（protobuf/base64）与 `mierus://`；命名模板新增 `{latency}`/`{fraud}`/`{unlock}`，取自 `metric_latency_ms`/`metric_fraud_score`/`metric_unlock_granted|total`，未测得为空。 |
 | D-058 | 会话角色写门禁 | owner/admin 可写全部租户资源；member/viewer 仅可读并访问自助账号端点（account/TOTP/revoke-others/logout/POST login-key）；成员管理另有 owner 守卫；API token 路径继续按 scope。 |

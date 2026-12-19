@@ -532,6 +532,7 @@ export interface BulkMutateNodeInput {
   trustClass?: TrustClass
   country?: string
   dialerProxyNodeId?: string
+  sourceId?: string
   tagsAdd?: string[]
   tagsRemove?: string[]
 }

@@ -625,5 +625,5 @@ export const zhWorkspace: Record<string, string> = {
   "Multi-endpoint real usability checks through the proxy (Google 204 + gstatic 204 + Cloudflare trace) to catch false-positive latency where Google is unreachable.":
     "多端点组合走代理验证真实可用性（Google 204 + gstatic 204 + Cloudflare 载荷），自动揪出“延迟正常但连不上 Google”的假阳性节点。",
   "Publish one subscription link that works across Clash, sing-box, Surge, Loon, Quantumult X, Egern and V2Ray.": "生成一条链接，自动适配 Clash、sing-box、Surge、Loon、Quantumult X、Egern 和 V2Ray 等客户端。",  "Color": "颜色",  "Sort order": "排序",  "Save": "保存",  "Cancel": "取消",
-  "Optional. Placeholders: {flag} {country} {name} {id} {latency} {fraud} {unlock}.": "可选。占位符：{flag} {country} {name} {id} {latency} {fraud} {unlock}（延迟/欺诈分/解锁数，未测得时为空）。",  "Add tags (namespace:value)": "添加标签（namespace:value）",  "Remove tags (namespace:value)": "移除标签（namespace:value）",
+  "Optional. Placeholders: {flag} {country} {name} {id} {latency} {fraud} {unlock}.": "可选。占位符：{flag} {country} {name} {id} {latency} {fraud} {unlock}（延迟/欺诈分/解锁数，未测得时为空）。",  "Add tags (namespace:value)": "添加标签（namespace:value）",  "Remove tags (namespace:value)": "移除标签（namespace:value）",  "Move to source": "改归到来源",
 }

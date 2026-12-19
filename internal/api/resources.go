@@ -192,6 +192,7 @@ type bulkMutateNodeRequest struct {
 	TrustClass        *string  `json:"trustClass"`
 	Country           *string  `json:"country"`
 	DialerProxyNodeID *string  `json:"dialerProxyNodeId"`
+	SourceID          string   `json:"sourceId"`
 	TagsAdd           []string `json:"tagsAdd"`
 	TagsRemove        []string `json:"tagsRemove"`
 }
@@ -1055,6 +1056,7 @@ func (s *Server) handleBulkMutateNodes(w http.ResponseWriter, r *http.Request) {
 	count, err := s.appSvc.BulkMutateNodes(r.Context(), scope, app.BulkNodeMutateInput{
 		NodeIDs: req.NodeIDs, Delete: req.Delete, GroupID: req.GroupID,
 		Visibility: req.Visibility, TrustClass: req.TrustClass, Country: req.Country, DialerProxyNodeID: req.DialerProxyNodeID,
+		SourceID: req.SourceID,
 	})
 	if err != nil {
 		if errors.Is(err, model.ErrNotFound) {

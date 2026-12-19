@@ -57,13 +57,14 @@ type BulkNodeMutateInput struct {
 	TrustClass        *string
 	Country           *string
 	DialerProxyNodeID *string
+	SourceID          string
 }
 
 func (s *Service) BulkMutateNodes(ctx context.Context, scope tenancy.Scope, in BulkNodeMutateInput) (int, error) {
 	return store.NewNodeRepository(s.st).BulkMutate(ctx, scope, store.BulkNodeMutateInput{
 		NodeIDs: in.NodeIDs, Delete: in.Delete, GroupID: in.GroupID,
 		Visibility: in.Visibility, TrustClass: in.TrustClass, Country: in.Country,
-		DialerProxyNodeID: in.DialerProxyNodeID,
+		DialerProxyNodeID: in.DialerProxyNodeID, SourceID: in.SourceID,
 	})
 }
 

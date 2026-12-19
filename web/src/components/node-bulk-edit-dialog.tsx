@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Loader2, Save } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { bulkMutateNodes, type TrustClass, type Visibility } from "@/lib/api"
+import { bulkMutateNodes, listSources, type Source, type TrustClass, type Visibility } from "@/lib/api"
 import { t } from "@/lib/i18n"
 
 export function NodeBulkEditDialog({
@@ -39,8 +39,23 @@ export function NodeBulkEditDialog({
   const [dialerProxyNodeId, setDialerProxyNodeId] = useState("")
   const [tagsAdd, setTagsAdd] = useState("")
   const [tagsRemove, setTagsRemove] = useState("")
+  const [sourceId, setSourceId] = useState("__keep")
+  const [sources, setSources] = useState<Source[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    void listSources()
+      .then((result) => {
+        if (active) setSources(result.sources ?? [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [open])
 
   const submit = async () => {
     if (nodeIds.length === 0 || busy) return
@@ -49,11 +64,12 @@ export function NodeBulkEditDialog({
     if (trustClass !== "__keep") payload.trustClass = trustClass as TrustClass
     if (country.trim() !== "") payload.country = country.trim()
     if (dialerProxyNodeId.trim() !== "") payload.dialerProxyNodeId = dialerProxyNodeId.trim()
+    if (sourceId !== "" && sourceId !== "__keep") payload.sourceId = sourceId
     const addedTags = tagsAdd.split(/[\s,]+/).map((tag) => tag.trim()).filter(Boolean)
     const removedTags = tagsRemove.split(/[\s,]+/).map((tag) => tag.trim()).filter(Boolean)
     if (addedTags.length > 0) payload.tagsAdd = addedTags
     if (removedTags.length > 0) payload.tagsRemove = removedTags
-    if (payload.visibility === undefined && payload.trustClass === undefined && payload.country === undefined && payload.dialerProxyNodeId === undefined && payload.tagsAdd === undefined && payload.tagsRemove === undefined) {
+    if (payload.visibility === undefined && payload.trustClass === undefined && payload.country === undefined && payload.dialerProxyNodeId === undefined && payload.sourceId === undefined && payload.tagsAdd === undefined && payload.tagsRemove === undefined) {
       setError(t("Pick at least one field to change."))
       return
     }
@@ -67,6 +83,7 @@ export function NodeBulkEditDialog({
       setDialerProxyNodeId("")
       setTagsAdd("")
       setTagsRemove("")
+      setSourceId("__keep")
       onChanged()
       onClose()
     } catch (err) {
@@ -114,6 +131,17 @@ export function NodeBulkEditDialog({
           </Field>
           <Field label={t("Upstream dialer node ID")} htmlFor="bulk-dialer">
             <Input id="bulk-dialer" value={dialerProxyNodeId} onChange={(event) => setDialerProxyNodeId(event.target.value)} />
+          </Field>
+          <Field label={t("Move to source")} htmlFor="bulk-source">
+            <Select value={sourceId} onValueChange={setSourceId}>
+              <SelectTrigger id="bulk-source"><SelectValue placeholder={t("Keep unchanged")} /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__keep">{t("Keep unchanged")}</SelectItem>
+                {sources.map((source) => (
+                  <SelectItem key={source.id} value={source.id}>{source.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Field label={t("Add tags (namespace:value)")} htmlFor="bulk-tags-add">
             <Input id="bulk-tags-add" value={tagsAdd} onChange={(event) => setTagsAdd(event.target.value)} placeholder="region:hk, use:manual" />

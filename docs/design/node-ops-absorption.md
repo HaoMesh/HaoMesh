@@ -81,6 +81,7 @@ canonical node，导出 canonical → link/Clash/sing-box。所以不需要"中�
 | P3 运营面 | Telegram 通道、Webhook 事件扩展、成员管理（列表/邀请/改角色状态/删除） | 完成 |
 | P3 补充 | Share Goja 后处理脚本（`node_script`，迁移 000018） | 完成 |
 | P3 补充 | 会话角色写门禁：owner/admin 全量；member/viewer 只读租户 + 自助账号端点 | 完成 |
-| 未做 | `tenant_members` 邀请邮件、Sub-Store sidecar 兼容、批量改来源、Goja 后处理后的 NodeCount/NodeNames 重算 | 待定 |
+| P3 补充 | 邀请邮件（SMTP）、Goja `{content, nodes}` 报告与 NodeCount 重算、批量改归来源、标签增删 | 完成 |
+| 未做 | Sub-Store sidecar 兼容（标准订阅输入/输出已可互通，独立 sidecar 未做） | 待定 |
 
 关键迁移：`000010_node_groups`、`000011_share_name_template`、`000012_share_device_bindings`、`000013_node_dialer_proxy`、`000014_source_refresh_cron`、`000015_share_format_aliases`、`000016_share_format_quantumultx`、`000017_share_format_egern`、`000018_share_node_script`。
