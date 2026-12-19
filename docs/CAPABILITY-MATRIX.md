@@ -58,7 +58,7 @@
 | 能力 | 状态 | 说明 |
 |---|---|---|
 | 分享格式 | ✅ | Clash/Mihomo、sing-box、Surge、base64、原始链接、v2ray、Stash、Surfboard、Loon（原生 INI）、Quantumult X（原生 INI）、Egern（原生 YAML）；`auto` 按 User-Agent 识别客户端（含 Loon/QX/Egern）。 |
-| Goja 节点脚本 | ✅ | Share 可选 `node_script`：Goja 对渲染文档做后处理（`function transform(content)` 或返回字符串），2s 超时，64 KiB 上限。 |
+| Goja 节点脚本 | ✅ | Share 可选 `node_script`：Goja 对渲染文档做后处理（`function transform(content)` / 返回字符串 / 返回 `{content, nodes}`），2s 超时，64 KiB 上限；返回 nodes 时同步刷新节点计数与快照 diff。 |
 | 节点命名模板 | ✅ | `shares.name_template` 支持 `{name}`/`{country}`/`{flag}`/`{id}`/`{latency}`/`{fraud}`/`{unlock}`，国家码自动转国旗 emoji，未测得指标为空。 |
 | 延迟上限过滤 | ✅ | `shares.max_latency_ms`：超过阈值或未测到延迟的节点不进入订阅。 |
 | 设备白名单 | ✅ | `share_device_bindings`：有绑定时仅命中 HMAC 设备指纹的请求可取订阅，否则 403 `device_not_allowed`。 |
@@ -76,7 +76,7 @@
 | SSRF 防护 | ✅ | 订阅抓取、自定义 upstream、favicon、DoH 测试、探测、检查会话、沙箱统一 netguard。 |
 | 配置备份/恢复 | ✅ | 导出/恢复配置（branding/sources/hosts/tag rules/detection targets/routing/templates）；不包含节点/凭据/池/链/分享/Token；恢复带版本校验、错误收集与 failed 计数，不再静默跳过失败。 |
 | 运维脚本 | ✅ | entrypoint 保留显式密钥只补缺失密钥；healthcheck 默认 8080；backup.sh 在 postgres 容器内读取容器 env 执行 pg_dump。 |
-| 通知通道 | ✅ | Webhook（HMAC 签名、事件订阅）与 Telegram（`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`）双通道；事件含 `gateway.*`、`source.refresh_failed`、`share.device_blocked`、`node.bulk_deleted`。 |
+| 通知通道 | ✅ | Webhook（HMAC 签名、事件订阅）、Telegram（`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`）与 SMTP 成员邀请邮件（`SMTP_HOST`/`SMTP_FROM`）；事件含 `gateway.*`、`source.refresh_failed`、`share.device_blocked`、`node.bulk_deleted`。 |
 | 成员管理 / 角色 | ✅ | `GET/POST /api/v1/members`、`PATCH/DELETE /{id}`；owner/admin 可邀请、改角色/状态、移除（禁止删自己与最后一个 owner，admin 不能授予/修改 owner）；Settings「Members」页。会话写接口按角色：owner/admin 全部；member/viewer 只读租户 + 自助账号端点；API token 仍按 scope。 |
 | 单实例边界 | ⚠️ | 登录限流/验证码、API 进程检查队列、worker/网关调度均为单实例语义，需保持单副本部署。 |
 | 多实例/HA | ❌ | 未实现租约/分布式队列；横向扩容不属于 v1 范围。 |

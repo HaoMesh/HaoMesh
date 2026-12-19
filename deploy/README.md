@@ -50,6 +50,7 @@ volumes:
 | `WEBHOOK_URL` | 空 | 逗号分隔的 webhook 目标；`WEBHOOK_SECRET` 用于 `X-HaoMesh-Signature` HMAC。 |
 | `WEBHOOK_EVENTS` | `*` | 订阅的事件；可用 `gateway.error`、`gateway.quota_exceeded`、`gateway.active`、`source.refresh_failed`、`share.device_blocked`、`node.bulk_deleted`。 |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | 空 | 同时把事件摘要发到 Telegram；两者都设置才启用，token 不会写日志。 |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_TLS_MODE` | 空 / 587 / — / 空 / 空 / `starttls` | 成员邀请邮件；`SMTP_HOST` 与 `SMTP_FROM` 都配置才启用，`SMTP_TLS_MODE` 可选 `starttls`、`tls`、`none`。发送失败只记日志，不影响成员创建。 |
 
 ## 端口映射与单实例边界
 

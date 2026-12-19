@@ -41,3 +41,24 @@ func TestRunPostScriptEmpty(t *testing.T) {
 		t.Fatalf("empty script changed content: %q %v", got, err)
 	}
 }
+
+func TestRunReportsNodes(t *testing.T) {
+	result, err := Run(context.Background(), `function transform(content) { return { content: content, nodes: ["a", "b"] } }`, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Content != "x" || len(result.Nodes) != 2 || result.Nodes[0] != "a" {
+		t.Fatalf("result = %+v", result)
+	}
+	result, err = Run(context.Background(), `nodes = ["only"]; content = content + "!"`, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Content != "x!" || len(result.Nodes) != 1 || result.Nodes[0] != "only" {
+		t.Fatalf("assignment result = %+v", result)
+	}
+	result, err = Run(context.Background(), `content.toUpperCase()`, "abc")
+	if err != nil || result.Content != "ABC" || result.Nodes != nil {
+		t.Fatalf("string result = %+v err=%v", result, err)
+	}
+}

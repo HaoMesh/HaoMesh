@@ -252,7 +252,7 @@ export function ShareEditorForm(props: ShareEditorFormProps) {
             placeholder="{flag} {country} {name}"
           />
         </Field>
-        <Field label={t("Node script (Goja, optional)")} htmlFor={`${props.idPrefix}-node-script`} hint={t("Optional JavaScript run on the rendered document. Define function transform(content) or return a string; 2s timeout.")}>
+        <Field label={t("Node script (Goja, optional)")} htmlFor={`${props.idPrefix}-node-script`} hint={t("Optional JavaScript run on the rendered document. Define function transform(content), return a string, or return {content, nodes}; 2s timeout.")}>
           <textarea
             id={`${props.idPrefix}-node-script`}
             className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs"

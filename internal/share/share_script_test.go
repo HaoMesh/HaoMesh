@@ -28,3 +28,15 @@ func TestApplyShareScript(t *testing.T) {
 		t.Fatalf("expected script error, got %v", err)
 	}
 }
+
+func TestApplyShareScriptReportsNodes(t *testing.T) {
+	doc := &Document{Content: []byte("a\nb"), NodeCount: 2, NodeNames: []string{"a", "b"}, ETag: computeETag([]byte("a\nb"))}
+	sh := &model.Share{NodeScript: `function transform(content) { return { content: content.split("\n")[0], nodes: ["a"] } }`}
+	got, err := (&Service{}).applyShareScript(context.Background(), sh, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NodeCount != 1 || len(got.NodeNames) != 1 || got.NodeNames[0] != "a" {
+		t.Fatalf("counts not updated: %+v", got)
+	}
+}

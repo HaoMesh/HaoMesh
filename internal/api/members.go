@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -56,6 +57,16 @@ func memberAdminAllowed(r *http.Request) bool {
 	default:
 		return false
 	}
+}
+
+// siteNameForInvite resolves the configured site name for invitation copy.
+func (s *Server) siteNameForInvite(r *http.Request) string {
+	if s.systemSettings != nil {
+		if sys, err := s.systemSettings.Get(r.Context()); err == nil && strings.TrimSpace(sys.SiteName) != "" {
+			return strings.TrimSpace(sys.SiteName)
+		}
+	}
+	return "HaoMesh"
 }
 
 func callerMemberRole(r *http.Request) string {
@@ -146,6 +157,26 @@ func (s *Server) handleCreateMember(w http.ResponseWriter, r *http.Request) {
 	if temporary {
 		payload["temporaryPassword"] = password
 	}
+	inviteSent := false
+	if s.mailer.Enabled() {
+		body := strings.Join([]string{
+			"You have been invited to " + s.siteNameForInvite(r) + ".",
+			"",
+			"Sign in with this email address: " + out.Email,
+			"Temporary password: " + password,
+			"",
+			"Change the password after signing in.",
+		}, "\r\n")
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		err := s.mailer.Send(ctx, out.Email, "You are invited to "+s.siteNameForInvite(r), body)
+		cancel()
+		if err != nil {
+			s.logger.Warn("member invite email failed", "member_id", out.UserID, "error", err)
+		} else {
+			inviteSent = true
+		}
+	}
+	payload["inviteEmailSent"] = inviteSent
 	writeJSON(w, http.StatusCreated, payload)
 }
 

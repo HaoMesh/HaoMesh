@@ -653,4 +653,5 @@ export const zhInspection: Record<string, string> = {
   "One subscription link supports Clash, sing-box, Surge, Loon, Quantumult X, Egern and V2Ray automatically, rendered with your global template and shared routing rules.": "一条订阅链接自动适配 Clash、sing-box、Surge、Loon、Quantumult X、Egern 和 V2Ray，按全局模板与共享路由规则渲染。",
   "Auto-detects Clash, sing-box, Surge, Loon, Quantumult X, Egern or V2Ray by client User-Agent; supports ?format= override.": "按客户端 User-Agent 自动识别 Clash、sing-box、Surge、Loon、Quantumult X、Egern 或 V2Ray；也支持 ?format= 覆盖。",
   "The universal URL above auto-detects Clash, sing-box, Surge, Loon, Quantumult X, Egern, and V2Ray. You can also copy a fixed-format link for any client:": "上面的通用 URL 会自动识别 Clash、sing-box、Surge、Loon、Quantumult X、Egern 和 V2Ray，也可以复制指定格式的客户端链接：",
+  "Optional JavaScript run on the rendered document. Define function transform(content), return a string, or return {content, nodes}; 2s timeout.": "可选的 JavaScript，对渲染后的文档执行。定义 function transform(content)、返回字符串，或返回 {content, nodes} 以便同步节点计数；超时 2 秒。",
 }

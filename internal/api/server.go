@@ -87,6 +87,7 @@ type Server struct {
 	captchaLimiter *auth.Limiter
 	captcha        *auth.CaptchaService
 	notifier       *notify.Notifier
+	mailer         *notify.Mailer
 }
 
 func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server {
@@ -176,6 +177,8 @@ func newServer(cfg config.Config, st *store.Store, logger *slog.Logger) *Server 
 		sessions:       store.NewSessionRepository(st),
 		apiTokens:      store.NewAPITokenRepository(st),
 		systemSettings: store.NewSystemSettingsRepository(st),
+		mailer: notify.NewMailer(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword,
+			cfg.SMTPFrom, cfg.SMTPTLSMode, cfg.SMTPInsecureSkipVerify, cfg.SMTPTimeout),
 		notifier: notify.New(notify.Config{
 			URLs: cfg.WebhookURLs, Secret: cfg.WebhookSecret, Timeout: cfg.WebhookTimeout, Events: cfg.WebhookEvents,
 			TelegramBotToken: cfg.TelegramBotToken, TelegramChatID: cfg.TelegramChatID, TelegramAPIBase: cfg.TelegramAPIBase,

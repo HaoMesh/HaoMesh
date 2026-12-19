@@ -76,6 +76,14 @@ type Config struct {
 	TelegramBotToken           string
 	TelegramChatID             string
 	TelegramAPIBase            string
+	SMTPHost                   string
+	SMTPPort                   int
+	SMTPUsername               string
+	SMTPPassword               string
+	SMTPFrom                   string
+	SMTPTLSMode                string
+	SMTPInsecureSkipVerify     bool
+	SMTPTimeout                time.Duration
 	WebDir                     string
 	GatewayEnabled             bool
 }
@@ -152,6 +160,14 @@ func Load() (Config, error) {
 		TelegramBotToken:           os.Getenv("TELEGRAM_BOT_TOKEN"),
 		TelegramChatID:             os.Getenv("TELEGRAM_CHAT_ID"),
 		TelegramAPIBase:            os.Getenv("TELEGRAM_API_BASE"),
+		SMTPHost:                   os.Getenv("SMTP_HOST"),
+		SMTPPort:                   getenvInt("SMTP_PORT", 587),
+		SMTPUsername:               os.Getenv("SMTP_USERNAME"),
+		SMTPPassword:               os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:                   os.Getenv("SMTP_FROM"),
+		SMTPTLSMode:                getenv("SMTP_TLS_MODE", "starttls"),
+		SMTPInsecureSkipVerify:     getenvBool("SMTP_INSECURE_SKIP_VERIFY", false),
+		SMTPTimeout:                time.Duration(getenvInt("SMTP_TIMEOUT_SEC", 10)) * time.Second,
 		WebDir:                     getenv("WEB_DIR", ""),
 		GatewayEnabled:             getenvBool("GATEWAY_ENABLED", false),
 	}

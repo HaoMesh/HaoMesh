@@ -591,3 +591,10 @@
 - 手工分组 UI：NodeGroupsDialog 增加内联编辑名称/颜色/排序（调 `updateManualNodeGroup`）；`Group name`/`Color`/`Sort order` 文案。
 - 命名模板指标：`ProbeNode` 增 `MetricLatencyMs/MetricFraudScore/MetricUnlockGranted/MetricUnlockTotal` 并同步三条 SELECT + scan；模板支持 `{latency}`/`{fraud}`/`{unlock}`，编辑提示与测试更新。
 - Mieru codec：`internal/protocol/mieru.go` 支持 `mieru://`（protobuf/base64）、`mierus://` 与 Clash `type: mieru` 字段（transport/multiplexing/handshake-mode/port-range）；domain 标为 Mihomo 支持；链接与 Clash 往返测试通过。
+
+
+### 补齐：Goja 节点报告、SMTP 邀请邮件、本地探针开关
+
+- Goja：`scripting.Run` 返回 `Result{Content, Nodes}`；脚本可返回 `{content, nodes}` 或设置全局 `nodes`；`applyShareScript` 在 `Nodes != nil` 时同步更新 `Document.NodeCount/NodeNames`（用于 `X-Node-Count`、访问日志与快照 diff）。字符串返回保持原语义（默认节点集不变）。测试 `TestRunReportsNodes`、`TestApplyShareScriptReportsNodes`。
+- 成员邀请邮件：`internal/notify/smtp.go`（STARTTLS/TLS/none，PlainAuth，头部注入清洗，ctx 超时）；`SMTP_*` 配置；`POST /api/v1/members` 生成临时密码且 mailer 已配置时发送邀请，响应 `inviteEmailSent`，发送失败只记 warn 不影响创建；测试 `smtp_test.go` 用假 SMTP 服务器验证命令序列。
+- `.env.example` 补 Telegram/Webhook/SMTP/探针变量说明；本地 `.env` 打开 `PROBE_ENABLED=true` 并保留 `PROBE_MIHOMO_BIN=embedded`。
