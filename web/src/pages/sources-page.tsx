@@ -1686,12 +1686,16 @@ function CreateSourceDialog({
                   autoFocus
                 />
               </Field>
-              <Field label={t("Node name prefix (for uniqueness, optional)")} htmlFor="source-name-prefix">
+              <Field
+                label={t("Node name prefix (optional)")}
+                htmlFor="source-name-prefix"
+                hint={t("Prepended to generated node display names; leave blank to use the source name. Use unique names below to disambiguate duplicates.")}
+              >
                 <Input
                   id="source-name-prefix"
                   value={namePrefix}
                   onChange={(event) => setNamePrefix(event.target.value)}
-                  placeholder={t("e.g. KJK or ✈ (blank uses the source name)")}
+                  placeholder={t("e.g. KJK or ✈")}
                 />
               </Field>
             </div>
@@ -1974,12 +1978,16 @@ function EditSourceDialog({
                   autoFocus
                 />
               </Field>
-              <Field label={t("Node name prefix (for uniqueness, optional)")} htmlFor="edit-source-name-prefix">
+              <Field
+                label={t("Node name prefix (optional)")}
+                htmlFor="edit-source-name-prefix"
+                hint={t("Prepended to generated node display names; leave blank to use the source name. Use unique names below to disambiguate duplicates.")}
+              >
                 <Input
                   id="edit-source-name-prefix"
                   value={namePrefix}
                   onChange={(event) => setNamePrefix(event.target.value)}
-                  placeholder={t("e.g. KJK or ✈ (blank uses the source name)")}
+                  placeholder={t("e.g. KJK or ✈")}
                 />
               </Field>
             </div>

@@ -22,7 +22,7 @@ import {
   Zap,
 } from "lucide-react"
 
-import { CodeHighlightBlock } from "@/components/code-highlight"
+import { CodeHighlightBlock, type CodeHighlightLanguage } from "@/components/code-highlight"
 import { PolicyGroupStudio } from "@/components/policy-group-studio"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -77,7 +77,7 @@ import { copyToClipboard } from "@/lib/clipboard"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
-type PreviewFormat = Exclude<ShareFormat, "auto" | "stash" | "surfboard" | "loon" | "quantumultx" | "egern">
+type PreviewFormat = Exclude<ShareFormat, "auto">
 
 const PREVIEW_FORMATS: Array<{ id: PreviewFormat; label: string; ext: string }> = [
   { id: "clash", label: "Clash / Mihomo", ext: "yaml" },
@@ -85,7 +85,27 @@ const PREVIEW_FORMATS: Array<{ id: PreviewFormat; label: string; ext: string }> 
   { id: "surge", label: "Surge", ext: "conf" },
   { id: "v2ray", label: "V2Ray / Base64", ext: "txt" },
   { id: "links", label: "Plain links", ext: "txt" },
+  { id: "stash", label: "Stash", ext: "yaml" },
+  { id: "surfboard", label: "Surfboard", ext: "conf" },
+  { id: "loon", label: "Loon", ext: "conf" },
+  { id: "quantumultx", label: "Quantumult X", ext: "conf" },
+  { id: "egern", label: "Egern", ext: "yaml" },
 ]
+
+// Reuse the closest highlighter grammar for client dialects without their own.
+const PREVIEW_LANGUAGE: Record<PreviewFormat, CodeHighlightLanguage> = {
+  clash: "clash",
+  stash: "clash",
+  egern: "clash",
+  singbox: "singbox",
+  surge: "surge",
+  surfboard: "surge",
+  loon: "surge",
+  quantumultx: "surge",
+  v2ray: "v2ray",
+  base64: "base64",
+  links: "links",
+}
 
 const REGION_DEFS: Array<{ code: string; label: string; zhLabel: string }> = [
   { code: "HK", label: "Hong Kong", zhLabel: "香港" },
@@ -692,7 +712,7 @@ export function TemplatesPage() {
             {t("Saved templates")} ({templates.length})
           </span>
           <span className="text-[11px] text-muted-foreground">
-            {t("One template shared across Clash / Mihomo, sing-box, and Surge.")}
+            {t("One template shared across Clash / Mihomo, sing-box, Surge, Loon, Quantumult X, Egern and more.")}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -1018,7 +1038,7 @@ export function TemplatesPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
-                <span>{t("After changing policy groups or node selection, click Save template on the left. Switch to Config code to preview the compiled Clash / sing-box / Surge output.")}</span>
+                <span>{t("After changing policy groups or node selection, click Save template on the left. Switch to Config code to preview the compiled output for each client format.")}</span>
                 <a href="#routing" className="inline-flex items-center gap-1 text-primary hover:underline">
                   {t("Manage routing rule bindings")}
                   <ExternalLink className="size-3" />
@@ -1082,7 +1102,7 @@ export function TemplatesPage() {
                 ) : (
                   <CodeHighlightBlock
                     code={previewText}
-                    language={previewFormat}
+                    language={PREVIEW_LANGUAGE[previewFormat]}
                     emptyText={t("Click Save or switch client format to preview rendered config.")}
                   />
                 )}
@@ -1093,7 +1113,7 @@ export function TemplatesPage() {
           {/* Bottom preview action bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/15 px-4 py-3">
             <span className="text-xs text-muted-foreground">
-              {t("One template shared across Clash / Mihomo, sing-box, and Surge.")}
+              {t("One template shared across Clash / Mihomo, sing-box, Surge, Loon, Quantumult X, Egern and more.")}
             </span>
             <div className="flex items-center gap-2">
               <Button

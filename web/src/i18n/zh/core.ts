@@ -432,5 +432,8 @@ export const zhCore: Record<string, string> = {
   "blocked": "受限",
   "Evidence": "证据",
   "Time": "时间",
-
+  "Icon, group & note": "图标、分组与备注",
+  "Node name prefix (optional)": "节点名前缀（可选）",
+  "Prepended to generated node display names; leave blank to use the source name. Use unique names below to disambiguate duplicates.": "会加到生成的节点显示名前面；留空则使用来源名称。需要区分同名节点时请配合下方的唯一化命名。",
+  "e.g. KJK or ✈": "如：KJK 或 ✈",
 }

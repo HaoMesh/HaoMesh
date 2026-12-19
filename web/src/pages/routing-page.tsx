@@ -795,7 +795,7 @@ export function RoutingPage({
   }
 
   const headerDescription = t(
-    "Tenant route rules matched in priority order: domains, suffixes, CIDRs and ports resolve to a pool, DIRECT or REJECT with a minimum trust floor.",
+    "Route tenant traffic in priority order: domain, IP/CIDR, port, GeoIP/GeoSite and source rules resolve to a pool, chain, policy group, DIRECT or REJECT. Switch to Target groups & nodes to edit how a template names and orders its policy groups.",
   )
   const headerActions = (
     <>
@@ -824,7 +824,7 @@ export function RoutingPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t("Routing rules")}
+        title={t("Routing")}
         description={headerDescription}
         actions={headerActions}
       />

@@ -605,3 +605,11 @@
 - `BulkNodeMutateInput.SourceID` + `POST /api/v1/nodes/bulk` 的 `sourceId`：事务内把所选节点其它来源 sighting 置 `active=false`，对目标来源 upsert sighting（`active=true`，名称/信任/可见度取节点当前值），来源不存在返回 404。
 - `NodeBulkEditDialog` 增「Move to source」来源下拉（懒加载 `/api/v1/sources`，`__keep` 保持）；`BulkMutateNodeInput` 类型补 `sourceId`。
 - 测试 `TestBulkNodeSourceHTTPIntegration`：双来源 → 改归 B → 查库 A=false/B=true → 未知来源 404。
+
+### UI 整理：来源命名字段、分流/Host/模板页与 i18n 补全
+
+- 来源表单：「标识、分组与备注」改为「图标、分组与备注」；「节点名称前缀（唯一化，可选）」改为「节点名前缀（可选）」并加 hint（前缀用于生成显示名，留空用来源名；唯一化用下边的「本次导入内唯一显示名」），避免与图标/分组概念重叠。
+- 分流页：PageHeader 标题改为「分流」，避免与「分流规则」tab 同名；说明补全 GeoIP/GeoSite、来源规则、链/策略组/池与目标分组。
+- Hosts：概览条 `Hosts: N` 改为「条目: N」，不再重复页标题。
+- 模板页：预览格式增补 Stash/Surfboard/Loon/Quantumult X/Egern（高亮映射到 Clash/Surge 语法），更新「同一模板适用于…」与配置预览文案。
+- i18n：修复 zh 字典多处条目挤在同一行；补齐 Settings/认证/备份等 51 个真实缺失的 zh 翻译。用 TS AST/正则扫描确认剩余 14 个「缺失」均为含转义引号键的误报（词典中已存在）。

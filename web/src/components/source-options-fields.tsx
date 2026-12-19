@@ -285,7 +285,7 @@ export function SourceOptionsFields({
   return (
     <div className="space-y-2.5">
       <AccordionSection
-        title={t("Branding, group & note")}
+        title={t("Icon, group & note")}
         summaryBadge={draft.groupName.trim() || (draft.logo ? t("Logo set") : undefined)}
         defaultOpen
       >

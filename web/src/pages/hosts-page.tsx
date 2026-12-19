@@ -447,7 +447,7 @@ export function HostsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-3 text-xs">
           <div className="flex flex-wrap items-center gap-4 text-muted-foreground">
             <span>
-              {t("Hosts")}: <strong className="font-mono text-foreground">{stats.total}</strong>
+              {t("Entries")}: <strong className="font-mono text-foreground">{stats.total}</strong>
             </span>
             <span>
               {t("Enabled")}:{" "}
