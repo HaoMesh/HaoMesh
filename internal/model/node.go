@@ -27,6 +27,11 @@ type ProbeNode struct {
 	TagKeys       []string
 	MetricCountry string
 	PrependNodeID string
+	// Derived metrics used by share naming templates (nil when not measured).
+	MetricLatencyMs     *int
+	MetricFraudScore    *int
+	MetricUnlockGranted *int
+	MetricUnlockTotal   *int
 }
 
 // DomainNode builds the canonical node and decodes the persisted JSON fields.

@@ -583,3 +583,11 @@
 - 分享 UI：Quick copy、TokenReveal direct links、Preview client tabs 补上 Stash/Surfboard/Loon/Quantumult X/Egern；相关「Clash, sing-box, Surge, V2Ray」文案更新。
 - 文档：README / deploy README 迁移版本更新到 `000018_share_node_script`；吸收文档关键迁移补 000018，并把命名变量延迟/欺诈/解锁、邀请邮件、角色全站鉴权列入未做。
 - `internal/model/share_device.go` gofmt 补齐换行；`TestMemberAdminLastOwnerGuard` 覆盖最后 owner 保护。前端 tsc/oxlint/npm test 196/vite build 通过。
+
+### 补齐未完成项（批处理轮）
+
+- 全站角色门禁：`internal/api/roles.go` 的 `sessionRoleAllowsWrite` 接入 `withAuth` 会话分支；owner/admin 全量，member/viewer 只读租户 + `auth/account`、TOTP、revoke-others、logout、POST login-key 自助；`auth/login-key/rotate`、DELETE login-key、MCP 与其它写接口禁止。带 `TestSessionRoleAllowsWrite`、`TestViewerRoleCannotMutateIntegration`。
+- 批量节点标签：`POST /api/v1/nodes/bulk` 新增 `tagsAdd`/`tagsRemove`（复用 `ApplyManualTagsBulk`，保留字命名空间 400）；NodeBulkEditDialog 新增两个输入框；`TestBulkNodeTagsHTTPIntegration`。
+- 手工分组 UI：NodeGroupsDialog 增加内联编辑名称/颜色/排序（调 `updateManualNodeGroup`）；`Group name`/`Color`/`Sort order` 文案。
+- 命名模板指标：`ProbeNode` 增 `MetricLatencyMs/MetricFraudScore/MetricUnlockGranted/MetricUnlockTotal` 并同步三条 SELECT + scan；模板支持 `{latency}`/`{fraud}`/`{unlock}`，编辑提示与测试更新。
+- Mieru codec：`internal/protocol/mieru.go` 支持 `mieru://`（protobuf/base64）、`mierus://` 与 Clash `type: mieru` 字段（transport/multiplexing/handshake-mode/port-range）；domain 标为 Mihomo 支持；链接与 Clash 往返测试通过。

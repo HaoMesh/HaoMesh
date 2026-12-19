@@ -8,7 +8,7 @@
 |---|---|---|
 | 订阅 URL / 手动 / API 源 | ✅ | 定时刷新（固定间隔或 5 字段 Cron，UTC）、手动刷新 15s 冷却、失败退避与软暂停、ETag/Last-Modified 条件请求、流量/到期配额解析。 |
 | 格式 | ✅ | 分享链接、base64 订阅、Clash/Mihomo YAML、sing-box JSON、V2Ray/通用链接、SIP008、HTTP 代理行等。 |
-| 协议 | ✅ | SS/SS2022、SSR、VMess、VLESS、Trojan、Hysteria/Hysteria2、TUIC、AnyTLS、Snell、SSH、WireGuard、NaiveProxy、ShadowTLS、HTTP、SOCKS5；每条 codec 覆盖链接/Clash（或 sing-box）解析与渲染。 |
+| 协议 | ✅ | SS/SS2022、SSR、VMess、VLESS、Trojan、Hysteria/Hysteria2、TUIC、AnyTLS、Snell、SSH、WireGuard、NaiveProxy、ShadowTLS、Mieru、HTTP、SOCKS5；每条 codec 覆盖链接/Clash（或 sing-box）解析与渲染。 |
 | 清洗与分类 | ✅ | 名称正则替换、协议白/黑名单、来源分类、标签规则、国家推断、可见性/信任等级。 |
 | 节点查询 | ✅ | `proto:`、`country:`、`tag:`、`vis:`、`trust:`、`tier:`、`src:`、`group:`（手工分组）等表达式（AND/OR/NOT/括号/范围）与游标分页。 |
 | 节点字段编辑 | ✅ | `PATCH /api/v1/nodes/{id}` 可改协议/地址/端口/transport/security/mux/extra 与凭据（只写不读）；事务内重算 identity 并重封 `node_secrets`。 |
@@ -59,7 +59,7 @@
 |---|---|---|
 | 分享格式 | ✅ | Clash/Mihomo、sing-box、Surge、base64、原始链接、v2ray、Stash、Surfboard、Loon（原生 INI）、Quantumult X（原生 INI）、Egern（原生 YAML）；`auto` 按 User-Agent 识别客户端（含 Loon/QX/Egern）。 |
 | Goja 节点脚本 | ✅ | Share 可选 `node_script`：Goja 对渲染文档做后处理（`function transform(content)` 或返回字符串），2s 超时，64 KiB 上限。 |
-| 节点命名模板 | ✅ | `shares.name_template` 支持 `{name}`/`{country}`/`{flag}`/`{id}`，国家码自动转国旗 emoji。 |
+| 节点命名模板 | ✅ | `shares.name_template` 支持 `{name}`/`{country}`/`{flag}`/`{id}`/`{latency}`/`{fraud}`/`{unlock}`，国家码自动转国旗 emoji，未测得指标为空。 |
 | 延迟上限过滤 | ✅ | `shares.max_latency_ms`：超过阈值或未测到延迟的节点不进入订阅。 |
 | 设备白名单 | ✅ | `share_device_bindings`：有绑定时仅命中 HMAC 设备指纹的请求可取订阅，否则 403 `device_not_allowed`。 |
 | 模板与策略组 | ✅ | 模板式 Proxy Group、地区组、规则集引用、防 DNS 泄漏、fail-closed 不可用组。 |
@@ -77,6 +77,6 @@
 | 配置备份/恢复 | ✅ | 导出/恢复配置（branding/sources/hosts/tag rules/detection targets/routing/templates）；不包含节点/凭据/池/链/分享/Token；恢复带版本校验、错误收集与 failed 计数，不再静默跳过失败。 |
 | 运维脚本 | ✅ | entrypoint 保留显式密钥只补缺失密钥；healthcheck 默认 8080；backup.sh 在 postgres 容器内读取容器 env 执行 pg_dump。 |
 | 通知通道 | ✅ | Webhook（HMAC 签名、事件订阅）与 Telegram（`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`）双通道；事件含 `gateway.*`、`source.refresh_failed`、`share.device_blocked`、`node.bulk_deleted`。 |
-| 成员管理 | ✅ | `GET/POST /api/v1/members`、`PATCH/DELETE /{id}`；owner/admin 可邀请、改角色/状态、移除（禁止删自己与最后一个 owner）；Settings「Members」页。 |
+| 成员管理 / 角色 | ✅ | `GET/POST /api/v1/members`、`PATCH/DELETE /{id}`；owner/admin 可邀请、改角色/状态、移除（禁止删自己与最后一个 owner，admin 不能授予/修改 owner）；Settings「Members」页。会话写接口按角色：owner/admin 全部；member/viewer 只读租户 + 自助账号端点；API token 仍按 scope。 |
 | 单实例边界 | ⚠️ | 登录限流/验证码、API 进程检查队列、worker/网关调度均为单实例语义，需保持单副本部署。 |
 | 多实例/HA | ❌ | 未实现租约/分布式队列；横向扩容不属于 v1 范围。 |

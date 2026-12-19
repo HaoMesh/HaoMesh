@@ -37,6 +37,8 @@ export function NodeBulkEditDialog({
   const [trustClass, setTrustClass] = useState<string>("__keep")
   const [country, setCountry] = useState("")
   const [dialerProxyNodeId, setDialerProxyNodeId] = useState("")
+  const [tagsAdd, setTagsAdd] = useState("")
+  const [tagsRemove, setTagsRemove] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -47,7 +49,11 @@ export function NodeBulkEditDialog({
     if (trustClass !== "__keep") payload.trustClass = trustClass as TrustClass
     if (country.trim() !== "") payload.country = country.trim()
     if (dialerProxyNodeId.trim() !== "") payload.dialerProxyNodeId = dialerProxyNodeId.trim()
-    if (payload.visibility === undefined && payload.trustClass === undefined && payload.country === undefined && payload.dialerProxyNodeId === undefined) {
+    const addedTags = tagsAdd.split(/[\s,]+/).map((tag) => tag.trim()).filter(Boolean)
+    const removedTags = tagsRemove.split(/[\s,]+/).map((tag) => tag.trim()).filter(Boolean)
+    if (addedTags.length > 0) payload.tagsAdd = addedTags
+    if (removedTags.length > 0) payload.tagsRemove = removedTags
+    if (payload.visibility === undefined && payload.trustClass === undefined && payload.country === undefined && payload.dialerProxyNodeId === undefined && payload.tagsAdd === undefined && payload.tagsRemove === undefined) {
       setError(t("Pick at least one field to change."))
       return
     }
@@ -59,6 +65,8 @@ export function NodeBulkEditDialog({
       setTrustClass("__keep")
       setCountry("")
       setDialerProxyNodeId("")
+      setTagsAdd("")
+      setTagsRemove("")
       onChanged()
       onClose()
     } catch (err) {
@@ -106,6 +114,12 @@ export function NodeBulkEditDialog({
           </Field>
           <Field label={t("Upstream dialer node ID")} htmlFor="bulk-dialer">
             <Input id="bulk-dialer" value={dialerProxyNodeId} onChange={(event) => setDialerProxyNodeId(event.target.value)} />
+          </Field>
+          <Field label={t("Add tags (namespace:value)")} htmlFor="bulk-tags-add">
+            <Input id="bulk-tags-add" value={tagsAdd} onChange={(event) => setTagsAdd(event.target.value)} placeholder="region:hk, use:manual" />
+          </Field>
+          <Field label={t("Remove tags (namespace:value)")} htmlFor="bulk-tags-remove">
+            <Input id="bulk-tags-remove" value={tagsRemove} onChange={(event) => setTagsRemove(event.target.value)} placeholder="use:old" />
           </Field>
         </div>
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}

@@ -88,6 +88,10 @@ func withAuth(sessions *store.SessionRepository, apiTokens *store.APITokenReposi
 			return
 		}
 		principal.AuthMethod = "session"
+		if !sessionRoleAllowsWrite(r, principal.Role) {
+			writeRoleForbidden(w, r)
+			return
+		}
 		if sessions != nil {
 			// A failed touch must not fail the request; the session was already
 			// validated.

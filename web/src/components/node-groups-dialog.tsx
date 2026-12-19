@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { FolderPlus, Loader2, Plus, Users } from "lucide-react"
+import { Check, FolderPlus, Loader2, Pencil, Plus, Users, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -16,6 +16,7 @@ import {
   deleteManualNodeGroup,
   listManualNodeGroups,
   mutateManualNodeGroupMembers,
+  updateManualNodeGroup,
   type NodeGroup,
 } from "@/lib/api"
 import { t } from "@/lib/i18n"
@@ -38,6 +39,10 @@ export function NodeGroupsDialog({
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editName, setEditName] = useState("")
+  const [editColor, setEditColor] = useState("")
+  const [editSort, setEditSort] = useState("0")
 
   const refresh = async () => {
     setLoading(true)
@@ -85,6 +90,33 @@ export function NodeGroupsDialog({
       onChanged()
       await refresh()
       onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Failed to update node group"))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startEdit = (group: NodeGroup) => {
+    setEditingId(group.id)
+    setEditName(group.name)
+    setEditColor(group.color ?? "")
+    setEditSort(String(group.sortOrder ?? 0))
+  }
+
+  const saveEdit = async (group: NodeGroup) => {
+    if (!editName.trim() || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const parsed = Number(editSort)
+      await updateManualNodeGroup(group.id, {
+        name: editName.trim(),
+        color: editColor.trim(),
+        sortOrder: Number.isFinite(parsed) ? Math.trunc(parsed) : 0,
+      })
+      setEditingId(null)
+      await refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : t("Failed to update node group"))
     } finally {
@@ -141,24 +173,44 @@ export function NodeGroupsDialog({
             ) : (
               groups.map((group) => (
                 <div key={group.id} className="flex items-center gap-2 rounded-md border border-border p-2">
-                  <Users className="size-4 text-muted-foreground" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{group.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {t("{count} nodes", { count: group.nodeCount })}
-                    </p>
-                    <p className="truncate font-mono text-[10px] text-muted-foreground/80">{group.id}</p>
-                  </div>
-                  <Button size="sm" variant="outline" onClick={() => void addToGroup(group)} disabled={busy || nodeIds.length === 0}>
-                    <FolderPlus className="size-4" />
-                    {t("Add selected ({count})", { count: nodeIds.length })}
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => onFilter?.(group.id)} disabled={busy}>
-                    {t("View members")}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => void removeGroup(group)} disabled={busy}>
-                    {t("Delete")}
-                  </Button>
+                  {editingId === group.id ? (
+                    <>
+                      <Input className="min-w-0 flex-1" value={editName} onChange={(event) => setEditName(event.target.value)} aria-label={t("Group name")} />
+                      <Input className="w-24" value={editColor} onChange={(event) => setEditColor(event.target.value)} placeholder={t("Color")} aria-label={t("Color")} />
+                      <Input className="w-20" type="number" value={editSort} onChange={(event) => setEditSort(event.target.value)} aria-label={t("Sort order")} />
+                      <Button size="sm" variant="outline" onClick={() => void saveEdit(group)} disabled={busy || !editName.trim()} aria-label={t("Save")}>
+                        <Check className="size-4" />
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setEditingId(null)} disabled={busy} aria-label={t("Cancel")}>
+                        <X className="size-4" />
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Users className="size-4" style={{ color: group.color || undefined }} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{group.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {t("{count} nodes", { count: group.nodeCount })}
+                          {group.sortOrder ? ` · #${group.sortOrder}` : ""}
+                        </p>
+                        <p className="truncate font-mono text-[10px] text-muted-foreground/80">{group.id}</p>
+                      </div>
+                      <Button size="sm" variant="ghost" onClick={() => startEdit(group)} disabled={busy} aria-label={t("Edit")}>
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => void addToGroup(group)} disabled={busy || nodeIds.length === 0}>
+                        <FolderPlus className="size-4" />
+                        {t("Add selected ({count})", { count: nodeIds.length })}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => onFilter?.(group.id)} disabled={busy}>
+                        {t("View members")}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => void removeGroup(group)} disabled={busy}>
+                        {t("Delete")}
+                      </Button>
+                    </>
+                  )}
                 </div>
               ))
             )}

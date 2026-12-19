@@ -50,7 +50,7 @@ func (r *ProbeRepository) ProbeNodes(ctx context.Context, scope TenantScope, ids
 		`SELECT id::text, protocol, server, port,
 		        transport::text, security::text, mux::text, extra::text,
 		        display_name, visibility, trust_class, tier,
-		        COALESCE(tag_keys, '{}'::text[]), COALESCE(metric_country, ''), COALESCE(dialer_proxy_node_id::text, '')
+		        COALESCE(tag_keys, '{}'::text[]), COALESCE(metric_country, ''), COALESCE(dialer_proxy_node_id::text, ''), metric_latency_ms, metric_fraud_score, metric_unlock_granted, metric_unlock_total
 		 FROM nodes
 		 WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 		 ORDER BY id`,
@@ -72,7 +72,7 @@ func scanProbeNodes(rows pgx.Rows) ([]ProbeNode, error) {
 		if err := rows.Scan(&n.ID, &n.Protocol, &n.Server, &n.Port,
 			&n.TransportJSON, &n.SecurityJSON, &n.MuxJSON, &n.ExtraJSON,
 			&n.DisplayName, &n.Visibility, &n.TrustClass, &n.Tier,
-			&n.TagKeys, &n.MetricCountry, &n.PrependNodeID); err != nil {
+			&n.TagKeys, &n.MetricCountry, &n.PrependNodeID, &n.MetricLatencyMs, &n.MetricFraudScore, &n.MetricUnlockGranted, &n.MetricUnlockTotal); err != nil {
 			return nil, err
 		}
 		out = append(out, n)

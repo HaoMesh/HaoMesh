@@ -532,6 +532,8 @@ export interface BulkMutateNodeInput {
   trustClass?: TrustClass
   country?: string
   dialerProxyNodeId?: string
+  tagsAdd?: string[]
+  tagsRemove?: string[]
 }
 
 export function bulkMutateNodes(input: BulkMutateNodeInput): Promise<{ ok: boolean; nodes: number }> {

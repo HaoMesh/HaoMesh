@@ -1,13 +1,16 @@
 package share
 
 import (
+	"strconv"
 	"strings"
 
 	"haomesh/internal/model"
 )
 
 // applyShareNameTemplate renders the optional per-share display-name
-// template. Supported placeholders: {name}, {country}, {flag}, {id}.
+// template. Supported placeholders: {name}, {country}, {flag}, {id},
+// {latency}, {fraud}, {unlock}. Unknown/unmeasured placeholders expand to an
+// empty string so the remaining template still renders.
 // Unknown placeholders are left untouched; an empty result falls back to the
 // node's normal display name.
 func applyShareNameTemplate(template string, pn model.ProbeNode) string {
@@ -21,11 +24,29 @@ func applyShareNameTemplate(template string, pn model.ProbeNode) string {
 	if len(shortID) > 6 {
 		shortID = shortID[len(shortID)-6:]
 	}
+	latency := ""
+	if pn.MetricLatencyMs != nil {
+		latency = strconv.Itoa(*pn.MetricLatencyMs) + "ms"
+	}
+	fraud := ""
+	if pn.MetricFraudScore != nil {
+		fraud = strconv.Itoa(*pn.MetricFraudScore)
+	}
+	unlock := ""
+	if pn.MetricUnlockGranted != nil {
+		unlock = strconv.Itoa(*pn.MetricUnlockGranted)
+		if pn.MetricUnlockTotal != nil {
+			unlock += "/" + strconv.Itoa(*pn.MetricUnlockTotal)
+		}
+	}
 	rendered := strings.NewReplacer(
 		"{name}", name,
 		"{country}", country,
 		"{flag}", countryFlag(country),
 		"{id}", shortID,
+		"{latency}", latency,
+		"{fraud}", fraud,
+		"{unlock}", unlock,
 	).Replace(template)
 	if rendered = strings.TrimSpace(rendered); rendered == "" {
 		return name

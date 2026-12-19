@@ -192,6 +192,8 @@ type bulkMutateNodeRequest struct {
 	TrustClass        *string  `json:"trustClass"`
 	Country           *string  `json:"country"`
 	DialerProxyNodeID *string  `json:"dialerProxyNodeId"`
+	TagsAdd           []string `json:"tagsAdd"`
+	TagsRemove        []string `json:"tagsRemove"`
 }
 
 type nodeResponse struct {
@@ -1030,6 +1032,26 @@ func (s *Server) handleBulkMutateNodes(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_json", err.Error())
 		return
 	}
+	if req.Delete && (len(req.TagsAdd) > 0 || len(req.TagsRemove) > 0) {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_bulk_operation", "tags cannot be combined with delete")
+		return
+	}
+	addTags, err := parseTagKeys(req.TagsAdd)
+	if err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_tag", err.Error())
+		return
+	}
+	removeTags, err := parseTagKeys(req.TagsRemove)
+	if err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_tag", err.Error())
+		return
+	}
+	for _, tag := range append(append([]model.TagKey{}, addTags...), removeTags...) {
+		if model.IsReservedTagNamespace(tag.Namespace) {
+			writeAPIError(w, r, http.StatusBadRequest, "invalid_tag", model.ReservedTagNamespaceError(tag.Namespace, "set manually").Error())
+			return
+		}
+	}
 	count, err := s.appSvc.BulkMutateNodes(r.Context(), scope, app.BulkNodeMutateInput{
 		NodeIDs: req.NodeIDs, Delete: req.Delete, GroupID: req.GroupID,
 		Visibility: req.Visibility, TrustClass: req.TrustClass, Country: req.Country, DialerProxyNodeID: req.DialerProxyNodeID,
@@ -1041,6 +1063,16 @@ func (s *Server) handleBulkMutateNodes(w http.ResponseWriter, r *http.Request) {
 		}
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_bulk_operation", err.Error())
 		return
+	}
+	if len(addTags) > 0 || len(removeTags) > 0 {
+		if err := s.catalog.ApplyManualTagsBulk(r.Context(), scope, req.NodeIDs, addTags, removeTags); err != nil {
+			if errors.Is(err, model.ErrNotFound) {
+				writeAPIError(w, r, http.StatusNotFound, "not_found", "one or more nodes were not found in this tenant")
+				return
+			}
+			writeAPIError(w, r, http.StatusBadRequest, "invalid_tag", err.Error())
+			return
+		}
 	}
 	if req.Delete && s.notifier != nil {
 		s.notifier.Publish(r.Context(), notify.EventNodeBulkDeleted, "", fmt.Sprintf("%d nodes deleted via bulk operation", count))

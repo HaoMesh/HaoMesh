@@ -780,7 +780,7 @@ func (r *ShareRepository) ShareNodes(ctx context.Context, scope TenantScope, exp
 	                 n.display_name
 	               ) AS friendly_name,
 	               visibility, trust_class, tier,
-	               COALESCE(n.tag_keys, '{}'::text[]), COALESCE(n.metric_country, ''), COALESCE(n.dialer_proxy_node_id::text, '')
+	               COALESCE(n.tag_keys, '{}'::text[]), COALESCE(n.metric_country, ''), COALESCE(n.dialer_proxy_node_id::text, ''), n.metric_latency_ms, n.metric_fraud_score, n.metric_unlock_granted, n.metric_unlock_total
 	        FROM nodes n
 	        WHERE n.tenant_id = $1
 	          AND n.visibility = 'public'
@@ -862,7 +862,7 @@ func (r *ShareRepository) ShareNodesForShare(ctx context.Context, scope TenantSc
 	                 n.display_name
 	               ) AS friendly_name,
 	               visibility, trust_class, tier,
-	               COALESCE(n.tag_keys, '{}'::text[]), COALESCE(n.metric_country, ''), COALESCE(n.dialer_proxy_node_id::text, '')
+	               COALESCE(n.tag_keys, '{}'::text[]), COALESCE(n.metric_country, ''), COALESCE(n.dialer_proxy_node_id::text, ''), n.metric_latency_ms, n.metric_fraud_score, n.metric_unlock_granted, n.metric_unlock_total
 	        FROM nodes n
 	        WHERE n.tenant_id = $1
 	          AND n.visibility = 'public'

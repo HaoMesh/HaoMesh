@@ -244,7 +244,7 @@ export function ShareEditorForm(props: ShareEditorFormProps) {
             </SelectContent>
           </Select>
         </Field>
-        <Field label={t("Node name template")} htmlFor={`${props.idPrefix}-name-template`} hint={t("Optional. Placeholders: {flag} {country} {name} {id}.")}>
+        <Field label={t("Node name template")} htmlFor={`${props.idPrefix}-name-template`} hint={t("Optional. Placeholders: {flag} {country} {name} {id} {latency} {fraud} {unlock}.")}>
           <Input
             id={`${props.idPrefix}-name-template`}
             value={props.nameTemplate}

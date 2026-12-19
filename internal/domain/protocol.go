@@ -153,8 +153,8 @@ var protocolDescriptors = map[string]Descriptor{
 	},
 	"mieru": {
 		ID: "mieru", Family: "mieru", DisplayName: "Mieru",
-		URISchemes: []string{"mieru"}, MihomoType: "", SingBoxType: "",
-		MihomoSupport: SupportToVerify, SingBoxSupport: SupportToVerify,
+		URISchemes: []string{"mieru", "mierus"}, MihomoType: "mieru", SingBoxType: "",
+		MihomoSupport: SupportDocumented, SingBoxSupport: SupportToVerify,
 		DefaultPort: 443, RequiresPassword: true,
 	},
 	"tor": {
