@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useState } from "react"
-import { ChevronLeft, ChevronRight, Search, Zap } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { ChevronLeft, ChevronRight, Search, Tag, X, Zap } from "lucide-react"
 
 import { QueryExpressionField } from "@/components/query-expression-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -16,6 +22,8 @@ import {
 import { listTags, type ProxyNode, type SavedQuery, type ShareSelectionMode, type TagUsage } from "@/lib/api"
 import { t } from "@/lib/i18n"
 import { countryLabel, nodePrimaryLabel } from "@/lib/node-format"
+import { formatQueryExpression } from "@/lib/query-expression-labels"
+import { formatTagLabel, isInternalSystemTag } from "@/lib/tag-labels"
 import { cn } from "@/lib/utils"
 
 const MANUAL_QUERY = "__manual"
@@ -85,6 +93,19 @@ const DYNAMIC_CHIPS: Array<{ label: string; expr: string }> = [
   { label: "HK / SG / JP", expr: "country:hk OR country:sg OR country:jp" },
 ]
 
+function composeFilterExpression(base: string, tags: string[], latencyLimit: string): string {
+  const parts: string[] = []
+  const trimmed = base.trim()
+  if (trimmed) parts.push(trimmed)
+  for (const tag of tags) {
+    if (tag.trim() && !parts.includes(tag.trim())) parts.push(tag.trim())
+  }
+  if (latencyLimit) parts.push(`latency:<=${latencyLimit}`)
+  if (parts.length === 0) return ""
+  if (parts.length === 1) return parts[0]
+  return parts.map((part) => `(${part})`).join(" AND ")
+}
+
 export function NodeTransferPicker({
   idPrefix = "share",
   mode,
@@ -120,8 +141,12 @@ export function NodeTransferPicker({
   const [checkedLeft, setCheckedLeft] = useState<Set<string>>(new Set())
   const [checkedRight, setCheckedRight] = useState<Set<string>>(new Set())
   const [tagOptions, setTagOptions] = useState<TagUsage[]>([])
-  const [tagPick, setTagPick] = useState("")
+  const [baseExpression, setBaseExpression] = useState(expression)
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
+  const [latencyLimit, setLatencyLimit] = useState("")
   const [latencyCap, setLatencyCap] = useState("")
+  const lastEmittedRef = useRef(expression)
+  const savedPickRef = useRef(false)
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
 
@@ -279,19 +304,67 @@ export function NodeTransferPicker({
     }
   }, [showDynamicSection])
 
-  const appendCondition = (token: string) => {
-    const current = expression.trim()
-    if (!token.trim()) return
-    if (current.includes(token)) return
+  useEffect(() => {
+    if (expression === lastEmittedRef.current) return
+    lastEmittedRef.current = expression
+    queueMicrotask(() => {
+      if (lastEmittedRef.current !== expression) return
+      setBaseExpression(expression)
+      setSelectedTags([])
+      setLatencyLimit("")
+      setLatencyCap("")
+    })
+  }, [expression])
+
+  const commitExpression = (base: string, tags: string[], latency: string) => {
+    const next = composeFilterExpression(base, tags, latency)
+    lastEmittedRef.current = next
+    onExpressionChange(next)
+  }
+
+  const selectChip = (expr: string) => {
     onSavedQueryIdChange(MANUAL_QUERY)
-    onExpressionChange(current ? `(${current}) AND ${token}` : token)
+    setBaseExpression(expr)
+    setSelectedTags([])
+    setLatencyLimit("")
+    setLatencyCap("")
+    commitExpression(expr, [], "")
+  }
+
+  const toggleTag = (token: string) => {
+    const next = selectedTags.includes(token)
+      ? selectedTags.filter((item) => item !== token)
+      : [...selectedTags, token]
+    onSavedQueryIdChange(MANUAL_QUERY)
+    setSelectedTags(next)
+    commitExpression(baseExpression, next, latencyLimit)
   }
 
   const applyLatencyCap = () => {
     const parsed = Number.parseInt(latencyCap, 10)
     if (!Number.isFinite(parsed) || parsed <= 0) return
-    appendCondition(`latency:<=${parsed}`)
+    const limit = String(parsed)
+    onSavedQueryIdChange(MANUAL_QUERY)
+    setLatencyLimit(limit)
+    commitExpression(baseExpression, selectedTags, limit)
   }
+
+  const removeLatency = () => {
+    onSavedQueryIdChange(MANUAL_QUERY)
+    setLatencyLimit("")
+    setLatencyCap("")
+    commitExpression(baseExpression, selectedTags, "")
+  }
+
+  const clearFilters = () => {
+    onSavedQueryIdChange(MANUAL_QUERY)
+    setBaseExpression("")
+    setSelectedTags([])
+    setLatencyLimit("")
+    setLatencyCap("")
+    commitExpression("", [], "")
+  }
+
 
   return (
     <div className="space-y-3">
@@ -618,10 +691,7 @@ export function NodeTransferPicker({
               <button
                 key={chip.label}
                 type="button"
-                onClick={() => {
-                  onSavedQueryIdChange(MANUAL_QUERY)
-                  onExpressionChange(chip.expr)
-                }}
+                onClick={() => selectChip(chip.expr)}
                 className="rounded-md border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
               >
                 {t(chip.label)}
@@ -630,27 +700,37 @@ export function NodeTransferPicker({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {tagOptions.length > 0 ? (
-              <Select
-                value={tagPick}
-                onValueChange={(value) => {
-                  appendCondition(value)
-                  setTagPick("")
-                }}
-              >
-                <SelectTrigger className="h-7 w-52 text-[11px]" aria-label={t("Insert existing tag")}>
-                  <SelectValue placeholder={t("Insert existing tag…")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {tagOptions.slice(0, 500).map((tag) => {
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="outline" size="xs" className="h-7 gap-1 text-[11px]" aria-label={t("Select tags (multi-select)")}>
+                    <Tag className="size-3" aria-hidden="true" />
+                    {t("Select tags")}
+                    {selectedTags.length > 0 ? ` (${selectedTags.length})` : ""}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="max-h-80 w-72 overflow-y-auto">
+                  {tagOptions
+                    .filter((tag) => !isInternalSystemTag(`${tag.namespace}:${tag.value}`))
+                    .slice(0, 500)
+                    .map((tag) => {
                     const token = `${tag.namespace}:${tag.value}`
                     return (
-                      <SelectItem key={token} value={token} className="text-xs">
-                        {token} <span className="text-muted-foreground">({tag.nodeCount})</span>
-                      </SelectItem>
+                      <DropdownMenuCheckboxItem
+                        key={token}
+                        checked={selectedTags.includes(token)}
+                        onSelect={(event) => {
+                          event.preventDefault()
+                          toggleTag(token)
+                        }}
+                        className="pl-7"
+                      >
+                        <span className="min-w-0 flex-1 truncate">{formatTagLabel(token)}</span>
+                        <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{tag.nodeCount}</span>
+                      </DropdownMenuCheckboxItem>
                     )
                   })}
-                </SelectContent>
-              </Select>
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : null}
             <span className="text-[11px] text-muted-foreground">{t("Latency ≤")}</span>
             <Input
@@ -681,15 +761,56 @@ export function NodeTransferPicker({
                 : t("Dynamic query expression")
             }
             value={expression}
-            onChange={(next) => {
-              onExpressionChange(next)
-              if (savedQueryId !== MANUAL_QUERY) onSavedQueryIdChange(MANUAL_QUERY)
-            }}
+            onChange={() => {}}
             savedQueries={savedQueries}
             selectedSavedQueryId={savedQueryId}
             onSelectSavedQuery={(saved) => {
+              savedPickRef.current = true
               onSavedQueryIdChange(saved ? saved.id : MANUAL_QUERY)
             }}
+            hideEditor
+            summary={
+              <div className="mb-1 flex flex-wrap items-center gap-1.5 rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[11px]">
+                <span className="text-muted-foreground">{t("Active conditions")}:</span>
+                {baseExpression.trim() ? (
+                  <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-primary">
+                    {formatQueryExpression(baseExpression)}
+                  </span>
+                ) : null}
+                {selectedTags.map((token) => (
+                  <button
+                    key={token}
+                    type="button"
+                    onClick={() => toggleTag(token)}
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-foreground hover:border-destructive/50 hover:text-destructive"
+                  >
+                    {formatTagLabel(token)}
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                ))}
+                {latencyLimit ? (
+                  <button
+                    type="button"
+                    onClick={removeLatency}
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-foreground hover:border-destructive/50 hover:text-destructive"
+                  >
+                    {t("Latency ≤ {ms} ms", { ms: latencyLimit })}
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                ) : null}
+                {!baseExpression.trim() && selectedTags.length === 0 && !latencyLimit ? (
+                  <span className="text-muted-foreground">{t("No filter conditions")}</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="ml-auto text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  >
+                    {t("Clear")}
+                  </button>
+                )}
+              </div>
+            }
             hint={
               mode === "hybrid"
                 ? t("Dynamic results are merged with your manually pinned nodes.")

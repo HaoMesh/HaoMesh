@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Map as MapIcon,
   Network,
   Plus,
   Route,
@@ -66,6 +67,8 @@ const loadNodesPage = () =>
   import("@/pages/nodes-page").then((m) => ({ default: m.NodesPage }))
 const loadOverviewPage = () =>
   import("@/pages/overview-page").then((m) => ({ default: m.OverviewPage }))
+const loadNodeMapPage = () =>
+  import("@/pages/node-map-page").then((m) => ({ default: m.NodeMapPage }))
 const loadPoolsPage = () =>
   import("@/pages/pools-page").then((m) => ({ default: m.PoolsPage }))
 const loadRoutingPage = () =>
@@ -88,6 +91,7 @@ const DetectionTargetsPage = memo(lazy(loadDetectionTargetsPage))
 const HostsPage = memo(lazy(loadHostsPage))
 const NodesPage = memo(lazy(loadNodesPage))
 const OverviewPage = memo(lazy(loadOverviewPage))
+const NodeMapPage = memo(lazy(loadNodeMapPage))
 const PoolsPage = memo(lazy(loadPoolsPage))
 const RoutingPage = memo(lazy(loadRoutingPage))
 const SharesPage = memo(lazy(loadSharesPage))
@@ -113,6 +117,7 @@ function WorkspaceFallback() {
 
 type View =
   | "overview"
+  | "node-map"
   | "sources"
   | "nodes"
   | "chains"
@@ -148,6 +153,11 @@ const NAV_GROUPS: NavGroup[] = [
         view: "overview",
         label: "Dashboard",
         icon: LayoutDashboard,
+      },
+      {
+        view: "node-map",
+        label: "Node map",
+        icon: MapIcon,
       },
     ],
   },
@@ -255,6 +265,7 @@ const VALID_VIEWS = new Set<string>(ALL_VIEWS.map((item) => item.view))
 // (especially Nodes) does not wait for the dev-server transform / chunk fetch.
 const PAGE_LOADERS: Record<View, () => Promise<unknown>> = {
   overview: loadOverviewPage,
+  "node-map": loadNodeMapPage,
   sources: loadSourcesPage,
   nodes: loadNodesPage,
   chains: loadChainsPage,
@@ -299,6 +310,7 @@ const GO_TO_HASHES: Record<string, string> = {
   i: "#detection?dtab=tasks",
   a: "#tokens",
   e: "#settings",
+  o: "#node-map",
 }
 
 function normalizeAppHash() {
@@ -620,6 +632,8 @@ function App() {
     switch (target) {
       case "overview":
         return <OverviewPage />
+      case "node-map":
+        return <NodeMapPage />
       case "sources":
         return <SourcesPage />
       case "nodes":

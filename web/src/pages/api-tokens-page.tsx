@@ -5,10 +5,13 @@ import {
   Bot,
   Check,
   Copy,
+  Eye,
   KeyRound,
   Loader2,
+  Pencil,
   Plus,
   RefreshCw,
+  RotateCw,
   ShieldCheck,
   Terminal,
   Trash2,
@@ -41,12 +44,16 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { StatCard } from "@/components/ui/stat-card"
 import { t } from "@/lib/i18n"
 import { copyToClipboard } from "@/lib/clipboard"
+import { formatScopeLabel, scopeActionEmoji, scopeCapabilityLabel } from "@/lib/scope-labels"
 import { cn } from "@/lib/utils"
 import {
   createApiToken,
   deleteApiToken,
   listApiTokens,
+  revealApiToken,
   revokeApiToken,
+  rotateApiToken,
+  updateApiToken,
   type APIToken,
   type APITokenScope,
 } from "@/lib/api"
@@ -132,7 +139,7 @@ const TOKEN_PRESETS: TokenPreset[] = [
   },
   {
     id: "admin",
-    label: "Full API access (admin:all)",
+    label: "Full API access",
     description: "Unrestricted API automation across all resources (except token management).",
     scopes: ["admin:all"],
   },
@@ -151,6 +158,14 @@ function formatDateTime(value?: string): string {
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return value
   return d.toLocaleString()
+}
+
+function toDateTimeLocalInput(value?: string): string {
+  if (!value) return ""
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return ""
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 function tokenStatus(token: APIToken): "active" | "revoked" | "expired" {
@@ -220,6 +235,7 @@ export function ApiTokensPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [revealed, setRevealed] = useState<{ token: APIToken; plaintext: string } | null>(null)
+  const [editTarget, setEditTarget] = useState<APIToken | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<APIToken | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
@@ -283,6 +299,33 @@ export function ApiTokensPage() {
       await load()
     } catch (err) {
       setActionError(err instanceof Error ? err.message : t("Failed to revoke API token"))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleReveal = async (token: APIToken) => {
+    setBusyId(token.id)
+    setActionError(null)
+    try {
+      const res = await revealApiToken(token.id)
+      setRevealed({ token, plaintext: res.plaintext })
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t("Failed to reveal API token"))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleRotate = async (token: APIToken) => {
+    setBusyId(token.id)
+    setActionError(null)
+    try {
+      const res = await rotateApiToken(token.id)
+      setRevealed(res)
+      await load()
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t("Failed to rotate API token"))
     } finally {
       setBusyId(null)
     }
@@ -425,7 +468,7 @@ export function ApiTokensPage() {
           <table className="w-full border-collapse text-left text-xs" aria-label={t("API tokens")}>
             <thead>
               <tr className="border-b border-border bg-muted/30 text-[11px] font-medium text-muted-foreground">
-                <th className="px-3.5 py-2.5">{t("Name & prefix")}</th>
+                <th className="px-3.5 py-2.5">{t("Name")}</th>
                 <th className="px-3.5 py-2.5">{t("Permissions (scopes)")}</th>
                 <th className="px-3.5 py-2.5">{t("Last used")}</th>
                 <th className="px-3.5 py-2.5">{t("Expiry & status")}</th>
@@ -443,9 +486,6 @@ export function ApiTokensPage() {
                   >
                     <td className="px-3.5 py-3 align-top">
                       <div className="font-medium text-foreground">{tok.name}</div>
-                      <code className="mt-0.5 inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                        {tok.tokenPrefix}
-                      </code>
                     </td>
                     <td className="px-3.5 py-3 align-top">
                       <div className="flex flex-wrap gap-1">
@@ -453,12 +493,17 @@ export function ApiTokensPage() {
                           <Badge
                             key={scope}
                             variant="outline"
+                            aria-label={formatScopeLabel(scope)}
+                            title={formatScopeLabel(scope)}
                             className={cn(
-                              "font-mono text-[11px]",
+                              "gap-1 px-1.5 text-[11px] leading-5",
                               scope === "admin:all" ? "border-primary/40 bg-primary/5 text-primary" : "",
                             )}
                           >
-                            {scope}
+                            <span>{scopeCapabilityLabel(scope)}</span>
+                            {scopeActionEmoji(scope) ? (
+                              <span aria-hidden="true">{scopeActionEmoji(scope)}</span>
+                            ) : null}
                           </Badge>
                         ))}
                       </div>
@@ -496,6 +541,42 @@ export function ApiTokensPage() {
                     </td>
                     <td className="px-3.5 py-3 text-right align-top">
                       <div className="inline-flex items-center justify-end gap-1">
+                        {tok.recoverable ? (
+                          <IconTooltip label={t("View token")}>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              disabled={busy}
+                              onClick={() => void handleReveal(tok)}
+                              aria-label={t("View token")}
+                            >
+                              {busy ? <Loader2 className="size-4 animate-spin" /> : <Eye className="size-4" />}
+                            </Button>
+                          </IconTooltip>
+                        ) : status === "active" ? (
+                          <IconTooltip label={t("Rotate token to enable viewing")}>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              disabled={busy}
+                              onClick={() => void handleRotate(tok)}
+                              aria-label={t("Rotate token to enable viewing")}
+                            >
+                              {busy ? <Loader2 className="size-4 animate-spin" /> : <RotateCw className="size-4" />}
+                            </Button>
+                          </IconTooltip>
+                        ) : null}
+                        <IconTooltip label={t("Edit token")}>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={busy}
+                            onClick={() => setEditTarget(tok)}
+                            aria-label={t("Edit token")}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                        </IconTooltip>
                         {status === "active" ? (
                           <IconTooltip label={t("Revoke token")}>
                             <Button
@@ -547,14 +628,23 @@ export function ApiTokensPage() {
         onClose={() => setRevealed(null)}
       />
 
+      <EditAPITokenDialog
+        key={editTarget?.id ?? "edit-token"}
+        token={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSaved={(updated) => {
+          setTokens((current) => current.map((item) => (item.id === updated.id ? updated : item)))
+          setEditTarget(null)
+        }}
+      />
+
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => (!open ? setDeleteTarget(null) : undefined)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t("Delete API token")}</DialogTitle>
             <DialogDescription>
-              {t("Permanently remove token \"{name}\" ({prefix})? Any external agent using it will immediately receive 401 Unauthorized.", {
+              {t("Permanently remove token \"{name}\"? Any external agent using it will immediately receive 401 Unauthorized.", {
                 name: deleteTarget?.name ?? "",
-                prefix: deleteTarget?.tokenPrefix ?? "",
               })}
             </DialogDescription>
           </DialogHeader>
@@ -643,7 +733,7 @@ function CreateAPITokenDialog({
           <DialogHeader>
             <DialogTitle>{t("New API token")}</DialogTitle>
             <DialogDescription>
-              {t("Grant least-privilege scopes for external agents or scripts. The plaintext token is only shown once after creation.")}
+              {t("Grant least-privilege scopes for external agents or scripts. Owners and admins can view the token again from the list.")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -695,6 +785,11 @@ function CreateAPITokenDialog({
             <div className="space-y-2">
               <p className="text-xs font-medium text-foreground">{t("Permission scopes")}</p>
               <div className="overflow-hidden rounded-lg border border-border">
+                <div className="grid grid-cols-[minmax(0,1fr)_5rem_5rem] items-center gap-2 border-b border-border/70 bg-muted/20 px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
+                  <span>{t("Capability")}</span>
+                  <span className="text-center text-sm" title={t("Read")} aria-label={t("Read")}>👁️</span>
+                  <span className="text-center text-sm" title={t("Write")} aria-label={t("Write")}>✏️</span>
+                </div>
                 <div className="divide-y divide-border/70">
                   {SCOPE_GROUPS.map((group) => {
                     const readChecked = isAdminAll || selectedScopes.includes(group.readScope)
@@ -702,44 +797,40 @@ function CreateAPITokenDialog({
                     return (
                       <div
                         key={group.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs odd:bg-transparent even:bg-muted/[0.07]"
+                        className="grid grid-cols-[minmax(0,1fr)_5rem_5rem] items-center gap-2 px-3 py-2 text-xs odd:bg-transparent even:bg-muted/[0.07]"
                       >
                         <span className="font-medium text-foreground">{t(group.label)}</span>
-                        <div className="flex items-center gap-4">
-                          <label className="flex cursor-pointer items-center gap-1.5">
-                            <Checkbox
-                              checked={readChecked}
-                              disabled={isAdminAll}
-                              onCheckedChange={(checked) => toggleScope(group.readScope, checked === true)}
-                            />
-                            <span className="font-mono text-[11px] text-muted-foreground">{t("Read")}</span>
-                          </label>
-                          <label className="flex cursor-pointer items-center gap-1.5">
-                            <Checkbox
-                              checked={writeChecked}
-                              disabled={isAdminAll}
-                              onCheckedChange={(checked) => toggleScope(group.writeScope, checked === true)}
-                            />
-                            <span className="font-mono text-[11px] text-muted-foreground">{t("Write")}</span>
-                          </label>
+                        <div className="flex justify-center">
+                          <Checkbox
+                            aria-label={`${t(group.label)} · ${t("Read")}`}
+                            checked={readChecked}
+                            disabled={isAdminAll}
+                            onCheckedChange={(checked) => toggleScope(group.readScope, checked === true)}
+                          />
+                        </div>
+                        <div className="flex justify-center">
+                          <Checkbox
+                            aria-label={`${t(group.label)} · ${t("Write")}`}
+                            checked={writeChecked}
+                            disabled={isAdminAll}
+                            onCheckedChange={(checked) => toggleScope(group.writeScope, checked === true)}
+                          />
                         </div>
                       </div>
                     )
                   })}
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-primary/[0.03] px-3 py-2 text-xs">
-                    <div>
-                      <span className="font-medium text-foreground">{t("Full access (admin:all)")}</span>
-                      <p className="text-[11px] text-muted-foreground">
-                        {t("Grants all operational scopes; cannot create or revoke API tokens.")}
-                      </p>
-                    </div>
-                    <label className="flex cursor-pointer items-center gap-1.5">
-                      <Checkbox
-                        checked={isAdminAll}
-                        onCheckedChange={(checked) => toggleScope("admin:all", checked === true)}
-                      />
-                      <span className="font-mono text-[11px]">admin:all</span>
-                    </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-primary/[0.03] px-3 py-2 text-xs">
+                  <Checkbox
+                    aria-label={formatScopeLabel("admin:all")}
+                    checked={isAdminAll}
+                    onCheckedChange={(checked) => toggleScope("admin:all", checked === true)}
+                  />
+                  <div>
+                    <span className="font-medium text-foreground">{formatScopeLabel("admin:all")}</span>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("Grants all operational scopes; cannot create or revoke API tokens.")}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -758,6 +849,158 @@ function CreateAPITokenDialog({
             <Button type="submit" disabled={saving || !name.trim() || selectedScopes.length === 0}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
               {t("Generate token")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EditAPITokenDialog({
+  token,
+  onClose,
+  onSaved,
+}: {
+  token: APIToken | null
+  onClose: () => void
+  onSaved: (token: APIToken) => void
+}) {
+  const [name, setName] = useState(token?.name ?? "")
+  const [selectedScopes, setSelectedScopes] = useState<APITokenScope[]>(token?.scopes ?? [])
+  const [expiresLocal, setExpiresLocal] = useState(() => toDateTimeLocalInput(token?.expiresAt))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (!token) return null
+
+  const toggleScope = (scope: APITokenScope, checked: boolean) => {
+    setSelectedScopes((prev) => {
+      if (scope === "admin:all") return checked ? ["admin:all"] : []
+      const filtered = prev.filter((item) => item !== "admin:all" && item !== scope)
+      return checked ? [...filtered, scope] : filtered
+    })
+  }
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!name.trim()) {
+      setError(t("Token name is required"))
+      return
+    }
+    if (selectedScopes.length === 0) {
+      setError(t("Select at least one permission scope"))
+      return
+    }
+    let expiresAt: string | undefined
+    if (expiresLocal.trim()) {
+      const parsed = new Date(expiresLocal)
+      if (Number.isNaN(parsed.getTime())) {
+        setError(t("Invalid expiry date"))
+        return
+      }
+      expiresAt = parsed.toISOString()
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      const res = await updateApiToken(token.id, {
+        name: name.trim(),
+        scopes: selectedScopes,
+        ...(expiresAt ? { expiresAt } : { clearExpiresAt: true }),
+      })
+      onSaved(res.token)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Failed to update API token"))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const isAdminAll = selectedScopes.includes("admin:all")
+
+  return (
+    <Dialog open onOpenChange={(open) => (!open ? onClose() : undefined)}>
+      <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
+        <form onSubmit={(event) => void handleSubmit(event)}>
+          <DialogHeader>
+            <DialogTitle>{t("Edit API token")}</DialogTitle>
+            <DialogDescription>
+              {t("Update the token's name, permissions and expiry. The secret itself is not changed; rotate the token to issue a new secret.")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t("Token name")} htmlFor="edit-token-name">
+                <Input
+                  id="edit-token-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder={t("e.g. Claude Agent Ops")}
+                />
+              </Field>
+              <Field label={t("Expires at (optional)")} htmlFor="edit-token-expiry">
+                <Input
+                  id="edit-token-expiry"
+                  type="datetime-local"
+                  value={expiresLocal}
+                  onChange={(event) => setExpiresLocal(event.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-foreground">{t("Permission scopes")}</p>
+              <div className="overflow-hidden rounded-lg border border-border">
+                <div className="grid grid-cols-[minmax(0,1fr)_5rem_5rem] items-center gap-2 border-b border-border/70 bg-muted/20 px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
+                  <span>{t("Capability")}</span>
+                  <span className="text-center text-sm" title={t("Read")} aria-label={t("Read")}>👁️</span>
+                  <span className="text-center text-sm" title={t("Write")} aria-label={t("Write")}>✏️</span>
+                </div>
+                <div className="divide-y divide-border/70">
+                  {SCOPE_GROUPS.map((group) => (
+                    <div
+                      key={group.id}
+                      className="grid grid-cols-[minmax(0,1fr)_5rem_5rem] items-center gap-2 px-3 py-2 text-xs"
+                    >
+                      <span className="font-medium text-foreground">{t(group.label)}</span>
+                      <div className="flex justify-center">
+                        <Checkbox
+                          aria-label={`${t(group.label)} · ${t("Read")}`}
+                          checked={isAdminAll || selectedScopes.includes(group.readScope)}
+                          disabled={isAdminAll}
+                          onCheckedChange={(checked) => toggleScope(group.readScope, checked === true)}
+                        />
+                      </div>
+                      <div className="flex justify-center">
+                        <Checkbox
+                          aria-label={`${t(group.label)} · ${t("Write")}`}
+                          checked={isAdminAll || selectedScopes.includes(group.writeScope)}
+                          disabled={isAdminAll}
+                          onCheckedChange={(checked) => toggleScope(group.writeScope, checked === true)}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-primary/[0.03] px-3 py-2 text-xs">
+                  <Checkbox
+                    aria-label={formatScopeLabel("admin:all")}
+                    checked={isAdminAll}
+                    onCheckedChange={(checked) => toggleScope("admin:all", checked === true)}
+                  />
+                  <span className="font-medium text-foreground">{formatScopeLabel("admin:all")}</span>
+                </div>
+              </div>
+            </div>
+            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("Cancel")}
+            </Button>
+            <Button type="submit" disabled={saving} aria-busy={saving}>
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-4" />}
+              {t("Save changes")}
             </Button>
           </DialogFooter>
         </form>
@@ -820,7 +1063,7 @@ function RevealAPITokenDialog({
         <DialogHeader>
           <DialogTitle>{t("API token generated")}</DialogTitle>
           <DialogDescription>
-            {t("Copy and save this token now. For security, the plaintext secret will not be shown again after you close this dialog.")}
+            {t("Keep this token safe. Owners and admins can view it again from the list; rotate or revoke it if it leaks.")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-3">

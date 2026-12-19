@@ -24,6 +24,7 @@ export interface APIToken {
   lastUsedAt?: string
   createdAt: string
   revokedAt?: string
+  recoverable?: boolean
 }
 
 export interface CreateAPITokenInput {
@@ -55,4 +56,26 @@ export function deleteApiToken(id: string): Promise<{ deleted: boolean }> {
   return request(`/api/v1/api-tokens/${encodeURIComponent(id)}`, {
     method: "DELETE",
   })
+}
+
+export interface UpdateAPITokenInput {
+  name?: string
+  scopes?: APITokenScope[]
+  expiresAt?: string
+  clearExpiresAt?: boolean
+}
+
+export function revealApiToken(id: string): Promise<{ plaintext: string }> {
+  return request(`/api/v1/api-tokens/${encodeURIComponent(id)}/secret`)
+}
+
+export function updateApiToken(id: string, input: UpdateAPITokenInput): Promise<{ token: APIToken }> {
+  return request(`/api/v1/api-tokens/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  })
+}
+
+export function rotateApiToken(id: string): Promise<{ token: APIToken; plaintext: string }> {
+  return request(`/api/v1/api-tokens/${encodeURIComponent(id)}/rotate`, { method: "POST" })
 }

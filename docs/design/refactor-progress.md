@@ -621,3 +621,170 @@
 - `QueryExpressionField` 的「View matching nodes」由跳转节点列表 `<a href=#nodes>` 改为打开 `NodeMatchDialog`：展示匹配节点名称/协议/国家/tier/延迟，分页每页 100 条，可 Load more，不再离开当前页面；样例行仍指向节点详情。
 - `termExpr` 增加 `tag:namespace:value` 显式前缀解析（旧表达式兼容），并补 `query_test.go` 两条用例。
 - 前端 tsc 0 / oxlint 0 warnings / npm test 196 / vite build；后端 go build/vet、`go test ./... -p 1` 43 包 ok。
+
+### UI 规范固化：禁止直接呈现数据 ID / i18n 规范
+
+- 新增 `AGENTS.md`（agent 入口）与 `docs/UI-CONVENTIONS.md`（完整规范 + 正确/错误示例 + 评审清单）：可见文案禁止 UUID、数据库枚举、`namespace:value` 机器键；统一用 `formatTagLabel` / `countryLabel` / `nodePrimaryLabel` / `formatLabel`；下拉选项显示名、value 用 ID；用户文案必须走 `t()` 并补 zh 词典。`docs/DECISIONS.md` 加 D-061。
+- `formatTagLabel` 重写为中英双语映射：补 `anon`（匿名池·匿名/精英/透明）、`latencyband`、`flag:cn_blocked`/`risk_blocked`，未知 namespace 不再裸露 `ns:value`；英文也不再显示裸 token。
+- 动态筛选标签下拉改用 `formatTagLabel`；移除手工分组弹窗里直接显示的 group UUID；成员角色的 owner/admin/member/viewer 与状态改为本地化标签；分享卡片格式徽标改用 `formatLabel`；匹配节点对话框国家改为 `countryLabel`。
+- 前端 tsc/oxlint/npm test 196/vite build 通过。
+
+
+### 动态筛选结构化：多选标签 + 可读条件摘要 + 高级表达式折叠
+
+- `NodeTransferPicker` 重做动态筛选区：标签改为 DropdownMenu 复选多选（全选/取消任意标签，显示 `formatTagLabel` 文案与节点数，过滤 `src/vis/trust/tier/proto` 内部系统标签）；延迟上限可应用/移除；快捷预设、标签、延迟通过 `composeFilterExpression` 合成 `AND` 表达式并保留原查询兼容。
+- 主界面不再显示 `enabled:true` 这类查询语法：`formatQueryExpression` 将表达式转成可读条件（如 `已启用` / `延迟 ≤ 150 ms` / `AI 解锁`），所选标签与延迟显示为可点击移除的 chip；原始查询编辑收进 `QueryExpressionField` 的「高级表达式」折叠区，预览计数与「查看匹配节点」对话框仍常驻。
+- `formatTagLabel` 补 `promoted:mainstream`、`tag:` 前缀委托；`formatQueryExpression` 支持 tier/srccat/latency 等可读化。
+- 前端 tsc/oxlint 通过（后续跑完整 gates）。
+
+
+### 分享编辑 UI 收敛：样本滚动、移除重复入口、步骤按钮
+
+- 移除 `NodeMatchDialog`（删除 `node-match-dialog.tsx`）与 QueryExpressionField 的「查看匹配节点」入口：与「预览样本」重复；保留「预览样本」并将样本列表改为 `max-h-60 overflow-y-auto` 可滚动。
+- 移除「高级表达式」折叠区与 `hideEditor` 下仍渲染的 editor：动态筛选只保留可读条件摘要、快捷筛选、多选标签与延迟上限；`QueryExpressionField` 增加 `hideEditor`，设为 true 时仅渲染 summary/命中数/预览样本。
+- 分享编辑 3 步：ShareEditorForm 的 `tab` 改为可受控（`EditorTab`/`EDITOR_TABS` 提取到 `share-editor-tabs.ts`，新增 `stepNav`）；新建/编辑弹窗分别持 step 状态，footer 显示「上一步/下一步/保存修改（创建为创建分享）」，前两步点下一步只切步骤不提交（表单提交也按 step 拦截）。
+- 前端 tsc 0 / oxlint 0 / npm test 201 / vite build。
+
+
+### API 令牌与外部接入：权限 scope 可读化
+
+- 新增 `web/src/lib/scope-labels.ts`（`formatScopeLabel`）：把 `sources:read`、`pools:write`、`admin:all` 等 13 个 scope 转成中英可读文案（如「来源管理与节点导入 · 只读」「全权限 API 运维」）。
+- API 令牌表格的 scope Badge、创建对话框的 full-access 标题/复选框改为可读标签；预设标签「Full API access」去除 `(admin:all)` 裸露；复制给 Agent 的 prompt 仍保留原始 scope（技术载荷）。
+- 新增 `web/src/lib/__tests__/scope-labels.test.ts`，确保中文下不出现原始 `nodes:` / `sources:` 等键；前端 tsc/oxlint/npm test 203/vite build 通过。
+
+
+### API 令牌权限选择布局
+
+- `Permission scopes` 改为对齐表格：能力范围列 + 「只读」「读写」两列（列头），每行一个能力，勾选框居中；`admin:all` 单独一行，只显示一个「全权限」勾选项与说明。
+- `formatScopeLabel("admin:all")` 统一为「全权限」/`Full access`；相关 zh 文案同步。
+
+
+### API 令牌可再次查看与编辑
+
+- 迁移 `000019_api_token_ciphertext`：`api_tokens` 增 `token_ciphertext` / `token_nonce` / `token_key_version`；新令牌用 `secret.Box.Seal` 加密保存明文（AAD 绑定 tenant+token id），旧行保持 NULL 并标记 `recoverable=false`。
+- Repository 新增 `Reveal` / `Update` / `Rotate`；`Create` 接收 `Plaintext` 封存；List/Create/Revoke 返回 `recoverable`。旧令牌 `Reveal` 返回 `ErrTokenNotRecoverable`（409）；Rotate 生成新明文与 hash 并写入新密文，保持 revoke/expiry 状态。
+- API：`GET /api/v1/api-tokens/{id}/secret`（仅 owner/admin，仅浏览器会话）、`PATCH /api/v1/api-tokens/{id}`（name/scopes/expiresAt/clearExpiresAt）、`POST /api/v1/api-tokens/{id}/rotate`。
+- UI：令牌列表动作新增「查看令牌」(Eye，recoverable)、「轮换令牌以启用再次查看」(RotateCw，旧且 active 的不可恢复令牌)、「编辑令牌」(Pencil)；Reveal 弹层复用；编辑弹窗可改名称/权限矩阵/到期时间；文案改为可在列表再次查看。
+- 测试：`TestAPITokenRecoveryIntegration`（Create→Reveal→Update→Clear expiry→Rotate→Reveal→legacy not recoverable）；前端 tsc/oxlint/npm test 203/vite build；后端 43 包全绿。
+
+
+### API 令牌展示收敛：去前缀列 + scope 表情化 + 可再次查看/编辑（已实现）
+
+- 令牌表「名称与前缀」改为「名称」并移除 token prefix 行；删除确认不再带 prefix。
+- scope 徽标改为表情（capability emoji + 只读 👁️ / 读写 ✏️，全权限 👑），`title` / `aria-label` 保留可读标签；创建/编辑权限矩阵的能力名前加对应表情（`scopeEmoji` / `scopeGroupEmoji` 在 `scope-labels.ts`，补单测）。
+- API 令牌已支持：`GET /api/v1/api-tokens/{id}/secret` 再次查看明文、`PATCH /api/v1/api-tokens/{id}` 编辑名称/权限/到期、`POST /api/v1/api-tokens/{id}/rotate` 轮换生成新的可查看令牌；迁移 000019 加密存明文（旧令牌 `recoverable=false`，可编辑/轮换）。
+- 前端动作列：查看令牌（Eye）、编辑令牌（Pencil）、旧活跃令牌「轮换令牌以启用再次查看」（RotateCw）；Reveal 弹层与 EditAPITokenDialog；相关文案更新（不再说仅展示一次）。
+- 后端测试 `TestAPITokenRecoveryIntegration` 通过；前端 `npm test 204`（新增 scopeEmoji 断言）、tsc/oxlint/vite build；全量 Go 43 包全绿（上轮迁移后已测）。
+
+
+### API scope 表情进一步收敛：能力纯文本，仅读/读写表情
+
+- `scope-labels.ts` 去掉能力 emoji（📥/🧩/…）；新增 `scopeCapabilityLabel`（纯能力名）与 `scopeActionEmoji`（只读 👁️ / 读写 ✏️；`admin:all` 无表情）。
+- 令牌表 scope 徽标：`来源管理与节点导入 👁️`、`代理池与网关运行态 ✏️`，全权限仅文字；`title/aria-label` 保持完整可读。创建/编辑矩阵能力名去 emoji，两列列头用 👁️ / ✏️（带 title/aria-label）。
+- `scope-labels.test.ts` 更新为能力纯文本 + 动作 emoji 断言。
+
+
+### 控制台 2D 世界航线图（自研 SVG）
+
+- 新增 `web/src/components/world-flight-map.tsx`：使用 `world-atlas/land-110m`（Natural Earth 公有领域）+ `topojson-client` 生成等距圆柱投影陆地轮廓；自研投影/经纬网/发光节点/贝塞尔弧线，不引入图表库。
+- 数据来自已有 `nodeFacets.country`（`COUNTRY_COORDS` 坐标）：按国家节点数排序，最大地区作为枢纽，向其余前 10 个地区绘制动态飞线（虚线流动 `animate` + 光点沿路径 `animateMotion`，跨日期变更线按 ±宽度环绕）；节点光晕脉冲，大小按数量开方缩放。
+- 控制台 overview 在告警条与四段流程之间插入 `WorldFlightMap`；含标题、地区/已定位节点计数、枢纽与 top 地区图例、未定位节点数、打开节点目录链接；无国家数据时提示需跑 L2/节点检测。
+- 依赖：`world-atlas@^2.0.2`、`topojson-client@^3.1.0`（+ `@types/topojson-client` / `@types/geojson`），`tsconfig.app.json` 开启 `resolveJsonModule`。地图中文文案已补。
+
+
+### 控制台世界地图重设计（暗色航线图）
+
+- 首版浅色地图被反馈过于平淡；重设计为暗色「ocean / aurora」卡片：`d3-geo` `geoNaturalEarth1` 投影 + `countries-110m`（剔除南极）生成陆地轮廓和国界线；渐变海洋背景、网格光晕、陆地描边发光。
+- 飞线收敛为枢纽→前 6 地区（琥珀枢纽 + 蓝色）/ 其余地区为次级点；三次贝塞尔弧 + 渐变描边 + 进度虚线动画 + 彗星光点（`animateMotion`）；跨日期变更线环绕复制保留。
+- 枢纽脉冲光环与贴图标签（`印尼 · 53`），底部暗色图例 chips（枢纽 + 前 6 + 其余计数）与未命中数；无数据居中提示，空态保持可读。
+- 截图验证（headless Chrome 1280×1066 本地加载 #overview）：暗色底图、发光弧线与国家标签均正常渲染。
+
+
+### 地图再升级：全量飞线 + 中国枢纽 + 交互
+
+- 全部有节点国家都向中国（CN）枢纽画航线（不再限 6 条）；按节点数加权线宽/亮度，渐变从青蓝到琥珀，外发光 + 流动虚线 + 彗星光点；跨日期变更线只对越界弧生成 ±宽度环绕副本。
+- 面板重做为单一深色大屏卡片：左上「全球节点态势 / 全球节点分布」标题与说明，右上覆盖地区 / 已定位 / 未定位三块玻璃统计，底部图例 chips + 未定位提示 + 节点目录入口。
+- 交互：拖拽平移、滚轮缩放（指针为中心，1–4.5×）、双击重置、右下 +/−/重置/缩放倍率；节点/枢纽 hover 显示玻璃 tooltip（旗帜、国家名、代码、节点数、占比）；指针捕获与边界 clamp。
+- 旗帜标签：按最大地区优先做碰撞避让（最多 26 个 + 枢纽 pill），其他国家低透明度小点；CN 枢纽有脉冲光环与标签胶囊。修正 countryLabel 已含旗帜导致的重复 flag 前缀。
+- headless Chrome 1280×1100 截图确认渲染；前端 tsc/oxlint/npm test/build 通过。
+
+
+### 地图视觉收敛：去光晕，参考 sublinkPro 的简约
+
+- 移除所有 `<filter>` 发光（陆地 glow、arc glow、comet glow）、径向/线性渐变、暗角 vignette、背景网格叠层与标题 text-shadow；Card 改普通 `shadow-sm`。
+- 底色改平铺线性深蓝 `#071c2f → #051321`；陆地单层平色 `#0c2a45` + 0.9px 青蓝边线；航线改单一青蓝 `#33ddff`（按数量加权透明度/线宽 0.18–0.6 / 0.7–1.25px）+ 短亮段 `#8df8ff` 流动 + 小光点，去掉渐变与彗星外发光。
+- 节点仅保留小圆点 + top 地区单个淡脉冲环；中国枢纽改实心琥珀点 + 单圈脉冲 + 素色胶囊标签；图例/统计/缩放控件去掉 backdrop blur 与投影，改实色 `#0a2135`。
+- 保留上一版全部功能：全量国家→中国航线、旗帜标签、拖拽/滚轮缩放/重置、tooltip、图例/未定位统计；headless Chrome 1280×1100 复检。
+
+
+### 地图切换为 sublinkPro 同路径实现（ECharts）
+
+- 参考 sublinkPro `webs/src/views/dashboard/NodeMap/NodeMap.jsx` 的做法重做：安装 `echarts@^6.1.0`，移除不再使用的 `d3-geo`；用 `world-atlas/countries-110m` 转 GeoJSON 并 `echarts.registerMap("haomesh-world")`。
+- 选项基于 `geo`（world, roam, zoom 1.22, 中国区域琥珀高亮）+ 4 组 series：
+  - `lines` 大数据流光（effect trailLength .7、symbolSize 3）+ `lines` 细线箭头（curveness .2、opacity .62）汇入 CN；
+  - `effectScatter` 节点气泡（按 log2 数量 6–20px 缩放、rippleEffect stroke scale 4、右侧旗帜标签）；
+  - CN 目标 `effectScatter` pin（琥珀、ripple scale 5、顶部胶囊标签）。
+- 使用 ECharts 内置 tooltip 自定义 HTML：旗帜 + 国家名 + 代码 + 节点数；geo roam 原生拖拽/缩放，右上「重置视图」、底部操作提示。
+- 叠层：左上标题/说明，右下玻璃统计（覆盖地区大数字 / 未定位节点 / 已定位节点），dark 卡片延续简约深色；`tsc` / `oxlint` / `npm test 204` / `vite build` 通过；headless Chrome 1280×1100 验证渲染。构建 warning：overview-page chunk 625KB（ECharts 树摇后；若需可后续改动态 import 拆分）。
+
+
+### WebGL 地球修复：点阵陆地 + 国界 + 转速
+
+- 根因 1：`chamfer(mask)` 的种子是 `mask=1` 的格子；海岸距离场把 `landMask/oceanMask` 传反导致 `sd≈0` 全图。已换回：`chamfer(oceanMask)` 得陆内到海距离，`chamfer(landMask)` 得海内到陆距离，coast 值恢复 0/127.5/255 分布。
+- 根因 2：R8 纹理必须用 sized internalformat `gl.R8`（不能用 `gl.RED` 直接当 internalformat），且不能拿 `LINEAR_MIPMAP_LINEAR` 当 MAG filter；已改为 `gl.R8 + gl.LINEAR`，避免 mipmap 不完整/上下文丢采样。点阵陆地 shader 用 `uLandMask` 而非海岸距离场做 per-dot 判定。
+- 自动旋转从 `0.0016 rad/frame` 降到 `0.00045 rad/frame`（约 4× 更慢），拖拽后 2.6s 恢复。
+- 国界渲染增强：`uBorder=(0.30,0.66,0.86)`、mix 0.92，headless Chrome 1280×1100 截图确认点阵大陆、海岸、国界、弧线、标签均可见；已清理调试输出。
+
+
+### WebGL 地球配色改为参考图灰白色（telluric 截图风）
+
+- 关闭日间光照（`uHasSun=0`），球体改为统一灰白单色系：ocean `(0.052,0.074,0.068)`、land `(0.125,0.155,0.145)`、点阵 `(0.56,0.63,0.59)`、海岸 `(0.72,0.79,0.75)`、国界 `(0.34,0.41,0.37)`、rim `(0.3,0.39,0.35)`、经纬网 `(0.15,0.2,0.18)`；星空改淡灰绿；弧线 `(0.58,0.76,0.72)`、节点 `(0.8,0.87,0.83)`、枢纽保持琥珀。
+- 卡片/统计/图例/tooltip 全部换成黑绿灰中性色（`#070d0b`、`#0d1815`、`#8d9d97`、`#e2eae6` 等），去掉蓝色强调；headless Chrome 1280×1100 截图确认点阵大陆、海岸、国界、灰白弧线与统计面板与参考图气质一致。
+
+
+### 地球去掉点阵，改实心陆地
+
+- 删除 shader 里的 `hash12`、`Cell`/`baseCell`/`levelDots` 与整段 dot-matrix LOD 代码，同时移除 `uDotRings`/`uDotColor` uniform 与上传；陆地改为实心 `uLandFill` 填充，保留海岸 SDF 描边（`uCoast`）与国界 SDF（`uBorder`）。
+- 近岸微光从蓝色改为 `uCoast * 0.06`，与灰白调统一；`pixRad` 等失去用途的变量一并删除。
+- headless Chrome 1280×1100 复检：实心灰白陆地 + 清晰海岸线/国界 + 灰绿航线，无点阵纹理。
+
+
+### 控制台世界地图升级：国界、悬停联动与动态航线
+
+- 用 `world-atlas/countries-50m.json`（Natural Earth 1:50m 公共领域）替代 land-110m 轮廓：逐国多边形填充（有节点国家蓝色更深）+ `topojson-client.mesh` 独立描边国界；新增 `world-country-meta.ts`（world-countries 生成的 ISO numeric→alpha2 + 中英名）用于多边形与节点地区匹配。
+- 悬停联动：国界/节点/底部 legend chip 悬停时设置 `hoveredKey`——对应国家填色变琥珀 + 描边发光，关联航线加粗变亮、无关航线变暗，节点放大；右上角浮层显示本地化国家名与节点数（无节点显示「暂无节点」）。
+- 节点地图保留动态弧线 (dash offset + `animateMotion` 光点，跨日界线用平移副本)、枢纽光晕、标记脉冲；未在 `COUNTRY_COORDS` 的国家只显示多边形悬停信息。
+- 依赖：`world-atlas` / `topojson-client`（dev 类型 `@types/topojson-client` `@types/geojson`）；`tsconfig.app.json` 开 `resolveJsonModule`。构建提示 overview 分块 ~795KB（gzip 258KB），功能不受影响。
+- 前端 tsc/oxlint/npm test 204/vite build 通过。
+
+
+### 控制台 3D 节点地球（WebGL2）与悬停高亮
+
+- 控制台改回 3D 球体为主：新增 `web/src/components/node-globe-card.tsx`（封装 `internal`/frontend `lib/globe/renderer.ts`），WebGL2 不可用时回退到自研 2D `WorldFlightMap`。
+- 纹理 `lib/globe/textures.ts` 升级到 `world-atlas/countries-50m.json` + `world-country-meta` 完整 ISO 代码；`rasterizeRing` 处理跨日界线（±360° 展开 + 三份平移）避免国家区域错位；边界 mask 双边标记，`BORDER_RANGE=7`。
+- 着色器：国界加宽加亮；`uCountries` 国家索引纹理 + `uHoverIndex` / `uHasHover` / `uHoverColor` 支持悬停国家琥珀高亮与内描边；`uCoast/uBorder` 色值增强。
+- Renderer API 新增 `pick(clientX, clientY)`（相机射线与球面求交 → 经纬度 → 国家纹理查码；修复相机 x 轴方向与经度→纹理列偏移 `+180`）与 `setHover(code)`。
+- 组件：指针在 canvas 上移动即 ray-pick 国家；tooltip 跟随显示本地化国名与节点数（无节点「暂无节点」）；图例 chip 悬停联动高亮；重置视角按钮；底部统计「覆盖地区 / 已定位节点 / 未定位节点」。真实 CDP 截图验证：国界清晰、悬停加拿大出现琥珀高亮 + tooltip（「加拿大 5 个节点」），WebGL 正常。
+
+
+### 3D 地球配色适配浅色/深色主题
+
+- `renderer.ts` 新增 `GlobePalette` / `GLOBE_PALETTES`（light 天蓝海面+灰蓝陆地+深蓝描边；dark 深蓝海面+亮蓝描边）与 `setPalette`；star shader 的 `uStarColor/uStarAlpha` 可随主题切换。
+- `node-globe-card.tsx` 用 CSS 语义 token（`bg-surface`/`text-foreground`/`text-muted-foreground`/`border-border`/`bg-background`）替换硬编码深绿；主题通过 `MutationObserver` 监听 `html.dark` / `data-theme` 并调用 `setPalette`；按钮、图例、统计、tooltip 全部随主题适配。
+- 真实浏览器双主题截图确认：浅色（天蓝/灰蓝）与深色（深蓝/亮蓝）均清晰，中文 hover tooltip/国界正常。
+
+
+### 新增「节点地图」页面 + 控制台更多统计卡片
+
+- `pages/node-map-page.tsx`：独立 `#node-map` 页面，`PageHeader` 标题「节点地图」；面包屑自动为「工作台 › 节点地图」。复用 `NodeGlobeCard` 的 `large` 模式（canvas 1140×760 @1440 视口），下方 4 张 `StatCard`（覆盖地区/已定位/未定位/可达节点）+ 「节点最多的地区」「协议构成」两组横向条形榜。
+- `App.tsx`：新增 `node-map` View、Overview 导航项「节点地图」、lazy loader、页面 switch、`g o` 快捷键预热。
+- `NodeGlobeCard` 增加 `large` 高度档（560/680/760px）供页面放大观看。
+- `COUNTRY_COORDS` 补齐当前有节点但缺失的 10 个国家（SY/AZ/CM/DO/LY/CD/IQ/KG/LB/NI），使地球图例、卡片统计与页面统计统一为 52 地区 / 394 已定位 / 373 未定位（真实数据时点）。
+- 控制台概览在 4 阶段卡片下新增 4 张 StatCard：覆盖地区（含 Top region hint）、已定位节点（占比）、未定位节点、可达节点；均可跳转 `#node-map`。
+- 真实 headless Chrome 验证 `#node-map`：标题 `HaoMesh · 节点地图`、面包屑「工作台 › 节点地图」、canvas 1140×760；截图 `%TEMP%\node-map-page.png`。
+
+
+### 控制台移除节点地图卡
+
+- `overview-page.tsx` 移除 `NodeGlobeCard` 及其 import；控制台不再嵌入 3D 地球，保留 4 阶段管线与下方 4 张统计卡（Coverage / Located / Unlocated / Reachable，仍跳转 `#node-map`）。
+- 独立 `#node-map` 页面与 `NodeGlobeCard large` 保留；路由、侧边栏、面包屑「工作台 › 节点地图」不变。

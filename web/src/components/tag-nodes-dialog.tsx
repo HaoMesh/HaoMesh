@@ -148,7 +148,7 @@ export function TagNodesDialog({ tagKey, onOpenChange, onChanged }: TagNodesDial
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="font-mono text-[11px]">
-                {tagKey}
+                {formatTagLabel(tagKey, lang)}
               </Badge>
               <span className="text-[11px] text-muted-foreground">
                 {t("Matched")} {filteredNodes.length}

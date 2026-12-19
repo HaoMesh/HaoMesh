@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   Boxes,
   CheckCircle2,
   Database,
+  Globe2,
+  MapPin,
   RefreshCw,
   Share2,
   ShieldCheck,
@@ -16,8 +19,10 @@ import {
   CardContent,
 } from "@/components/ui/card"
 import { PageHeader } from "@/components/ui/page-header"
+import { StatCard } from "@/components/ui/stat-card"
 import { readCacheStale } from "@/lib/api/cache"
 import { withTimeout } from "@/lib/async"
+import { countryLabel } from "@/lib/node-format"
 import { cn } from "@/lib/utils"
 import { useI18n } from "@/lib/i18n"
 import {
@@ -239,6 +244,22 @@ export function OverviewPage() {
     }
     return { mainstream, free, transparent }
   }, [nodeFacets])
+  const mapAudit = useMemo(() => {
+    const regionEntries = (nodeFacets?.country ?? [])
+      .filter((item) => item.value.trim() && item.count > 0)
+      .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
+    const located = regionEntries.reduce((sum, item) => sum + item.count, 0)
+    const total = overview?.summary.nodes ?? stats.nodes
+    return {
+      located,
+      regions: regionEntries.length,
+      unlocated: Math.max(0, total - located),
+      top: regionEntries[0],
+      reachable: reachabilityCounts.get("ok") ?? 0,
+      percent: total > 0 ? Math.round((located / total) * 100) : 0,
+    }
+  }, [nodeFacets, overview, reachabilityCounts, stats.nodes])
+
   const attentionItems = useMemo(() => {
     const items: Array<{
       key: string
@@ -534,6 +555,48 @@ export function OverviewPage() {
                 })}
           </p>
         </a>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          icon={Globe2}
+          label={t("Regions covered")}
+          value={mapAudit.regions}
+          hint={
+            mapAudit.top
+              ? t("Top region: {country} · {count} nodes", {
+                  country: countryLabel(mapAudit.top.value.toUpperCase()),
+                  count: mapAudit.top.count,
+                })
+              : t("No node region located yet")
+          }
+          href="#node-map"
+          compact
+        />
+        <StatCard
+          icon={MapPin}
+          label={t("Located nodes")}
+          value={mapAudit.located}
+          hint={t("{percent}% of node catalog", { percent: mapAudit.percent })}
+          href="#node-map"
+          compact
+        />
+        <StatCard
+          icon={MapPin}
+          label={t("Unlocated nodes")}
+          value={mapAudit.unlocated}
+          hint={t("Missing country telemetry")}
+          href="#node-map"
+          compact
+        />
+        <StatCard
+          icon={Activity}
+          label={t("Reachable nodes")}
+          value={mapAudit.reachable}
+          hint={t("Succeeded on the last probe")}
+          href="#node-map"
+          compact
+        />
       </div>
     </div>
   )

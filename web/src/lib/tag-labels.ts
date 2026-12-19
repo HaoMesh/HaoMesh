@@ -1,86 +1,77 @@
-import { COUNTRY_COORDS } from "@/lib/geo-regions"
-import { getActiveLanguage } from "@/lib/i18n"
+import { COUNTRY_COORDS } from "./geo-regions.ts"
+import { getActiveLanguage } from "./i18n-core.ts"
 
-const CAP_LABELS_ZH: Record<string, string> = {
-  ai: "AI 解锁",
-  openai: "OpenAI / ChatGPT",
-  chatgpt: "ChatGPT",
-  claude: "Claude",
-  gemini: "Gemini",
-  copilot: "Copilot",
-  grok: "Grok",
-  perplexity: "Perplexity",
-  mistral: "Mistral",
-  poe: "Poe",
-  muse: "Muse.ai",
-  emby: "Emby / Plex",
-  streaming: "流媒体解锁",
-  netflix: "Netflix",
-  disney: "Disney+",
-  youtube: "YouTube",
-  tiktok: "TikTok",
-  baha: "巴哈姆特",
-  spotify: "Spotify",
+type LabelMap = Record<string, string>
+
+const LABELS_ZH: Record<string, LabelMap> = {
+  cap: {
+    ai: "AI 解锁", openai: "OpenAI / ChatGPT", chatgpt: "ChatGPT", claude: "Claude",
+    gemini: "Gemini", copilot: "Copilot", grok: "Grok", perplexity: "Perplexity",
+    mistral: "Mistral", poe: "Poe", muse: "Muse.ai", emby: "Emby / Plex",
+    streaming: "流媒体解锁", netflix: "Netflix", disney: "Disney+", youtube: "YouTube",
+    tiktok: "TikTok", baha: "巴哈姆特", spotify: "Spotify",
+  },
+  role: { landing: "落地节点", relay: "中转节点", backup: "备用节点" },
+  line: {
+    iplc: "IPLC / IEPL 专线", cn2: "CN2 GIA", bgp: "BGP 多线", residential: "住宅家宽",
+    datacenter: "机房 IP", mobile: "移动 IP", fast: "低延迟 (<150ms)",
+    "low-rate": "低倍率省流", "high-rate": "高倍率",
+  },
+  risk: { low: "低风险 IP", mid: "中风险 IP", high: "高风险 IP" },
+  hint: {
+    ai: "AI 服务", openai: "OpenAI / ChatGPT", chatgpt: "ChatGPT", claude: "Claude",
+    gemini: "Gemini", copilot: "Copilot", grok: "Grok", streaming: "流媒体",
+    netflix: "Netflix", disney: "Disney+", youtube: "YouTube", tiktok: "TikTok", spotify: "Spotify",
+  },
+  iptype: {
+    residential: "住宅 IP", business: "商业 IP", datacenter: "机房 IP", hosting: "托管 IP",
+    mobile: "移动 IP", education: "教育网 IP", government: "政府 IP", military: "军事 IP",
+    library: "图书馆 IP", cdn: "CDN IP", anycast: "任播 IP",
+  },
+  vis: { private: "私有节点", public: "公开节点", shared: "共享节点" },
+  anon: { anonymous: "匿名池 · 匿名节点", elite: "匿名池 · 精英节点", transparent: "匿名池 · 透明节点" },
+  latencyband: { fast: "延迟档 · 快", mid: "延迟档 · 中", slow: "延迟档 · 慢" },
+  flag: { cn_blocked: "中国大陆阻断", risk_blocked: "假健康隔离", blocked: "已阻断" },
+  promoted: { mainstream: "主力稳定区" },
 }
 
-const ROLE_LABELS_ZH: Record<string, string> = {
-  landing: "落地节点",
-  relay: "中转节点",
-  backup: "备用节点",
+const LABELS_EN: Record<string, LabelMap> = {
+  cap: {
+    ai: "AI unlock", openai: "OpenAI / ChatGPT", chatgpt: "ChatGPT", claude: "Claude",
+    gemini: "Gemini", copilot: "Copilot", grok: "Grok", perplexity: "Perplexity",
+    mistral: "Mistral", poe: "Poe", muse: "Muse.ai", emby: "Emby / Plex",
+    streaming: "Streaming unlock", netflix: "Netflix", disney: "Disney+", youtube: "YouTube",
+    tiktok: "TikTok", baha: "Bahamut", spotify: "Spotify",
+  },
+  role: { landing: "Landing node", relay: "Relay node", backup: "Backup node" },
+  line: {
+    iplc: "IPLC / IEPL", cn2: "CN2 GIA", bgp: "BGP multi-homing", residential: "Residential broadband",
+    datacenter: "Datacenter IP", mobile: "Mobile IP", fast: "Low latency (<150ms)",
+    "low-rate": "Low rate", "high-rate": "High rate",
+  },
+  risk: { low: "Low-risk IP", mid: "Medium-risk IP", high: "High-risk IP" },
+  hint: {
+    ai: "AI service", openai: "OpenAI / ChatGPT", chatgpt: "ChatGPT", claude: "Claude",
+    gemini: "Gemini", copilot: "Copilot", grok: "Grok", streaming: "Streaming",
+    netflix: "Netflix", disney: "Disney+", youtube: "YouTube", tiktok: "TikTok", spotify: "Spotify",
+  },
+  iptype: {
+    residential: "Residential IP", business: "Business IP", datacenter: "Datacenter IP",
+    hosting: "Hosting IP", mobile: "Mobile IP", education: "Education IP", government: "Government IP",
+    military: "Military IP", library: "Library IP", cdn: "CDN IP", anycast: "Anycast IP",
+  },
+  vis: { private: "Private node", public: "Public node", shared: "Shared node" },
+  anon: { anonymous: "Anonymous pool · anonymous", elite: "Anonymous pool · elite", transparent: "Anonymous pool · transparent" },
+  latencyband: { fast: "Latency band · fast", mid: "Latency band · medium", slow: "Latency band · slow" },
+  flag: { cn_blocked: "Blocked in mainland China", risk_blocked: "Risk blocked", blocked: "Blocked" },
+  promoted: { mainstream: "Mainstream stable" },
 }
 
-const LINE_LABELS_ZH: Record<string, string> = {
-  iplc: "IPLC / IEPL 专线",
-  cn2: "CN2 GIA",
-  bgp: "BGP 多线",
-  residential: "住宅家宽",
-  datacenter: "机房 IP",
-  mobile: "移动 IP",
-  fast: "低延迟 (<150ms)",
-  "low-rate": "低倍率省流",
-  "high-rate": "高倍率",
+const NAMESPACE_TITLES_ZH: Record<string, string> = {
+  pool: "代理池", tag: "标签", src: "来源", tier: "等级",
 }
-
-const RISK_LABELS_ZH: Record<string, string> = {
-  low: "低风险 IP",
-  mid: "中风险 IP",
-  high: "高风险 IP",
-}
-
-const HINT_LABELS_ZH: Record<string, string> = {
-  ai: "AI 服务",
-  openai: "OpenAI / ChatGPT",
-  chatgpt: "ChatGPT",
-  claude: "Claude",
-  gemini: "Gemini",
-  copilot: "Copilot",
-  grok: "Grok",
-  streaming: "流媒体",
-  netflix: "Netflix",
-  disney: "Disney+",
-  youtube: "YouTube",
-  tiktok: "TikTok",
-  spotify: "Spotify",
-}
-
-const IPTYPE_LABELS_ZH: Record<string, string> = {
-  residential: "住宅 IP",
-  business: "商业 IP",
-  datacenter: "机房 IP",
-  hosting: "托管 IP",
-  mobile: "移动 IP",
-  education: "教育网 IP",
-  government: "政府 IP",
-  military: "军事 IP",
-  library: "图书馆 IP",
-  cdn: "CDN IP",
-  anycast: "任播 IP",
-}
-
-const VIS_LABELS_ZH: Record<string, string> = {
-  private: "私有节点",
-  public: "公开节点",
-  shared: "共享节点",
+const NAMESPACE_TITLES_EN: Record<string, string> = {
+  pool: "Pool", tag: "Tag", src: "Source", tier: "Tier",
 }
 
 const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -102,89 +93,50 @@ export function isInternalSystemTag(tag: string): boolean {
 }
 
 /**
- * Formats a tag (`region:tw`, `cap:ai`, `role:landing`, `line:iplc`, etc.) into
- * a clean human-readable label based on the active UI language:
- * - Chinese (`zh`): displays Chinese names (e.g. `台湾 (TW)`, `AI 解锁`, `落地节点`)
- * - English (`en`): displays concise region letters / normalized tokens (e.g. `TW`, `AI`, `landing`)
+ * Formats a tag (`region:tw`, `cap:ai`, `role:landing`, `anon:elite`, ...) into
+ * a human-readable label for the active UI language.
+ *
+ * UI rule: never render a raw `namespace:value` machine key as visible text.
+ * Internal identifiers belong in tooltips/titles/API values, not in labels.
  */
 export function formatTagLabel(tag: string, lang = getActiveLanguage()): string {
   const trimmed = tag.trim()
   if (!trimmed) return trimmed
   const colonIdx = trimmed.indexOf(":")
   if (colonIdx <= 0) return trimmed
-
   const ns = trimmed.slice(0, colonIdx).toLowerCase()
   const val = trimmed.slice(colonIdx + 1).trim()
   const valLower = val.toLowerCase()
+  const zh = lang === "zh"
 
   if (ns === "region" || ns === "country") {
     const code = val.toUpperCase()
     const geo = COUNTRY_COORDS[code]
-    if (lang === "zh") {
-      return geo ? `${geo.zhName} (${code})` : code
-    }
-    return code
+    if (zh) return geo ? `${geo.zhName} (${code})` : code
+    return geo ? `${geo.name} (${code})` : code
   }
 
-  if (ns === "cap") {
-    if (lang === "zh") return CAP_LABELS_ZH[valLower] ?? `能力: ${val}`
-    return val.toUpperCase()
-  }
+  // Explicit `tag:namespace:value` (legacy/compat) delegates to the same label map.
+  if (ns === "tag" && val.includes(":")) return formatTagLabel(val, lang)
 
-  if (ns === "role") {
-    if (lang === "zh") return ROLE_LABELS_ZH[valLower] ?? val
-    return val
-  }
-
-  if (ns === "line") {
-    if (lang === "zh") return LINE_LABELS_ZH[valLower] ?? val
-    return val
-  }
-
-  if (ns === "risk") {
-    if (lang === "zh") return RISK_LABELS_ZH[valLower] ?? val
-    return val
-  }
-
-  if (ns === "hint") {
-    if (lang === "zh") return HINT_LABELS_ZH[valLower] ?? val
-    return val
-  }
-
-  if (ns === "iptype") {
-    if (lang === "zh") return IPTYPE_LABELS_ZH[valLower] ?? val
-    return val
-  }
-
-  if (ns === "vis") {
-    if (lang === "zh") return VIS_LABELS_ZH[valLower] ?? val
-    return val
-  }
+  const mapped = (zh ? LABELS_ZH[ns] : LABELS_EN[ns])?.[valLower]
+  if (mapped) return mapped
 
   if (ns === "trust") {
-    return lang === "zh" ? `可信 ${val.toUpperCase()}` : val.toUpperCase()
+    return zh ? `可信 ${val.toUpperCase()}` : `Trust ${val.toUpperCase()}`
   }
-
   if (ns === "proto") {
     return val.toUpperCase()
   }
-
-  if (ns === "flag") {
-    if (valLower === "risk_blocked") {
-      return lang === "zh" ? "假健康隔离" : "Risk blocked"
-    }
-    if (valLower === "blocked") {
-      return lang === "zh" ? "已阻断" : "Blocked"
-    }
-    return val
-  }
-
   if (ns === "src") {
-    if (UUID_LIKE.test(val)) {
-      return lang === "zh" ? "来源绑定" : "source"
-    }
+    if (UUID_LIKE.test(val)) return zh ? "来源绑定" : "Source binding"
     return val
   }
-
-  return val
+  if (ns === "pool") {
+    const title = zh ? NAMESPACE_TITLES_ZH[ns] : NAMESPACE_TITLES_EN[ns]
+    return `${title} · ${val}`
+  }
+  // Unknown custom namespace: prefix with a neutral label rather than showing
+  // the raw machine identifier alone; the raw key remains available in title.
+  return zh ? `自定义标签 · ${val}` : `Custom tag · ${val}`
 }

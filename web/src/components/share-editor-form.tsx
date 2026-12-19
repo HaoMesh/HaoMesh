@@ -55,7 +55,9 @@ const DEVICE_LIMIT_PRESETS: Array<{ label: string; value: string }> = [
   { label: "10 devices", value: "10" },
 ]
 
-type EditorTab = "nodes" | "processing" | "quotas"
+import type { EditorTab } from "@/components/share-editor-tabs"
+
+export type { EditorTab }
 
 const UUID_RE =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
@@ -134,10 +136,18 @@ export interface ShareEditorFormProps {
   nodes: ProxyNode[]
   loadingNodes: boolean
   error: string | null
+  /** Controlled step; when set the dialog footer owns next/back navigation. */
+  tab?: EditorTab
+  onTabChange?: (tab: EditorTab) => void
 }
 
 export function ShareEditorForm(props: ShareEditorFormProps) {
-  const [tab, setTab] = useState<EditorTab>("nodes")
+  const [internalTab, setInternalTab] = useState<EditorTab>("nodes")
+  const tab = props.tab ?? internalTab
+  const setTab = (next: EditorTab) => {
+    setInternalTab(next)
+    props.onTabChange?.(next)
+  }
   const namedTemplates = useMemo(
     () => props.templates.filter((item) => Boolean(item.id)),
     [props.templates],

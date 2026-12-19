@@ -194,7 +194,6 @@ export function NodeGroupsDialog({
                           {t("{count} nodes", { count: group.nodeCount })}
                           {group.sortOrder ? ` · #${group.sortOrder}` : ""}
                         </p>
-                        <p className="truncate font-mono text-[10px] text-muted-foreground/80">{group.id}</p>
                       </div>
                       <Button size="sm" variant="ghost" onClick={() => startEdit(group)} disabled={busy} aria-label={t("Edit")}>
                         <Pencil className="size-4" />

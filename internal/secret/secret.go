@@ -209,6 +209,12 @@ func SnapshotAssociatedData(tenantID, snapshotID string) []byte {
 	return []byte("haomesh/snapshot/v1\x00tenant=" + tenantID + "\x00snapshot=" + snapshotID)
 }
 
+// APITokenAssociatedData binds a recoverable API token envelope to one tenant
+// and token id so ciphertext cannot be swapped across tenants or rows.
+func APITokenAssociatedData(tenantID, tokenID string) []byte {
+	return []byte("haomesh/api-token/v1\x00tenant=" + tenantID + "\x00token=" + tokenID)
+}
+
 // deriveKey turns arbitrarily shaped configured material into a 32-byte key
 // with HMAC-SHA256. The label plus version makes keys for different purposes
 // and versions independent even when the configured material is reused.

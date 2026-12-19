@@ -51,6 +51,7 @@ import {
   nodeFriendlyLabel,
   sortPolicyGroupsRecommended,
 } from "@/lib/policy-group-eval"
+import { formatTagLabel } from "@/lib/tag-labels"
 import type {
   Chain,
   PolicyGroupSpec,
@@ -714,7 +715,7 @@ export function PolicyGroupStudio({
                                       : "border-border text-muted-foreground hover:text-foreground",
                                   )}
                                 >
-                                  <span>{tag}</span>
+                                  <span>{formatTagLabel(tag)}</span>
                                   <span className="text-[10px] opacity-70">{count}</span>
                                 </button>
                               )
@@ -1157,7 +1158,7 @@ export function PolicyGroupStudio({
                                     key={tag}
                                     className="rounded bg-primary/10 px-1 py-0.2 font-mono text-[10px] text-primary"
                                   >
-                                    {tag}
+                                    {formatTagLabel(tag)}
                                   </span>
                                 ))}
                               </div>

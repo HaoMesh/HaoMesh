@@ -1,7 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react"
-import { ChevronDown, ChevronUp, Eye, Loader2 } from "lucide-react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { ChevronDown, ChevronUp, Loader2 } from "lucide-react"
 
-import { NodeMatchDialog } from "@/components/node-match-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
@@ -47,6 +46,8 @@ export function QueryExpressionField({
   selectedSavedQueryId,
   onSelectSavedQuery,
   className,
+  hideEditor = false,
+  summary,
 }: {
   id?: string
   label: string
@@ -60,6 +61,10 @@ export function QueryExpressionField({
   selectedSavedQueryId?: string
   onSelectSavedQuery?: (saved: SavedQuery | null) => void
   className?: string
+  /** Hide the raw query editor; the caller renders its own filter controls. */
+  hideEditor?: boolean
+  /** Optional readable filter summary shown above the editor. */
+  summary?: ReactNode
 }) {
   const generatedId = useId()
   const fieldId = id ?? generatedId
@@ -71,7 +76,6 @@ export function QueryExpressionField({
   const [sampleNodes, setSampleNodes] = useState<ProxyNode[]>([])
   const [sampleError, setSampleError] = useState<string | null>(null)
   const [sampleQuery, setSampleQuery] = useState("")
-  const [matchOpen, setMatchOpen] = useState(false)
   const requestSeq = useRef(0)
   const sampleSeq = useRef(0)
 
@@ -136,7 +140,7 @@ export function QueryExpressionField({
     const timer = window.setTimeout(() => {
       setSampleLoading(true)
       setSampleError(null)
-      listNodes({ q: trimmed || undefined, limit: 5 })
+      listNodes({ q: trimmed || undefined, limit: 20 })
         .then((page) => {
           if (sampleSeq.current !== seq) return
           setSampleNodes(page.nodes ?? [])
@@ -174,52 +178,61 @@ export function QueryExpressionField({
   return (
     <div className={className}>
       <Field label={label} htmlFor={fieldId}>
-      {savedQueries.length > 0 ? (
-        <div className="mb-1.5 flex items-center gap-2">
-          <Select
-            value={selectedSavedQueryId ?? NO_SAVED_QUERY}
-            onValueChange={handleSavedPick}
-          >
-            <SelectTrigger className="h-8 text-xs" aria-label={t("Insert from saved query")}>
-              <SelectValue placeholder={t("Insert from saved query…")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_SAVED_QUERY}>
-                {selectedSavedQueryId !== undefined
-                  ? t("Manual expression")
-                  : t("Insert from saved query…")}
-              </SelectItem>
-              {savedQueries.map((saved) => (
-                <SelectItem key={saved.id} value={saved.id}>
-                  {saved.name}
+      {summary}
+      {(() => {
+        if (hideEditor) return null
+        const savedPicker = savedQueries.length > 0 ? (
+          <div className="mb-1.5 flex items-center gap-2">
+            <Select
+              value={selectedSavedQueryId ?? NO_SAVED_QUERY}
+              onValueChange={handleSavedPick}
+            >
+              <SelectTrigger className="h-8 text-xs" aria-label={t("Insert from saved query")}>
+                <SelectValue placeholder={t("Insert from saved query…")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_SAVED_QUERY}>
+                  {selectedSavedQueryId !== undefined
+                    ? t("Manual expression")
+                    : t("Insert from saved query…")}
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      ) : null}
-
-      {compact ? (
-        <Input
-          id={fieldId}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-          className="font-mono text-xs"
-          spellCheck={false}
-          aria-describedby={hint ? hintId : undefined}
-        />
-      ) : (
-        <Textarea
-          id={fieldId}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-          className="min-h-20 font-mono text-xs"
-          spellCheck={false}
-          aria-describedby={hint ? hintId : undefined}
-        />
-      )}
+                {savedQueries.map((saved) => (
+                  <SelectItem key={saved.id} value={saved.id}>
+                    {saved.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null
+        const editorInput = compact ? (
+          <Input
+            id={fieldId}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={placeholder}
+            className="font-mono text-xs"
+            spellCheck={false}
+            aria-describedby={hint ? hintId : undefined}
+          />
+        ) : (
+          <Textarea
+            id={fieldId}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder={placeholder}
+            className="min-h-20 font-mono text-xs"
+            spellCheck={false}
+            aria-describedby={hint ? hintId : undefined}
+          />
+        )
+        return (
+          <>
+            {savedPicker}
+            {editorInput}
+          </>
+        )
+      })()}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
@@ -267,16 +280,6 @@ export function QueryExpressionField({
             </span>
           ) : null}
         </div>
-        {trimmed ? (
-          <button
-            type="button"
-            onClick={() => setMatchOpen(true)}
-            className="inline-flex items-center gap-1 text-primary hover:underline"
-          >
-            {t("View matching nodes")}
-            <Eye className="size-3" aria-hidden="true" />
-          </button>
-        ) : null}
       </div>
 
       {sampleOpen && activePreview?.status === "ok" && (activePreview.total ?? 0) > 0 ? (
@@ -291,7 +294,7 @@ export function QueryExpressionField({
           ) : sampleNodes.length === 0 ? (
             <p className="text-muted-foreground">{t("No sample nodes returned.")}</p>
           ) : (
-            <ul className="space-y-1">
+            <ul className="max-h-60 space-y-1 overflow-y-auto">
               {sampleNodes.map((node) => (
                 <li
                   key={node.id}
@@ -333,7 +336,6 @@ export function QueryExpressionField({
         </p>
       ) : null}
     </Field>
-    <NodeMatchDialog open={matchOpen} query={trimmed} onOpenChange={setMatchOpen} />
     </div>
   )
 }

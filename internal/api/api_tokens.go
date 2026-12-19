@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -19,6 +20,7 @@ type apiTokenResponse struct {
 	LastUsedAt  *time.Time `json:"lastUsedAt,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	RevokedAt   *time.Time `json:"revokedAt,omitempty"`
+	Recoverable bool       `json:"recoverable"`
 }
 
 func toAPITokenResponse(tok model.APIToken) apiTokenResponse {
@@ -35,6 +37,7 @@ func toAPITokenResponse(tok model.APIToken) apiTokenResponse {
 		LastUsedAt:  tok.LastUsedAt,
 		CreatedAt:   tok.CreatedAt,
 		RevokedAt:   tok.RevokedAt,
+		Recoverable: tok.Recoverable,
 	}
 }
 
@@ -126,6 +129,7 @@ func (s *Server) handleCreateAPIToken(w http.ResponseWriter, r *http.Request) {
 		TokenHash:   hash,
 		Scopes:      normalizedScopes,
 		ExpiresAt:   expiresAt,
+		Plaintext:   plaintext,
 	})
 	if err != nil {
 		s.writeStoreError(w, r, err)
@@ -170,6 +174,121 @@ func (s *Server) handleDeleteAPIToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true})
+}
+
+type updateAPITokenRequest struct {
+	Name           *string    `json:"name"`
+	Scopes         []string   `json:"scopes"`
+	ExpiresAt      *time.Time `json:"expiresAt"`
+	ClearExpiresAt bool       `json:"clearExpiresAt"`
+}
+
+// apiTokenAdminAllowed returns true for owner/admin browser sessions. Reveal is
+// a GET so the generic session-role write gate does not cover it.
+func (s *Server) apiTokenAdminAllowed(r *http.Request) bool {
+	principal, ok := principalFrom(r.Context())
+	if !ok {
+		return false
+	}
+	return principal.Role == model.MemberRoleOwner || principal.Role == model.MemberRoleAdmin
+}
+
+func (s *Server) handleRevealAPIToken(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	if !s.apiTokenAdminAllowed(r) {
+		writeAPIError(w, r, http.StatusForbidden, "forbidden", "only owners or admins can reveal API tokens")
+		return
+	}
+	if s.apiTokens == nil {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "tokens_unavailable", "API token store not configured")
+		return
+	}
+	plaintext, err := s.apiTokens.Reveal(r.Context(), scope, r.PathValue("id"))
+	if err != nil {
+		if errors.Is(err, model.ErrTokenNotRecoverable) {
+			writeAPIError(w, r, http.StatusConflict, "token_not_recoverable", "token was created before recoverable storage; rotate it to obtain a new token")
+			return
+		}
+		s.writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"plaintext": plaintext})
+}
+
+func (s *Server) handleUpdateAPIToken(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	if s.apiTokens == nil {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "tokens_unavailable", "API token store not configured")
+		return
+	}
+	var req updateAPITokenRequest
+	if err := readJSON(w, r, &req); err != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_json", err.Error())
+		return
+	}
+	var name *string
+	if req.Name != nil {
+		trimmed := strings.TrimSpace(*req.Name)
+		if trimmed == "" || len(trimmed) > 80 {
+			writeAPIError(w, r, http.StatusBadRequest, "invalid_name", "token name must be 1 to 80 characters")
+			return
+		}
+		name = &trimmed
+	}
+	var normalized []string
+	if req.Scopes != nil {
+		var err error
+		normalized, err = auth.NormalizeAPIScopes(req.Scopes)
+		if err != nil {
+			writeAPIError(w, r, http.StatusBadRequest, "invalid_scopes", err.Error())
+			return
+		}
+	}
+	if req.ClearExpiresAt && req.ExpiresAt != nil {
+		writeAPIError(w, r, http.StatusBadRequest, "invalid_expiry", "expiresAt and clearExpiresAt cannot be combined")
+		return
+	}
+	updated, err := s.apiTokens.Update(r.Context(), scope, r.PathValue("id"), name, normalized, req.ExpiresAt, req.ClearExpiresAt)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"token": toAPITokenResponse(*updated)})
+}
+
+func (s *Server) handleRotateAPIToken(w http.ResponseWriter, r *http.Request) {
+	scope, ok := tenantScopeFrom(r.Context())
+	if !ok {
+		writeAPIError(w, r, http.StatusUnauthorized, "tenant_required", "tenant context missing")
+		return
+	}
+	if s.apiTokens == nil {
+		writeAPIError(w, r, http.StatusServiceUnavailable, "tokens_unavailable", "API token store not configured")
+		return
+	}
+	plaintext, prefix, hash, err := auth.NewAPIToken()
+	if err != nil {
+		s.logger.Error("generate api token", "error", err)
+		writeAPIError(w, r, http.StatusInternalServerError, "internal_error", "could not generate token")
+		return
+	}
+	rotated, err := s.apiTokens.Rotate(r.Context(), scope, r.PathValue("id"), prefix, hash, plaintext)
+	if err != nil {
+		s.writeStoreError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token":     toAPITokenResponse(*rotated),
+		"plaintext": plaintext,
+	})
 }
 
 // isSessionOnlyPath reports endpoints reserved strictly for interactive browser

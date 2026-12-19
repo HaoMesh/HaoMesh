@@ -101,6 +101,16 @@ export const COUNTRY_COORDS: Record<string, CountryGeoInfo> = {
   KR: { name: "South Korea", zhName: "韩国", lat: 35.9, lng: 127.8, region: "apac" },
   AU: { name: "Australia", zhName: "澳大利亚", lat: -25.3, lng: 133.8, region: "apac" },
   NZ: { name: "New Zealand", zhName: "新西兰", lat: -40.9, lng: 174.9, region: "apac" },
+  SY: { name: "Syria", zhName: "叙利亚", lat: 38, lng: 35, region: "mea" },
+  AZ: { name: "Azerbaijan", zhName: "阿塞拜疆", lat: 40.5, lng: 47.5, region: "apac" },
+  CM: { name: "Cameroon", zhName: "喀麦隆", lat: 6, lng: 12, region: "mea" },
+  DO: { name: "Dominican Republic", zhName: "多明尼加", lat: 19, lng: -70.6667, region: "am" },
+  LY: { name: "Libya", zhName: "利比亚", lat: 25, lng: 17, region: "mea" },
+  CD: { name: "DR Congo", zhName: "民主刚果", lat: 0, lng: 25, region: "mea" },
+  IQ: { name: "Iraq", zhName: "伊拉克", lat: 33, lng: 44, region: "mea" },
+  KG: { name: "Kyrgyzstan", zhName: "吉尔吉斯斯坦", lat: 41, lng: 75, region: "apac" },
+  LB: { name: "Lebanon", zhName: "黎巴嫩", lat: 33.8333, lng: 35.8333, region: "mea" },
+  NI: { name: "Nicaragua", zhName: "尼加拉瓜", lat: 13, lng: -85, region: "am" },
 }
 
 const COUNTRY_ALIASES: Record<string, string> = {

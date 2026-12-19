@@ -12,6 +12,8 @@ import {
   AlertTriangle,
   Ban,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   ExternalLink,
@@ -41,6 +43,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { ShareEditorForm } from "@/components/share-editor-form"
+import { stepNav, type EditorTab } from "@/components/share-editor-tabs"
 import { SharePreviewWorkbench } from "@/components/share-preview-workbench"
 import { ShareDevicesDialog } from "@/components/share-devices-dialog"
 
@@ -836,7 +839,7 @@ function ShareCard({
                   : undefined
               }
             >
-              {share.format === "auto" ? t("Auto · multi-client") : share.format}
+              {share.format === "auto" ? t("Auto · multi-client") : formatLabel(share.format)}
             </Badge>
             <Badge
               variant="outline"
@@ -1347,6 +1350,7 @@ function CreateShareDialog({
   const [maxNodes, setMaxNodes] = useState("")
   const [maxDevices, setMaxDevices] = useState("")
   const [allowPaid, setAllowPaid] = useState(true)
+  const [step, setStep] = useState<EditorTab>("nodes")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -1385,6 +1389,7 @@ function CreateShareDialog({
     setMaxNodes("")
     setMaxDevices("")
     setAllowPaid(true)
+    setStep("nodes")
     setSaving(false)
     setError(null)
   }
@@ -1416,6 +1421,10 @@ function CreateShareDialog({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (step !== "quotas") {
+      setStep(stepNav(step).next as EditorTab)
+      return
+    }
     if (!canSubmit) return
     setSaving(true)
     setError(null)
@@ -1507,6 +1516,8 @@ function CreateShareDialog({
             <ShareEditorForm
               modeKind="create"
               idPrefix="create-share"
+              tab={step}
+              onTabChange={setStep}
               name={name}
               onNameChange={setName}
               nameTemplate={nameTemplate}
@@ -1593,14 +1604,34 @@ function CreateShareDialog({
               >
                 {t("Cancel")}
               </Button>
-              <Button type="submit" disabled={saving || !canSubmit} aria-busy={saving}>
-                {saving ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Share2 className="size-4" />
-                )}
-                {t("Create share")}
-              </Button>
+              {stepNav(step).prev ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStep(stepNav(step).prev as EditorTab)}
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                  {t("Back")}
+                </Button>
+              ) : null}
+              {stepNav(step).isLast ? (
+                <Button type="submit" disabled={saving || !canSubmit} aria-busy={saving}>
+                  {saving ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Share2 className="size-4" />
+                  )}
+                  {t("Create share")}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={() => setStep(stepNav(step).next as EditorTab)}
+                >
+                  {t("Next")}
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </Button>
+              )}
             </div>
           </DialogFooter>
         </form>
@@ -1820,11 +1851,16 @@ function EditShareDialog({
   const [maxNodes, setMaxNodes] = useState(() => String(share?.maxNodes ?? 5000))
   const [maxDevices, setMaxDevices] = useState(() => String(share?.maxDevices ?? 0))
   const [allowPaid, setAllowPaid] = useState(() => Boolean(share?.allowPaid))
+  const [step, setStep] = useState<EditorTab>("nodes")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
+    if (step !== "quotas") {
+      setStep(stepNav(step).next as EditorTab)
+      return
+    }
     if (!share) return
     const trimmedName = name.trim()
     if (!trimmedName) {
@@ -1939,6 +1975,8 @@ function EditShareDialog({
             <ShareEditorForm
               modeKind="edit"
               idPrefix="edit-share"
+              tab={step}
+              onTabChange={setStep}
               name={name}
               onNameChange={setName}
               nameTemplate={nameTemplate}
@@ -1992,14 +2030,34 @@ function EditShareDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {t("Cancel")}
             </Button>
-            <Button type="submit" disabled={saving} aria-busy={saving}>
-              {saving ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Pencil className="size-4" />
-              )}
-              {t("Save changes")}
-            </Button>
+            {stepNav(step).prev ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setStep(stepNav(step).prev as EditorTab)}
+              >
+                <ChevronLeft className="size-4" aria-hidden="true" />
+                {t("Back")}
+              </Button>
+            ) : null}
+            {stepNav(step).isLast ? (
+              <Button type="submit" disabled={saving} aria-busy={saving}>
+                {saving ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Pencil className="size-4" />
+                )}
+                {t("Save changes")}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                onClick={() => setStep(stepNav(step).next as EditorTab)}
+              >
+                {t("Next")}
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

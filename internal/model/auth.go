@@ -65,4 +65,9 @@ type APIToken struct {
 	LastUsedAt  *time.Time
 	CreatedAt   time.Time
 	RevokedAt   *time.Time
+	// Recoverable is true when the sealed plaintext is stored and can be
+	// revealed by an owner/admin session.
+	Recoverable bool
+	// Plaintext is an input-only field for Create (never serialized back).
+	Plaintext string
 }

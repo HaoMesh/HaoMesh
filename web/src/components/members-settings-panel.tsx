@@ -28,6 +28,13 @@ import { copyToClipboard } from "@/lib/clipboard"
 const ROLES: MemberRole[] = ["owner", "admin", "member", "viewer"]
 const STATUSES: MemberStatus[] = ["active", "disabled"]
 
+const ROLE_LABELS: Record<MemberRole, string> = {
+  owner: "Owner",
+  admin: "Admin",
+  member: "Member",
+  viewer: "Viewer",
+}
+
 export function MembersSettingsPanel() {
   const [members, setMembers] = useState<Member[]>([])
   const [email, setEmail] = useState("")
@@ -126,7 +133,7 @@ export function MembersSettingsPanel() {
               <SelectTrigger id="member-role"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {ROLES.map((item) => (
-                  <SelectItem key={item} value={item}>{item}</SelectItem>
+                  <SelectItem key={item} value={item}>{t(ROLE_LABELS[item])}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -170,13 +177,13 @@ export function MembersSettingsPanel() {
                 <Select value={member.role} onValueChange={(value) => void patch(member, { role: value as MemberRole })} disabled={busy}>
                   <SelectTrigger className="h-8 w-28"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {ROLES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                    {ROLES.map((item) => <SelectItem key={item} value={item}>{t(ROLE_LABELS[item])}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <Select value={member.status} onValueChange={(value) => void patch(member, { status: value as MemberStatus })} disabled={busy}>
                   <SelectTrigger className="h-8 w-28"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}
+                    {STATUSES.map((item) => <SelectItem key={item} value={item}>{t(item)}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmRequest({
