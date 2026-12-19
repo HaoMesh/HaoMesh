@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { ChevronDown, ChevronUp, ExternalLink, Loader2 } from "lucide-react"
+import { ChevronDown, ChevronUp, Eye, Loader2 } from "lucide-react"
 
+import { NodeMatchDialog } from "@/components/node-match-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
@@ -70,6 +71,7 @@ export function QueryExpressionField({
   const [sampleNodes, setSampleNodes] = useState<ProxyNode[]>([])
   const [sampleError, setSampleError] = useState<string | null>(null)
   const [sampleQuery, setSampleQuery] = useState("")
+  const [matchOpen, setMatchOpen] = useState(false)
   const requestSeq = useRef(0)
   const sampleSeq = useRef(0)
 
@@ -266,13 +268,14 @@ export function QueryExpressionField({
           ) : null}
         </div>
         {trimmed ? (
-          <a
-            href={buildHash("nodes", { q: trimmed })}
+          <button
+            type="button"
+            onClick={() => setMatchOpen(true)}
             className="inline-flex items-center gap-1 text-primary hover:underline"
           >
             {t("View matching nodes")}
-            <ExternalLink className="size-3" aria-hidden="true" />
-          </a>
+            <Eye className="size-3" aria-hidden="true" />
+          </button>
         ) : null}
       </div>
 
@@ -330,6 +333,7 @@ export function QueryExpressionField({
         </p>
       ) : null}
     </Field>
+    <NodeMatchDialog open={matchOpen} query={trimmed} onOpenChange={setMatchOpen} />
     </div>
   )
 }

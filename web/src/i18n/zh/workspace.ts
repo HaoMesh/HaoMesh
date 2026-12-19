@@ -688,4 +688,13 @@ export const zhWorkspace: Record<string, string> = {
   "After changing policy groups or node selection, click Save template on the left. Switch to Config code to preview the compiled output for each client format.": "修改策略组或节点选择后，点击左侧「保存模板」；切换「配置代码」即可预览各客户端格式的渲染结果。",
   "Route tenant traffic in priority order: domain, IP/CIDR, port, GeoIP/GeoSite and source rules resolve to a pool, chain, policy group, DIRECT or REJECT. Switch to Target groups & nodes to edit how a template names and orders its policy groups.": "按优先级匹配分流：域名、IP/CIDR、端口、GeoIP/GeoSite 与来源规则可指向代理池、链、策略组、DIRECT 或 REJECT。切换到「目标分组与节点」可编辑模板里策略组的命名与排序。",
   "Entries": "条目",
+  "Failed to load matching nodes": "加载匹配节点失败",
+  "Matching nodes": "匹配节点",
+  "Loading matching nodes…": "正在加载匹配节点…",
+  "Showing {shown} of {total} matching nodes": "显示 {shown} / {total} 个匹配节点",
+  "No nodes match this query.": "没有节点匹配该查询条件。",
+  "No latency": "无延迟数据",
+  "Insert existing tag": "插入已有标签",
+  "Insert existing tag…": "插入已有标签…",
+  "Latency ≤": "延迟 ≤",
 }

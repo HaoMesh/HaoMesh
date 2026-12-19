@@ -417,6 +417,14 @@ func (t termExpr) sql(b *builder) (string, error) {
 				return "", fmt.Errorf("group expects a UUID: %w", err)
 			}
 			return "EXISTS (SELECT 1 FROM node_group_members gm WHERE gm.tenant_id = n.tenant_id AND gm.node_id = n.id AND gm.group_id = " + b.arg(groupID) + "::uuid)", nil
+		case "tag":
+			// `tag:namespace:value` is the explicit form; plain `namespace:value`
+			// still falls through to the generic tag lookup below.
+			tagNS, tagValue, ok := strings.Cut(value, ":")
+			if !ok || strings.TrimSpace(tagNS) == "" || strings.TrimSpace(tagValue) == "" {
+				return "", fmt.Errorf("tag expects namespace:value, got %q", s)
+			}
+			return "n.tag_keys @> ARRAY[" + b.arg(strings.TrimSpace(tagNS)+":"+strings.TrimSpace(tagValue)) + "]", nil
 		case "srccat", "sourcecategory":
 			category := strings.ToLower(value)
 			switch category {

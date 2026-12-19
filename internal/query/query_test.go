@@ -17,6 +17,8 @@ func TestBuild(t *testing.T) {
 	}{
 		{"", "TRUE", nil},
 		{"proto:vless", "n.protocol = $2", []any{"vless"}},
+		{"tag:role:landing", "n.tag_keys @> ARRAY[$2]", []any{"role:landing"}},
+		{"role:landing", "n.tag_keys @> ARRAY[$2]", []any{"role:landing"}},
 		{"vis:private", "n.visibility = $2", []any{"private"}},
 		{"trust:T1", "n.trust_class = $2", []any{"T1"}},
 		{"enabled:true", "n.enabled = $2", []any{true}},

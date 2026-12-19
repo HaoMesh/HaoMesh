@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { ChevronLeft, ChevronRight, Search, Zap } from "lucide-react"
 
 import { QueryExpressionField } from "@/components/query-expression-field"
@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import type { ProxyNode, SavedQuery, ShareSelectionMode } from "@/lib/api"
+import { listTags, type ProxyNode, type SavedQuery, type ShareSelectionMode, type TagUsage } from "@/lib/api"
 import { t } from "@/lib/i18n"
 import { countryLabel, nodePrimaryLabel } from "@/lib/node-format"
 import { cn } from "@/lib/utils"
@@ -82,7 +82,6 @@ const DYNAMIC_CHIPS: Array<{ label: string; expr: string }> = [
   },
   { label: "Transparent pool", expr: "srccat:transparent" },
   { label: "Healthy only", expr: "enabled:true AND probe:ok" },
-  { label: "Landing tagged", expr: "tag:role:landing" },
   { label: "HK / SG / JP", expr: "country:hk OR country:sg OR country:jp" },
 ]
 
@@ -120,6 +119,9 @@ export function NodeTransferPicker({
   const [rightSearch, setRightSearch] = useState("")
   const [checkedLeft, setCheckedLeft] = useState<Set<string>>(new Set())
   const [checkedRight, setCheckedRight] = useState<Set<string>>(new Set())
+  const [tagOptions, setTagOptions] = useState<TagUsage[]>([])
+  const [tagPick, setTagPick] = useState("")
+  const [latencyCap, setLatencyCap] = useState("")
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
 
@@ -261,6 +263,35 @@ export function NodeTransferPicker({
 
   const showManualTransfer = mode === "manual" || mode === "hybrid"
   const showDynamicSection = mode === "dynamic" || mode === "hybrid"
+
+  useEffect(() => {
+    if (!showDynamicSection) return
+    let active = true
+    listTags()
+      .then((result) => {
+        if (active) setTagOptions(result.tags ?? [])
+      })
+      .catch(() => {
+        if (active) setTagOptions([])
+      })
+    return () => {
+      active = false
+    }
+  }, [showDynamicSection])
+
+  const appendCondition = (token: string) => {
+    const current = expression.trim()
+    if (!token.trim()) return
+    if (current.includes(token)) return
+    onSavedQueryIdChange(MANUAL_QUERY)
+    onExpressionChange(current ? `(${current}) AND ${token}` : token)
+  }
+
+  const applyLatencyCap = () => {
+    const parsed = Number.parseInt(latencyCap, 10)
+    if (!Number.isFinite(parsed) || parsed <= 0) return
+    appendCondition(`latency:<=${parsed}`)
+  }
 
   return (
     <div className="space-y-3">
@@ -596,6 +627,51 @@ export function NodeTransferPicker({
                 {t(chip.label)}
               </button>
             ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {tagOptions.length > 0 ? (
+              <Select
+                value={tagPick}
+                onValueChange={(value) => {
+                  appendCondition(value)
+                  setTagPick("")
+                }}
+              >
+                <SelectTrigger className="h-7 w-52 text-[11px]" aria-label={t("Insert existing tag")}>
+                  <SelectValue placeholder={t("Insert existing tag…")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {tagOptions.slice(0, 500).map((tag) => {
+                    const token = `${tag.namespace}:${tag.value}`
+                    return (
+                      <SelectItem key={token} value={token} className="text-xs">
+                        {token} <span className="text-muted-foreground">({tag.nodeCount})</span>
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+            ) : null}
+            <span className="text-[11px] text-muted-foreground">{t("Latency ≤")}</span>
+            <Input
+              type="number"
+              min={1}
+              value={latencyCap}
+              onChange={(event) => setLatencyCap(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  applyLatencyCap()
+                }
+              }}
+              placeholder="150"
+              className="h-7 w-20 text-[11px]"
+              aria-label={t("Max latency (ms)")}
+            />
+            <span className="text-[11px] text-muted-foreground">ms</span>
+            <Button type="button" size="xs" variant="outline" onClick={applyLatencyCap}>
+              {t("Apply")}
+            </Button>
           </div>
           <QueryExpressionField
             id={`${idPrefix}-expression`}

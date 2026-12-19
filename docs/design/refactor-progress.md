@@ -613,3 +613,11 @@
 - Hosts：概览条 `Hosts: N` 改为「条目: N」，不再重复页标题。
 - 模板页：预览格式增补 Stash/Surfboard/Loon/Quantumult X/Egern（高亮映射到 Clash/Surge 语法），更新「同一模板适用于…」与配置预览文案。
 - i18n：修复 zh 字典多处条目挤在同一行；补齐 Settings/认证/备份等 51 个真实缺失的 zh 翻译。用 TS AST/正则扫描确认剩余 14 个「缺失」均为含转义引号键的误报（词典中已存在）。
+### 分享动态筛选增强：延迟上限、匹配节点对话框、已有标签下拉
+
+- `NodeTransferPicker` 动态筛选区：
+  - 新增「Latency ≤ [N] ms」数字输入，回车/Apply 把 `latency:<=N` 以 `AND` 追加到当前表达式（括号保留优先级）。
+  - 移除硬编码 `tag:role:landing` 的「Landing tagged」快捷 chip；改为从 `/api/v1/tags` 拉取已有标签的 Select（`namespace:value (count)`），选择后追加条件，不再手填标签 ID。
+- `QueryExpressionField` 的「View matching nodes」由跳转节点列表 `<a href=#nodes>` 改为打开 `NodeMatchDialog`：展示匹配节点名称/协议/国家/tier/延迟，分页每页 100 条，可 Load more，不再离开当前页面；样例行仍指向节点详情。
+- `termExpr` 增加 `tag:namespace:value` 显式前缀解析（旧表达式兼容），并补 `query_test.go` 两条用例。
+- 前端 tsc 0 / oxlint 0 warnings / npm test 196 / vite build；后端 go build/vet、`go test ./... -p 1` 43 包 ok。
