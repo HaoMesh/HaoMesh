@@ -577,3 +577,9 @@
 - `web/src/lib/clipboard.ts` 重写：先同步 `textarea` 选区 + `document.execCommand("copy")`（保留在点击手势内），失败才 await `navigator.clipboard.writeText`；补 `copyWithSelection` 单测。
 - api-tokens-page 的 4 处 `navigator.clipboard.writeText` 与 members-settings-panel 的 1 处全部改走 `copyToClipboard`。
 - 前端 tsc 0 / oxlint / npm test 196/196 / vite build。
+### 审查补丁：成员权限与交付格式 UI 收尾
+
+- 成员权限：`handleCreateMember` 禁止 admin 授予 `owner`；`handleUpdateMember` 禁止改自己的 role/status，admin 不能修改/降级 owner；`MemberAdminRepository.Update` 增加「最后一个 owner 不能被降级或禁用」守卫（事务 FOR UPDATE + count）。
+- 分享 UI：Quick copy、TokenReveal direct links、Preview client tabs 补上 Stash/Surfboard/Loon/Quantumult X/Egern；相关「Clash, sing-box, Surge, V2Ray」文案更新。
+- 文档：README / deploy README 迁移版本更新到 `000018_share_node_script`；吸收文档关键迁移补 000018，并把命名变量延迟/欺诈/解锁、邀请邮件、角色全站鉴权列入未做。
+- `internal/model/share_device.go` gofmt 补齐换行；`TestMemberAdminLastOwnerGuard` 覆盖最后 owner 保护。前端 tsc/oxlint/npm test 196/vite build 通过。

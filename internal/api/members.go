@@ -58,6 +58,14 @@ func memberAdminAllowed(r *http.Request) bool {
 	}
 }
 
+func callerMemberRole(r *http.Request) string {
+	principal, ok := principalFrom(r.Context())
+	if !ok {
+		return ""
+	}
+	return principal.Role
+}
+
 func (s *Server) handleListMembers(w http.ResponseWriter, r *http.Request) {
 	scope, ok := tenantScopeFrom(r.Context())
 	if !ok {
@@ -116,9 +124,13 @@ func (s *Server) handleCreateMember(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, r, http.StatusInternalServerError, "internal_error", "internal server error")
 		return
 	}
-	role := req.Role
+	role := strings.ToLower(strings.TrimSpace(req.Role))
 	if role == "" {
 		role = model.MemberRoleMember
+	}
+	if role == model.MemberRoleOwner && callerMemberRole(r) != model.MemberRoleOwner {
+		writeAPIError(w, r, http.StatusForbidden, "forbidden", "only owners can grant the owner role")
+		return
 	}
 	member, err := s.appSvc.CreateMember(r.Context(), scope, email, req.DisplayName, role, hash)
 	if err != nil {
@@ -151,6 +163,30 @@ func (s *Server) handleUpdateMember(w http.ResponseWriter, r *http.Request) {
 	if err := readJSON(w, r, &req); err != nil {
 		writeAPIError(w, r, http.StatusBadRequest, "invalid_json", err.Error())
 		return
+	}
+	principal, _ := principalFrom(r.Context())
+	target, err := s.appSvc.GetMember(r.Context(), scope, r.PathValue("id"))
+	if err != nil {
+		if errors.Is(err, model.ErrNotFound) {
+			writeAPIError(w, r, http.StatusNotFound, "not_found", "member not found")
+			return
+		}
+		s.writeStoreError(w, r, err)
+		return
+	}
+	if principal.User.ID == target.UserID {
+		writeAPIError(w, r, http.StatusBadRequest, "cannot_modify_self", "you cannot change your own role or status")
+		return
+	}
+	if principal.Role != model.MemberRoleOwner {
+		if target.Role == model.MemberRoleOwner {
+			writeAPIError(w, r, http.StatusForbidden, "forbidden", "only owners can modify another owner")
+			return
+		}
+		if req.Role != nil && strings.ToLower(strings.TrimSpace(*req.Role)) == model.MemberRoleOwner {
+			writeAPIError(w, r, http.StatusForbidden, "forbidden", "only owners can grant the owner role")
+			return
+		}
 	}
 	member, err := s.appSvc.UpdateMember(r.Context(), scope, r.PathValue("id"), req.Role, req.Status)
 	if err != nil {

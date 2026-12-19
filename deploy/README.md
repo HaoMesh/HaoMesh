@@ -16,7 +16,7 @@
 ## 安装与维护
 
 - **自动密钥初始化**：首次启动时自动生成缺失的 `TENANT_IDENTITY_KEY` / `NODE_SECRET_KEY` 并写入 `/data/.haomesh-secrets`（0600）；已显式传入环境的密钥优先，不会被文件覆盖；只缺密钥时只补缺失项并持久化。
-- **自动迁移**：启动时自动等待 PostgreSQL 就绪并运行最新数据库迁移（当前到 `000017_share_format_egern`）。
+- **自动迁移**：启动时自动等待 PostgreSQL 就绪并运行最新数据库迁移（当前到 `000018_share_node_script`）。
 - **健康检查**：`./deploy/healthcheck.sh` 默认探测 `http://127.0.0.1:8080/healthz`（容器内端口），主机脚本按需设置 `HEALTHCHECK_URL` 或 `HEALTHCHECK_PORT`（例如 `18080`），支持 `ALERT_WEBHOOK_URL`。
 - **数据库备份**：`BACKUP_DIR=/var/backups/haomesh ./deploy/backup.sh` 在 postgres 容器内读取其 `POSTGRES_USER`/`POSTGRES_DB` 并导出 `pg_dump -Fc`，自动清理超过 14 天的历史文件。该方式要求使用 compose 内置 `postgres`（profile `db`）；复用外部数据库时请直接对目标库执行 `pg_dump` 并备份 `NODE_SECRET_KEY`/`TENANT_IDENTITY_KEY`。
 - **配置备份（面板内）**：Settings → Backup & restore 只导出品牌、订阅源（含 URL/请求头，可能含订阅密钥）、Hosts、标签规则、检测目标、分流与模板；**不包含节点、凭据、代理池、链、分享与 API Token**，不能替代数据库物理备份。

@@ -155,17 +155,44 @@ func (r *MemberAdminRepository) Update(ctx context.Context, scope TenantScope, u
 	if normalizedRole == nil && normalizedStatus == nil {
 		return nil, errors.New("at least one of role or status is required")
 	}
-	tag, err := r.store.pool.Exec(ctx,
+	tx, err := r.store.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var currentRole string
+	if err := tx.QueryRow(ctx,
+		`SELECT role FROM tenant_members WHERE tenant_id=$1 AND user_id=$2 FOR UPDATE`,
+		scope.TenantID, id).Scan(&currentRole); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	leavesOwner := currentRole == model.MemberRoleOwner &&
+		((role != nil && strings.ToLower(strings.TrimSpace(*role)) != model.MemberRoleOwner) ||
+			(status != nil && strings.ToLower(strings.TrimSpace(*status)) != model.MemberStatusActive))
+	if leavesOwner {
+		var owners int
+		if err := tx.QueryRow(ctx,
+			`SELECT count(*) FROM tenant_members WHERE tenant_id=$1 AND role='owner'`,
+			scope.TenantID).Scan(&owners); err != nil {
+			return nil, err
+		}
+		if owners <= 1 {
+			return nil, fmt.Errorf("cannot demote or disable the last owner")
+		}
+	}
+	if _, err := tx.Exec(ctx,
 		`UPDATE tenant_members SET
 		   role = COALESCE($3::text, role),
 		   status = COALESCE($4::text, status)
 		 WHERE tenant_id = $1 AND user_id = $2`,
-		scope.TenantID, id, normalizedRole, normalizedStatus)
-	if err != nil {
+		scope.TenantID, id, normalizedRole, normalizedStatus); err != nil {
 		return nil, fmt.Errorf("update member: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return nil, ErrNotFound
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 	return r.Get(ctx, scope, id)
 }

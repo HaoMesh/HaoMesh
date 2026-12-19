@@ -35,7 +35,7 @@ const QUICK_ACTIONS: QuickActionItem[] = [
   {
     id: "new-share",
     title: "Create share subscription",
-    description: "Publish one subscription link that works across Clash, sing-box, Surge and V2Ray.",
+    description: "Publish one subscription link that works across Clash, sing-box, Surge, Loon, Quantumult X, Egern and V2Ray.",
     href: "#shares?new=1",
     icon: Share2,
   },

@@ -95,6 +95,10 @@ func (s *Service) CreateMember(ctx context.Context, scope tenancy.Scope, email, 
 	return store.NewMemberAdminRepository(s.st).Create(ctx, scope, email, displayName, role, passwordHash)
 }
 
+func (s *Service) GetMember(ctx context.Context, scope tenancy.Scope, userID string) (*model.Member, error) {
+	return store.NewMemberAdminRepository(s.st).Get(ctx, scope, userID)
+}
+
 func (s *Service) UpdateMember(ctx context.Context, scope tenancy.Scope, userID string, role, status *string) (*model.Member, error) {
 	return store.NewMemberAdminRepository(s.st).Update(ctx, scope, userID, role, status)
 }

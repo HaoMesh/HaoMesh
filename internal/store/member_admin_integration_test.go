@@ -51,3 +51,29 @@ func TestMemberAdminIntegration(t *testing.T) {
 		t.Fatalf("after delete list = %+v err=%v", left, err)
 	}
 }
+
+func TestMemberAdminLastOwnerGuard(t *testing.T) {
+	s := openTestStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	scope, cleanup := newPoolTestTenant(t, s, "Member owner guard")
+	defer cleanup()
+	repo := NewMemberAdminRepository(s)
+	email := "owner-" + scope.TenantID[:8] + "@example.com"
+	owner, err := repo.Create(ctx, scope, email, "Owner One", model.MemberRoleOwner, "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.pool.Exec(context.Background(), `DELETE FROM tenant_members WHERE user_id=$1`, owner.UserID)
+		_, _ = s.pool.Exec(context.Background(), `DELETE FROM users WHERE id=$1`, owner.UserID)
+	})
+	memberRole := model.MemberRoleMember
+	if _, err := repo.Update(ctx, scope, owner.UserID, &memberRole, nil); err == nil {
+		t.Fatal("demoting the last owner succeeded")
+	}
+	disabled := model.MemberStatusDisabled
+	if _, err := repo.Update(ctx, scope, owner.UserID, nil, &disabled); err == nil {
+		t.Fatal("disabling the last owner succeeded")
+	}
+}

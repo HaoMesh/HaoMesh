@@ -650,4 +650,7 @@ export const zhInspection: Record<string, string> = {
   "Kept in this browser tab session.": "当前浏览器标签页会话内有效。",
   "You can reopen this URL from the share list in this browser tab. Closing the tab clears it. Rotate the token if it leaks.": "在当前标签页内可以从分享列表再次打开这个 URL；关闭标签页会清除。若泄露请轮换 token。",
   "The token stays available in this browser tab session. Closing the tab clears it; rotate the token to replace it.": "token 在当前浏览器标签页会话内仍可查看；关闭标签页会清除；轮换 token 可更换。",
+  "One subscription link supports Clash, sing-box, Surge, Loon, Quantumult X, Egern and V2Ray automatically, rendered with your global template and shared routing rules.": "一条订阅链接自动适配 Clash、sing-box、Surge、Loon、Quantumult X、Egern 和 V2Ray，按全局模板与共享路由规则渲染。",
+  "Auto-detects Clash, sing-box, Surge, Loon, Quantumult X, Egern or V2Ray by client User-Agent; supports ?format= override.": "按客户端 User-Agent 自动识别 Clash、sing-box、Surge、Loon、Quantumult X、Egern 或 V2Ray；也支持 ?format= 覆盖。",
+  "The universal URL above auto-detects Clash, sing-box, Surge, Loon, Quantumult X, Egern, and V2Ray. You can also copy a fixed-format link for any client:": "上面的通用 URL 会自动识别 Clash、sing-box、Surge、Loon、Quantumult X、Egern 和 V2Ray，也可以复制指定格式的客户端链接：",
 }

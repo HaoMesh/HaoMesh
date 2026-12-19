@@ -624,5 +624,5 @@ export const zhWorkspace: Record<string, string> = {
   "Traffic latency & usability checkpoints": "真实连通与延迟检查点",
   "Multi-endpoint real usability checks through the proxy (Google 204 + gstatic 204 + Cloudflare trace) to catch false-positive latency where Google is unreachable.":
     "多端点组合走代理验证真实可用性（Google 204 + gstatic 204 + Cloudflare 载荷），自动揪出“延迟正常但连不上 Google”的假阳性节点。",
-
+  "Publish one subscription link that works across Clash, sing-box, Surge, Loon, Quantumult X, Egern and V2Ray.": "生成一条链接，自动适配 Clash、sing-box、Surge、Loon、Quantumult X、Egern 和 V2Ray 等客户端。",
 }

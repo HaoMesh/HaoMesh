@@ -131,6 +131,12 @@ const PREVIEW_CLIENT_FORMATS: Array<{ value: ShareFormat; label: string }> = [
   { value: "surge", label: "Surge" },
   { value: "base64", label: "V2Ray / Base64" },
   { value: "links", label: "Plain links" },
+  { value: "v2ray", label: "V2Ray" },
+  { value: "stash", label: "Stash" },
+  { value: "surfboard", label: "Surfboard" },
+  { value: "loon", label: "Loon" },
+  { value: "quantumultx", label: "Quantumult X" },
+  { value: "egern", label: "Egern" },
 ]
 
 const MANUAL_QUERY = "__manual"
@@ -528,7 +534,7 @@ export function SharesPage() {
   const now = currentTimeMs()
 
   const headerDescription = t(
-    "One subscription link supports Clash, sing-box, Surge and V2Ray automatically, rendered with your global template and shared routing rules.",
+    "One subscription link supports Clash, sing-box, Surge, Loon, Quantumult X, Egern and V2Ray automatically, rendered with your global template and shared routing rules.",
   )
   const headerActions = (
     <>
@@ -826,7 +832,7 @@ function ShareCard({
               )}
               title={
                 share.format === "auto"
-                  ? t("Auto-detects Clash, sing-box, Surge or V2Ray by client User-Agent; supports ?format= override.")
+                  ? t("Auto-detects Clash, sing-box, Surge, Loon, Quantumult X, Egern or V2Ray by client User-Agent; supports ?format= override.")
                   : undefined
               }
             >
@@ -998,6 +1004,11 @@ function ShareCard({
                   { label: "sing-box", suffix: "?format=singbox" },
                   { label: "Surge", suffix: "?format=surge" },
                   { label: "V2Ray", suffix: "?format=v2ray" },
+                  { label: "Stash", suffix: "?format=stash" },
+                  { label: "Surfboard", suffix: "?format=surfboard" },
+                  { label: "Loon", suffix: "?format=loon" },
+                  { label: "Quantumult X", suffix: "?format=quantumultx" },
+                  { label: "Egern", suffix: "?format=egern" },
                 ] as const
               ).map((client) => (
                 <button
@@ -1709,7 +1720,7 @@ function TokenRevealDialog({
                 {t("Direct client links (optional ?format= override)")}
               </p>
               <p className="text-muted-foreground">
-                {t("The universal URL above auto-detects Clash, sing-box, Surge, and V2Ray. You can also copy a fixed-format link for any client:")}
+                {t("The universal URL above auto-detects Clash, sing-box, Surge, Loon, Quantumult X, Egern, and V2Ray. You can also copy a fixed-format link for any client:")}
               </p>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {(
@@ -1718,6 +1729,11 @@ function TokenRevealDialog({
                     { id: "singbox", label: "sing-box", href: `${fullUrl}?format=singbox` },
                     { id: "surge", label: "Surge", href: `${fullUrl}?format=surge` },
                     { id: "v2ray", label: "V2Ray / Shadowrocket", href: `${fullUrl}?format=v2ray` },
+                    { id: "stash", label: "Stash", href: `${fullUrl}?format=stash` },
+                    { id: "surfboard", label: "Surfboard", href: `${fullUrl}?format=surfboard` },
+                    { id: "loon", label: "Loon", href: `${fullUrl}?format=loon` },
+                    { id: "quantumultx", label: "Quantumult X", href: `${fullUrl}?format=quantumultx` },
+                    { id: "egern", label: "Egern", href: `${fullUrl}?format=egern` },
                   ] as const
                 ).map((item) => (
                   <Button

@@ -19,7 +19,7 @@ canonical node，导出 canonical → link/Clash/sing-box。所以不需要"中�
 | 源级过滤/改名/去重/唯一名/国家回填 | `name_filter`/`name_exclude`/`protocol_allow|deny`/`name_replacements`/`unique_names`/`auto_country` + backfill API |
 | 分享设备限制 | `shares.max_devices` + `shareDeviceHash`（24h 设备哈希上限，非 HWID） |
 | 访问统计 / 二维码 | `share_access_logs`、`share-qr-panel.tsx` |
-| 多用户 | `tenant_members` 有 owner/admin/member/viewer + invited/disabled（UI 未做全） |
+| 多用户 | `tenant_members` 有 owner/admin/member/viewer + invited/disabled；成员管理 API + Settings「Members」页已做（无邀请邮件；其余 API 尚未按角色鉴权） |
 | 巡检规模 | 单任务 `MaxInspectionJobNodes = 50000`；滚动巡检 wave 5000 |
 | 协议编解码 | SS/SS2022、VMess、VLESS、Trojan、Hysteria2、TUIC、AnyTLS、HTTP、SOCKS5（9 个） |
 
@@ -80,6 +80,6 @@ canonical node，导出 canonical → link/Clash/sing-box。所以不需要"中�
 | P2 订阅产品化 | `name_template`、`max_latency_ms`、`share_device_bindings`、Cron 刷新、Stash/Surfboard/Loon/Quantumult X/Egern 原生格式 | 完成 |
 | P3 运营面 | Telegram 通道、Webhook 事件扩展、成员管理（列表/邀请/改角色状态/删除） | 完成 |
 | P3 补充 | Share Goja 后处理脚本（`node_script`，迁移 000018） | 完成 |
-| 未做 | `tenant_members` 邀请邮件、Mieru codec、Sub-Store sidecar 兼容 | 待定 |
+| 未做 | 命名模板的延迟/欺诈分/解锁变量、`tenant_members` 邀请邮件、Mieru codec、Sub-Store sidecar 兼容、除成员接口外的角色鉴权 | 待定 |
 
-关键迁移：`000010_node_groups`、`000011_share_name_template`、`000012_share_device_bindings`、`000013_node_dialer_proxy`、`000014_source_refresh_cron`、`000015_share_format_aliases`、`000016_share_format_quantumultx`、`000017_share_format_egern`。
+关键迁移：`000010_node_groups`、`000011_share_name_template`、`000012_share_device_bindings`、`000013_node_dialer_proxy`、`000014_source_refresh_cron`、`000015_share_format_aliases`、`000016_share_format_quantumultx`、`000017_share_format_egern`、`000018_share_node_script`。
